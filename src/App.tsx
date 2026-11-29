@@ -1683,18 +1683,16 @@ export default function App() {
               Logado como: <strong className="text-slate-200">{userEmail}</strong>
             </span>
             {/* v8 ignore start */}
-            {billingAccessStatus === 'trial' && !activePlan && (
-              <button
-                type="button"
-                onClick={() => setIsPlansModalOpen(true)}
-                aria-haspopup="dialog"
-                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold transition-colors cursor-pointer inline-flex items-center gap-1.5"
-                title="Consultar os três planos e contratar antes do fim dos 30 dias gratuitos"
-              >
-                <span aria-hidden="true">💳</span>
-                <span>Planos e contratação</span>
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setIsPlansModalOpen(true)}
+              aria-haspopup="dialog"
+              className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              title="Consultar os três planos e seus preços"
+            >
+              <span aria-hidden="true">💳</span>
+              <span>Planos e contratação</span>
+            </button>
             <button
               type="button"
               onClick={() => setIsGrowthHubOpen(true)}
@@ -2611,7 +2609,7 @@ export default function App() {
           </div>
         )}
 
-        {isPlansModalOpen && billingAccessStatus === 'trial' && (
+        {isPlansModalOpen && (
           <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
             <section
               role="dialog"
@@ -2623,7 +2621,11 @@ export default function App() {
                 <div>
                   <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Contratação disponível durante os 30 dias gratuitos</p>
                   <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-300">A primeira cobrança fica prevista para depois do período gratuito. A ativação depende da confirmação do pagamento pelo Asaas.</p>
+                  <p className="mt-1 text-xs sm:text-sm text-slate-300">
+                    {billingAccessStatus === 'trial'
+                      ? 'A primeira cobrança fica prevista para depois do período gratuito. A ativação depende da confirmação do pagamento pelo Asaas.'
+                      : 'Consulte os preços e recursos. Como sua situação atual não está em período gratuito validado pelo servidor, a contratação por este painel permanece bloqueada.'}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -2650,13 +2652,14 @@ export default function App() {
                   </div>
                   <button
                     type="button"
+                    disabled={billingAccessStatus !== 'trial'}
                     onClick={() => {
                       setIsPlansModalOpen(false);
                       handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
                     }}
-                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675]"
+                    className= disabled:cursor-not-allowed disabled:opacity-40"w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675]"
                   >
-                    Contratar Essencial
+                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : 'Contratação bloqueada'}
                   </button>
                 </article>
 
@@ -2674,13 +2677,14 @@ export default function App() {
                   </div>
                   <button
                     type="button"
+                    disabled={billingAccessStatus !== 'trial'}
                     onClick={() => {
                       setIsPlansModalOpen(false);
                       handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
                     }}
-                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400"
+                    className= disabled:cursor-not-allowed disabled:opacity-40"w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400"
                   >
-                    Contratar Intermediário
+                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : 'Contratação bloqueada'}
                   </button>
                 </article>
 
@@ -2698,13 +2702,14 @@ export default function App() {
                   </div>
                   <button
                     type="button"
+                    disabled={billingAccessStatus !== 'trial'}
                     onClick={() => {
                       setIsPlansModalOpen(false);
                       handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
                     }}
-                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400"
+                    className= disabled:cursor-not-allowed disabled:opacity-40"w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400"
                   >
-                    Contratar PRO
+                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : 'Contratação bloqueada'}
                   </button>
                 </article>
               </div>
