@@ -2657,7 +2657,7 @@ export default function App() {
                       setIsPlansModalOpen(false);
                       handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
                     }}
-                    className= disabled:cursor-not-allowed disabled:opacity-40"w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675]"
+                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675] disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {billingAccessStatus === 'trial' ? 'Contratar Essencial' : 'Contratação bloqueada'}
                   </button>
@@ -2682,7 +2682,7 @@ export default function App() {
                       setIsPlansModalOpen(false);
                       handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
                     }}
-                    className= disabled:cursor-not-allowed disabled:opacity-40"w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400"
+                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : 'Contratação bloqueada'}
                   </button>
@@ -2707,7 +2707,7 @@ export default function App() {
                       setIsPlansModalOpen(false);
                       handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
                     }}
-                    className= disabled:cursor-not-allowed disabled:opacity-40"w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400"
+                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     {billingAccessStatus === 'trial' ? 'Contratar PRO' : 'Contratação bloqueada'}
                   </button>
