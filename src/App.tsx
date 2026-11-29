@@ -1406,14 +1406,38 @@ export default function App() {
             </button>
             <button
               type="button"
+              onClick={() => setIsPlansModalOpen((value) => !value)}
+              aria-expanded={isPlansModalOpen}
+              className="flex-1 rounded-xl border border-emerald-500/50 bg-emerald-500/15 px-4 py-3 text-sm font-extrabold text-emerald-200 hover:bg-emerald-500/25"
+            >
+              💳 {isPlansModalOpen ? 'Ocultar planos' : 'Ver planos'}
+            </button>
+            <button
+              type="button"
               onClick={handleLogout}
               className="flex-1 rounded-xl border border-[#2b3b59] bg-[#17233d] px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-[#1f2f50]"
             >
               Sair da conta
             </button>
           </div>
+          {isPlansModalOpen && (
+            <section aria-label="Planos disponíveis" className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-left">
+              <article className="rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
+                <h2 className="text-sm font-bold text-white">Essencial</h2>
+                <p className="mt-2 text-xl font-extrabold text-white">R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+              </article>
+              <article className="rounded-xl border border-sky-500/60 bg-[#0b1120] p-4">
+                <h2 className="text-sm font-bold text-white">Intermediário</h2>
+                <p className="mt-2 text-xl font-extrabold text-white">R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+              </article>
+              <article className="rounded-xl border border-amber-500/60 bg-[#0b1120] p-4">
+                <h2 className="text-sm font-bold text-white">PRO</h2>
+                <p className="mt-2 text-xl font-extrabold text-white">R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+              </article>
+            </section>
+          )}
           <p className="text-[11px] text-slate-500">
-            Seus lançamentos não foram apagados. A cobrança e a liberação de planos permanecem suspensas até a validação segura do servidor.
+            Seus lançamentos não foram apagados. A contratação continua bloqueada até a sessão e o status da conta serem validados pelo servidor.
           </p>
         </div>
       </div>
