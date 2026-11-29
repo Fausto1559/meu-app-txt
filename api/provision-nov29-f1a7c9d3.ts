@@ -2,6 +2,10 @@ import { timingSafeEqual } from 'node:crypto';
 
 const BASE = 'https://api-sandbox.asaas.com/v3';
 const RECEIVER = 'https://sandbox-hook.copilotofinanc.app.br/api/webhook';
+const ALLOWED_HOSTS = new Set([
+  'sandbox-hook.copilotofinanc.app.br',
+  'meu-app-iwr9chdrv-app-copiloto-financeiro.vercel.app'
+]);
 const EVENTS = ["PAYMENT_CREATED","PAYMENT_CONFIRMED","PAYMENT_RECEIVED","PAYMENT_OVERDUE","PAYMENT_DELETED","PAYMENT_REFUNDED","PAYMENT_PARTIALLY_REFUNDED","PAYMENT_CHARGEBACK_REQUESTED","PAYMENT_CHARGEBACK_DISPUTE","PAYMENT_RECEIVED_IN_CASH_UNDONE","PAYMENT_CREDIT_CARD_CAPTURE_REFUSED","PAYMENT_REPROVED_BY_RISK_ANALYSIS","SUBSCRIPTION_CREATED","SUBSCRIPTION_UPDATED","SUBSCRIPTION_INACTIVATED","SUBSCRIPTION_DELETED"];
 
 function equal(a: unknown, b: string) {
@@ -13,17 +17,17 @@ function equal(a: unknown, b: string) {
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
     return res.status(405).json({ ok: false });
   }
-  if (String(req.headers?.host || '').toLowerCase() !== 'sandbox-hook.copilotofinanc.app.br') {
-    return res.status(404).json({ ok: false });
-  }
+  const host = String(req.headers?.host || '').toLowerCase().split(':')[0];
+  if (!ALLOWED_HOSTS.has(host)) return res.status(404).json({ ok: false });
   if (process.env.ASAAS_ENVIRONMENT !== 'sandbox') {
     return res.status(409).json({ ok: false, stage: 'environment' });
   }
-  if (!equal(req.headers?.['x-copiloto-setup-token'], process.env.ASAAS_WEBHOOK_SETUP_TOKEN || '')) {
+  const supplied = typeof req.query?.token === 'string' ? req.query.token : '';
+  if (!equal(supplied, process.env.ASAAS_WEBHOOK_SETUP_TOKEN || '')) {
     return res.status(404).json({ ok: false });
   }
   const apiKey = process.env.ASAAS_API_KEY || '';
@@ -31,7 +35,6 @@ export default async function handler(req: any, res: any) {
   if (!apiKey || authToken.length < 32 || authToken.length > 255 || /\\s/.test(authToken)) {
     return res.status(503).json({ ok: false, stage: 'preview-secrets' });
   }
-
   const headers = {
     accept: 'application/json',
     'content-type': 'application/json',
@@ -49,7 +52,6 @@ export default async function handler(req: any, res: any) {
     sendType: 'SEQUENTIALLY',
     events: EVENTS
   };
-
   try {
     const list = await fetch(BASE + '/webhooks?offset=0&limit=100', { headers });
     if (!list.ok) return res.status(502).json({ ok: false, stage: 'asaas-auth', providerStatus: list.status });
@@ -70,7 +72,6 @@ export default async function handler(req: any, res: any) {
     }
     const id = saved?.id || existing?.id;
     if (typeof id !== 'string' || !id) return res.status(502).json({ ok: false, stage: 'asaas-id' });
-
     const checkResponse = await fetch(BASE + '/webhooks/' + encodeURIComponent(id), { headers });
     const check = await checkResponse.json().catch(() => ({}));
     if (!checkResponse.ok || check.url !== RECEIVER || check.enabled !== true ||
@@ -78,7 +79,6 @@ export default async function handler(req: any, res: any) {
         EVENTS.some((e: string) => !check.events.includes(e))) {
       return res.status(502).json({ ok: false, stage: 'asaas-verify', providerStatus: checkResponse.status });
     }
-
     const receiver = await fetch(RECEIVER, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'asaas-access-token': authToken },
