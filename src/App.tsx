@@ -523,6 +523,7 @@ export default function App() {
 
   // Modals State
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
+  const [isPlansModalOpen, setIsPlansModalOpen] = useState(false);
   const [newModalDefaultType, setNewModalDefaultType] =
     useState<TransactionType>('vendas');
   const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
@@ -1658,6 +1659,18 @@ export default function App() {
               Logado como: <strong className="text-slate-200">{userEmail}</strong>
             </span>
             {/* v8 ignore start */}
+            {billingAccessStatus === 'trial' && !activePlan && (
+              <button
+                type="button"
+                onClick={() => setIsPlansModalOpen(true)}
+                aria-haspopup="dialog"
+                className="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-extrabold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+                title="Consultar os três planos e contratar antes do fim dos 30 dias gratuitos"
+              >
+                <span aria-hidden="true">💳</span>
+                <span>Planos e contratação</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setIsGrowthHubOpen(true)}
@@ -2571,6 +2584,107 @@ export default function App() {
                 </div>
               )}
             {/* v8 ignore stop */}
+          </div>
+        )}
+
+        {isPlansModalOpen && billingAccessStatus === 'trial' && (
+          <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+            <section
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="plans-selection-title"
+              className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#2e4372] bg-[#111a2e] p-5 sm:p-7 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-4 mb-5">
+                <div>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Contratação disponível durante os 30 dias gratuitos</p>
+                  <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
+                  <p className="mt-1 text-xs sm:text-sm text-slate-300">A primeira cobrança fica prevista para depois do período gratuito. A ativação depende da confirmação do pagamento pelo Asaas.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsPlansModalOpen(false)}
+                  aria-label="Fechar planos"
+                  className="shrink-0 rounded-lg border border-[#2b3b59] px-3 py-1.5 text-xl leading-none text-slate-300 hover:bg-[#1f2f50]"
+                >
+                  ×
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article className="flex flex-col justify-between gap-4 rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Essencial / Básico</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Controle manual rápido do caixa.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Lançamentos manuais</li>
+                      <li>✓ Vendas, A Receber e A Pagar</li>
+                      <li>✓ Relatórios diário e semanal</li>
+                      <li>✓ Fechamento diário</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675]"
+                  >
+                    Contratar Essencial
+                  </button>
+                </article>
+
+                <article className="flex flex-col justify-between gap-4 rounded-xl border-2 border-sky-500/70 bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-sky-300">Copiloto Intermediário</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Para lançar por voz e calcular taxas.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Tudo do Essencial</li>
+                      <li>✓ Comandos de voz nos três campos</li>
+                      <li>✓ Calculadora de taxas</li>
+                      <li>✓ Relatório mensal completo</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400"
+                  >
+                    Contratar Intermediário
+                  </button>
+                </article>
+
+                <article className="flex flex-col justify-between gap-4 rounded-xl border border-amber-500/60 bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Copiloto PRO</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Gestão completa para o negócio.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Tudo do Intermediário</li>
+                      <li>✓ Central do Contador</li>
+                      <li>✓ Sincronização de maquininhas</li>
+                      <li>✓ Open Finance e suporte VIP</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400"
+                  >
+                    Contratar PRO
+                  </button>
+                </article>
+              </div>
+            </section>
           </div>
         )}
 
