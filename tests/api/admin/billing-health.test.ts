@@ -61,9 +61,10 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
     await handler({ method: 'GET', headers: {} } as any, res as any);
 
     expect(res.statusCode).toBe(200);
+    expect(res.headers['X-Copiloto-Diagnostic-Version']).toBe('3');
     expect(res.body).toMatchObject({
       ok: true,
-      diagnosticVersion: 2,
+      diagnosticVersion: 3,
       checks: {
         supabase: { ok: true, code: 'SUPABASE_OK' },
         asaas: { ok: true, code: 'ASAAS_AUTHENTICATED', httpStatus: 200 },

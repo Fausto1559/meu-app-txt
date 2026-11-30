@@ -49,6 +49,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   );
   const [healthResult, setHealthResult] = useState<{
     ok: boolean;
+    diagnosticVersion?: number;
     checks?: Record<string, { ok: boolean; code?: string; httpStatus?: number | null; detail: string }>;
   } | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
@@ -208,17 +209,49 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       const token = data.session?.access_token;
       if (!token) throw new Error('Sessão administrativa expirada.');
 
-      const response = await fetch('/api/admin/billing-health', {
+      const response = await fetch('/api/admin/billing-health?diagnostic=3', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
       const payload = await response.json().catch(() => null);
-      if (!response.ok || !payload) throw new Error('Não foi possível validar as credenciais.');
+      if (!response.ok || !payload) {
+        throw new Error(`A rota de diagnóstico respondeu HTTP ${response.status}, sem um JSON válido.`);
+      }
+
+      const apiVersionHeader = response.headers.get('x-copiloto-diagnostic-version');
+      if (apiVersionHeader !== '3' || payload.diagnosticVersion !== 3) {
+        const received = `cabeçalho=${apiVersionHeader || 'ausente'}; corpo=${payload.diagnosticVersion ?? 'sem versão'}`;
+        setHealthResult({
+          ok: false,
+          diagnosticVersion: payload.diagnosticVersion,
+          checks: {
+            ...(payload.checks || {}),
+            api: {
+              ok: false,
+              code: 'API_DIAGNOSTIC_VERSION_MISMATCH',
+              detail: `A página nova chamou uma rota antiga ou diferente (${received}). A resposta não será tratada como diagnóstico atual do Asaas.`,
+            },
+          },
+        });
+        onNotify('A rota de diagnóstico publicada não corresponde à versão nova. O resultado antigo foi isolado.');
+        return;
+      }
+
       setHealthResult(payload);
-      onNotify(payload.ok ? 'Conexões Supabase e Asaas Sandbox validadas.' : 'Uma ou mais conexões precisam de configuração.');
+      onNotify(payload.ok ? 'Conexões Supabase e Asaas validadas.' : 'Diagnóstico atualizado: consulte o código exibido para o Asaas.');
     } catch (error) {
-      setHealthResult({ ok: false });
-      onNotify(error instanceof Error ? error.message : 'Falha na verificação.');
+      const detail = error instanceof Error ? error.message : 'Falha inesperada na verificação.';
+      setHealthResult({
+        ok: false,
+        checks: {
+          api: {
+            ok: false,
+            code: 'FRONTEND_HEALTH_REQUEST_FAILED',
+            detail,
+          },
+        },
+      });
+      onNotify(detail);
     } finally {
       setHealthLoading(false);
     }
@@ -299,6 +332,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         <div className={`rounded-xl border p-3 space-y-2 text-xs ${healthResult.ok ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-amber-500/30 bg-amber-500/10'}`}>
           <strong className={healthResult.ok ? 'text-emerald-300' : 'text-amber-300'}>
             {healthResult.ok ? 'Conexões validadas' : 'Há conexões pendentes'}
+            <span className="ml-2 font-mono text-[10px] opacity-75">
+              {healthResult.diagnosticVersion === 3 ? 'DIAGNÓSTICO API v3' : 'VERSÃO DA API NÃO CONFIRMADA'}
+            </span>
           </strong>
           {Object.entries(healthResult.checks || {}).map(([name, check]) => (
             <div key={name} className="flex flex-wrap items-start justify-between gap-3">

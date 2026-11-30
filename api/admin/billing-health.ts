@@ -100,6 +100,7 @@ function diagnoseAsaasFailure(error: unknown): HealthCheck {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Copiloto-Diagnostic-Version', '3');
 
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
@@ -114,6 +115,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const checks: Record<string, HealthCheck> = {};
   const configuredAsaasEnvironment = process.env.ASAAS_ENVIRONMENT?.trim().toLowerCase() || 'not-set';
   const vercelEnvironment = process.env.VERCEL_ENV || 'unknown';
+  const runtimeApiKey = process.env.ASAAS_API_KEY || '';
+  const apiKeyPrefixClass = runtimeApiKey.startsWith('$aact_hmlg_')
+    ? 'sandbox'
+    : runtimeApiKey.startsWith('$aact_prod_')
+      ? 'production'
+      : runtimeApiKey
+        ? 'other'
+        : 'missing';
+  console.info('[copiloto-asaas-health]', JSON.stringify({
+    event: 'connection_test_started',
+    vercelEnvironment,
+    configuredAsaasEnvironment,
+    apiKeyPresent: runtimeApiKey.length > 0,
+    apiKeyHasOuterWhitespace: runtimeApiKey !== runtimeApiKey.trim(),
+    apiKeyPrefixClass,
+  }));
 
   try {
     const supabase = getAdminSupabase();
@@ -155,11 +172,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         };
   } catch (error) {
     checks.asaas = diagnoseAsaasFailure(error);
+    console.warn('[copiloto-asaas-health]', JSON.stringify({
+      event: 'connection_test_failed',
+      code: checks.asaas.code,
+      httpStatus: checks.asaas.httpStatus ?? null,
+    }));
   }
 
   return res.status(200).json({
     ok: Object.values(checks).every((check) => check.ok),
-    diagnosticVersion: 2,
+    diagnosticVersion: 3,
     environment: `${vercelEnvironment}-asaas-${configuredAsaasEnvironment}`,
     checks,
   });
