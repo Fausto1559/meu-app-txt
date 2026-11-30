@@ -4,6 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <script>
+      (function () {
+        var canonicalHost = 'meu-app-txt-git-homologacao-bota-67c0b6-app-copiloto-financeiro.vercel.app';
+        var currentHost = window.location.hostname.toLowerCase();
+        var legacyHosts = [
+          'meu-app-bh85g16cx-app-copiloto-financeiro.vercel.app',
+          'meu-app-txt-git-recuperacao-buil-51ea9c-app-copiloto-financeiro.vercel.app'
+        ];
+
+        if (legacyHosts.indexOf(currentHost) === -1) return;
+
+        // Preserve OAuth query parameters and hash tokens while normalizing
+        // every known preview entrypoint to the active homologation branch alias.
+        var target = new URL(window.location.href);
+        target.protocol = 'https:';
+        target.hostname = canonicalHost;
+        target.port = '';
+        window.location.replace(target.toString());
+      })();
+    </script>
+    <script>
       window.addEventListener('unhandledrejection', function (e) {
         var msg = (e && e.reason && (e.reason.message || String(e.reason))) || '';
         if (msg.indexOf('WebSocket') !== -1 || msg.indexOf('vite') !== -1) {
@@ -26,4 +46,3 @@
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
