@@ -44,12 +44,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const status = typeof error === 'object' && error !== null && 'status' in error
       ? Number((error as { status?: number }).status)
       : 0;
-    checks.asaas = {
-      ok: false,
-      detail: status === 401
-        ? 'Chave recusada pelo ambiente Asaas configurado. Verifique se a credencial corresponde ao ambiente selecionado.'
-        : 'Não foi possível validar a credencial do Asaas ou o ambiente não foi configurado corretamente.',
-    };
+    const message = error instanceof Error ? error.message : '';
+
+    // Exibe somente diagnósticos seguros; nunca retorna a chave ou cabeçalhos.
+    let detail = 'Falha inesperada ao validar o Asaas. Nenhuma operação de cobrança foi executada.';
+    if (/ASAAS_ENVIRONMENT deve ser definido explicitamente/i.test(message)) {
+      detail = 'Configuração ausente: ASAAS_ENVIRONMENT não foi definida para este deployment.';
+    } else if (/ASAAS_ENVIRONMENT inválido/i.test(message)) {
+      detail = 'Configuração inválida: ASAAS_ENVIRONMENT deve ser sandbox ou production.';
+    } else if (/credencial do Asaas ausente/i.test(message)) {
+      detail = 'ASAAS_API_KEY não está disponível no ambiente de execução deste deployment.';
+    } else if (/contém espaços extras/i.test(message)) {
+      detail = 'ASAAS_API_KEY contém espaços no início ou no fim. A chave não foi enviada ao Asaas.';
+    } else if (/não corresponde ao ambiente/i.test(message)) {
+      detail = 'O prefixo da ASAAS_API_KEY não corresponde ao ambiente selecionado. A requisição foi bloqueada antes de chegar ao Asaas.';
+    } else if (status === 401) {
+      detail = 'O Asaas Sandbox recusou a credencial (HTTP 401). A variável chegou à API, mas a chave não foi autenticada.';
+    } else if (status === 403) {
+      detail = 'O Asaas Sandbox recusou a autorização (HTTP 403). Verifique permissões e situação da credencial.';
+    } else if (status > 0) {
+      detail = `O Asaas respondeu com HTTP ${status}. A autenticação/consulta não foi concluída.`;
+    } else if (error instanceof TypeError) {
+      detail = 'Falha de rede ao acessar o Asaas Sandbox. Verifique conectividade e disponibilidade da API.';
+    }
+
+    checks.asaas = { ok: false, detail };
   }
 
   return res.status(200).json({
