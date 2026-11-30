@@ -58,6 +58,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
     createdAt: string;
   }>>([]);
   const [reconcilingReservationId, setReconcilingReservationId] = useState<string | null>(null);
+  const [asaasAuditLoading, setAsaasAuditLoading] = useState(false);
+  const [asaasAuditResult, setAsaasAuditResult] = useState<any | null>(null);
+  const [asaasAuditError, setAsaasAuditError] = useState<string | null>(null);
   const [enabledEvents, setEnabledEvents] = useState<{
     pagamento_aprovado: boolean;
     pagamento_recusado: boolean;
@@ -121,6 +124,34 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       setBillingReservations(payload.reservations || []);
     } catch (error) {
       onNotify(error instanceof Error ? error.message : 'Falha ao consultar reservas de cobrança.');
+    }
+  };
+
+  const runAsaasReadOnlyAudit = async () => {
+    setAsaasAuditLoading(true);
+    setAsaasAuditError(null);
+    setAsaasAuditResult(null);
+    try {
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('Sessão administrativa expirada. Entre novamente no Preview.');
+      const response = await fetch('/api/admin/asaas-readonly-audit', {
+        method: 'GET',
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store',
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true || payload?.readOnly !== true) {
+        throw new Error(payload?.error || payload?.message || `Auditoria não concluída (HTTP ${response.status}).`);
+      }
+      setAsaasAuditResult(payload);
+      onNotify('Consulta somente de leitura ao Asaas Sandbox concluída.');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Falha na auditoria Asaas.';
+      setAsaasAuditError(message);
+      onNotify(message);
+    } finally {
+      setAsaasAuditLoading(false);
     }
   };
 
@@ -300,7 +331,94 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               </div>
             ))}
           </div>
-          <button type="button" onClick={() => void loadBillingReservations()} className="text-xs text-slate-300 underline">Atualizar reservas</button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button type="button" onClick={() => void loadBillingReservations()} className="text-xs text-slate-300 underline">Atualizar reservas</button>
+            <button
+              type="button"
+              onClick={() => void runAsaasReadOnlyAudit()}
+              disabled={asaasAuditLoading}
+              className="px-3 py-2 rounded-lg bg-sky-500 text-slate-950 text-xs font-bold disabled:opacity-50"
+            >
+              {asaasAuditLoading ? 'Consultando Asaas Sandbox…' : 'Auditar cliente, assinatura e cobranças (somente leitura)'}
+            </button>
+          </div>
+          {asaasAuditError && (
+            <div role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+              {asaasAuditError}
+            </div>
+          )}
+          {asaasAuditResult && (
+            <div className="rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm text-sky-200">Resultado da auditoria Asaas Sandbox</strong>
+                <span className="text-[10px] uppercase tracking-wide text-sky-300">GET · somente leitura</span>
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
+                {[
+                  ['Clientes', asaasAuditResult.remote?.counts?.customers],
+                  ['Assinaturas', asaasAuditResult.remote?.counts?.subscriptions],
+                  ['Cobranças', asaasAuditResult.remote?.counts?.payments],
+                ].map(([label, value]) => (
+                  <div key={String(label)} className="rounded-lg bg-[#0b1120] border border-[#243659] p-3">
+                    <div className="text-slate-400">{label}</div>
+                    <div className="text-lg font-bold text-white">{Number(value ?? 0)}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="text-xs text-slate-200">
+                **Resultado:** {{
+                  subscription_found: 'Assinatura encontrada no Asaas.',
+                  customer_found_subscription_not_found: 'Cliente encontrado; nenhuma assinatura correspondente localizada.',
+                  customer_candidates_found_reference_not_confirmed: 'Há clientes candidatos, mas a referência exata não foi confirmada.',
+                  no_customer_or_subscription_found: 'Nenhum cliente ou assinatura correspondente foi localizado nas consultas realizadas.',
+                }[asaasAuditResult.conclusion] || 'Consulta concluída; confira os registros abaixo.'}
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-300">Clientes localizados</div>
+                {(asaasAuditResult.remote?.customers || []).length === 0
+                  ? <div className="text-xs text-slate-400">Nenhum cliente retornado.</div>
+                  : (asaasAuditResult.remote.customers).map((item: any) => (
+                    <div key={item.id} className="text-xs text-slate-300 font-mono break-all">
+                      {item.id} · referência exata: {item.externalReferenceMatches ? 'sim' : 'não'} · e-mail correspondente: {item.emailMatches ? 'sim' : 'não'}
+                    </div>
+                  ))}
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-300">Assinaturas</div>
+                {(asaasAuditResult.remote?.subscriptions || []).length === 0
+                  ? <div className="text-xs text-slate-400">Nenhuma assinatura retornada.</div>
+                  : (asaasAuditResult.remote.subscriptions).map((item: any) => (
+                    <div key={item.id} className="rounded-lg bg-[#0b1120] border border-[#243659] p-3 text-xs space-y-1">
+                      <div className="font-mono text-slate-200 break-all">{item.id}</div>
+                      <div className="text-slate-300">{item.status || 'status não informado'} · R$ {Number(item.value ?? 0).toFixed(2).replace('.', ',')} · {item.billingType || 'forma não informada'}</div>
+                      <div className="text-slate-400">Ciclo: {item.cycle || 'não informado'} · Próximo vencimento: {item.nextDueDate || 'não informado'}</div>
+                      <div className="text-slate-500 font-mono break-all">Cliente: {item.customerId || 'sem ID'} · Referência exata: {item.exactExternalReferenceMatch ? 'sim' : 'não'}</div>
+                    </div>
+                  ))}
+              </div>
+              <div className="space-y-2">
+                <div className="text-xs font-semibold text-slate-300">Cobranças emitidas</div>
+                {(asaasAuditResult.remote?.payments || []).length === 0
+                  ? <div className="text-xs text-slate-400">Nenhuma cobrança retornada.</div>
+                  : (asaasAuditResult.remote.payments).map((item: any) => (
+                    <div key={item.id} className="rounded-lg bg-[#0b1120] border border-[#243659] p-3 text-xs space-y-1">
+                      <div className="font-mono text-slate-200 break-all">{item.id}</div>
+                      <div className="text-slate-300">{item.status || 'status não informado'} · R$ {Number(item.value ?? 0).toFixed(2).replace('.', ',')} · {item.billingType || 'forma não informada'}</div>
+                      <div className="text-slate-400">Vencimento: {item.dueDate || 'não informado'} · Pagamento: {item.paymentDate || 'não pago'}</div>
+                      <div className="text-slate-500 font-mono break-all">Assinatura: {item.subscriptionId || 'sem ID'} · Referência exata: {item.exactExternalReferenceMatch ? 'sim' : 'não'}</div>
+                    </div>
+                  ))}
+              </div>
+              {asaasAuditResult.remote?.incompleteSearches?.length > 0 && (
+                <div className="text-xs text-amber-200">
+                  Consultas complementares incompletas: {asaasAuditResult.remote.incompleteSearches.join(', ')}
+                </div>
+              )}
+              <div className="text-[11px] text-slate-400">
+                Período gratuito local até: {asaasAuditResult.local?.account?.trialEndsAt || 'não informado'} · A consulta não criou, alterou ou cancelou cobranças.
+              </div>
+            </div>
+          )}
         </section>
       )}
 
