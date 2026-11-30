@@ -1,16 +1,27 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetAuthenticatedUser, mockAsaasRequest, mockGetAsaasEnvironment, mockIsValidCpfCnpj } = vi.hoisted(() => ({
-  mockGetAuthenticatedUser: vi.fn(),
-  mockAsaasRequest: vi.fn(),
-  mockGetAsaasEnvironment: vi.fn(() => 'sandbox'),
-  mockIsValidCpfCnpj: vi.fn(() => true),
-}));
+const { mockGetAuthenticatedUser, mockAsaasRequest, mockGetAsaasEnvironment, mockIsValidCpfCnpj, MockAsaasApiError } = vi.hoisted(() => {
+  class MockAsaasApiError extends Error {
+    readonly status: number;
+    constructor(message: string, status: number) {
+      super(message);
+      this.status = status;
+    }
+  }
+  return {
+    mockGetAuthenticatedUser: vi.fn(),
+    mockAsaasRequest: vi.fn(),
+    mockGetAsaasEnvironment: vi.fn(() => 'sandbox'),
+    mockIsValidCpfCnpj: vi.fn(() => true),
+    MockAsaasApiError,
+  };
+});
 
 vi.mock('../../../api/_lib/userAuth.js', () => ({
   getAuthenticatedUser: mockGetAuthenticatedUser,
 }));
 vi.mock('../../../api/_lib/asaas.js', () => ({
+  AsaasApiError: MockAsaasApiError,
   asaasRequest: mockAsaasRequest,
   getAsaasEnvironment: mockGetAsaasEnvironment,
   isValidCpfCnpj: mockIsValidCpfCnpj,
@@ -214,6 +225,44 @@ describe('POST /api/billing/checkout', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
 
+  it('validates the Asaas account before creating a local billing reservation', async () => {
+    const from = vi.fn();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: { from },
+      user: {
+        id: 'user-asaas-invalid-key',
+        email: 'invalid-key@example.com',
+        created_at: '2026-11-24T00:00:00.000Z',
+      },
+    });
+    mockAsaasRequest.mockRejectedValue(
+      new MockAsaasApiError('Asaas recusou a requisição: Invalid credentials', 401),
+    );
+
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial',
+        billingType: 'PIX',
+        customerName: 'Cliente Teste',
+        cpfCnpj: '52998224725',
+      },
+    } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(502);
+    expect(res.body).toEqual({
+      ok: false,
+      error: expect.stringContaining('HTTP 401'),
+    });
+    expect(mockAsaasRequest).toHaveBeenCalledTimes(1);
+    expect(mockAsaasRequest).toHaveBeenCalledWith('/myAccount/status/');
+    expect(from).not.toHaveBeenCalled();
+  });
+
   it('serializes simultaneous checkouts before calling Asaas', async () => {
     const { supabase } = createConcurrentCheckoutSupabase();
     mockGetAuthenticatedUser.mockResolvedValue({
@@ -249,7 +298,9 @@ describe('POST /api/billing/checkout', () => {
     ]);
 
     expect([firstResponse.statusCode, secondResponse.statusCode].sort()).toEqual([201, 409]);
-    expect(mockAsaasRequest).toHaveBeenCalledTimes(1);
+    expect(mockAsaasRequest).toHaveBeenCalledTimes(3);
+    expect(mockAsaasRequest.mock.calls.filter(([path]) => path === '/myAccount/status/')).toHaveLength(2);
+    expect(mockAsaasRequest.mock.calls.filter(([path]) => path === '/subscriptions')).toHaveLength(1);
     expect(mockAsaasRequest).toHaveBeenCalledWith('/subscriptions', expect.objectContaining({ method: 'POST' }));
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/customers', expect.anything());
   });
