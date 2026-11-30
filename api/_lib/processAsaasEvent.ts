@@ -89,6 +89,12 @@ export async function processAsaasEvent(input: unknown): Promise<void> {
   }
 
   if (!paymentId || !payment) throw new Error('Evento de pagamento sem identificador.');
+
+  // Copiloto billing uses recurring Asaas subscriptions. Standalone payments
+  // (including unrelated sandbox/test charges) have no subscription link and
+  // must be acknowledged without creating a payment record or granting access.
+  if (!subscriptionId) return;
+
   const { data: localSubscription, error: subscriptionLookupError } = subscriptionId
     ? await supabase
         .from('subscriptions')
