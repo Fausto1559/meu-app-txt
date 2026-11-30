@@ -11,6 +11,9 @@ const PLANS = {
 type PlanKey = keyof typeof PLANS;
 type BillingType = 'PIX' | 'BOLETO';
 
+// Runtime marker makes the deployed function revision verifiable independently of the frontend bundle.
+const CHECKOUT_RUNTIME_REVISION = 'checkout-reconcile-2026-11-30-v2';
+
 function sendError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
 }
@@ -72,6 +75,7 @@ function dateOnly(value: Date): string {
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('X-Copiloto-Checkout-Revision', CHECKOUT_RUNTIME_REVISION);
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
