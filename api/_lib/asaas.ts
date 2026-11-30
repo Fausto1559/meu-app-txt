@@ -41,9 +41,22 @@ export async function asaasRequest<T>(
   init: RequestInit = {},
 ): Promise<T> {
   const environment = getAsaasEnvironment();
-  const apiKey = process.env.ASAAS_API_KEY;
-  if (!apiKey) {
+  const configuredApiKey = process.env.ASAAS_API_KEY;
+  if (!configuredApiKey) {
     throw new AsaasApiError('Credencial do Asaas ausente no servidor.', 503);
+  }
+
+  const apiKey = configuredApiKey.trim();
+  if (apiKey !== configuredApiKey) {
+    throw new AsaasApiError('ASAAS_API_KEY contém espaços extras no início ou no fim.', 503);
+  }
+
+  const requiredPrefix = environment === 'sandbox' ? '$aact_hmlg_' : '$aact_prod_';
+  if (!apiKey.startsWith(requiredPrefix)) {
+    throw new AsaasApiError(
+      `ASAAS_API_KEY não corresponde ao ambiente ${environment}. Use uma chave ${environment === 'sandbox' ? 'Sandbox iniciada por $aact_hmlg_' : 'Production iniciada por $aact_prod_'}.`,
+      503,
+    );
   }
 
   const response = await fetch(`${ASAAS_BASE_URLS[environment]}${path}`, {

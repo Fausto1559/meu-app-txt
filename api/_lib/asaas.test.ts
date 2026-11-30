@@ -49,7 +49,7 @@ describe('Asaas server integration — environment, credentials and validation',
       }),
     );
     vi.stubGlobal('fetch', mockFetch);
-    vi.stubEnv('ASAAS_API_KEY', 'test_sandbox_api_key');
+    vi.stubEnv('ASAAS_API_KEY', '$aact_hmlg_test_key');
     vi.stubEnv('ASAAS_ENVIRONMENT', 'sandbox');
 
     const result = await asaasRequest<{ id: string }>('/myAccount/status/');
@@ -57,8 +57,28 @@ describe('Asaas server integration — environment, credentials and validation',
     expect(result).toEqual({ id: 'acc_sandbox_test' });
     expect(mockFetch).toHaveBeenCalledTimes(1);
     expect(mockFetch.mock.calls[0][0]).toBe('https://api-sandbox.asaas.com/v3/myAccount/status/');
-    expect(mockFetch.mock.calls[0][1].headers.access_token).toBe('test_sandbox_api_key');
+    expect(mockFetch.mock.calls[0][1].headers.access_token).toBe('$aact_hmlg_test_key');
     expect(mockFetch.mock.calls[0][1].headers['User-Agent']).toBe('CopilotoFinanceiro/1.0.0');
+  });
+
+  it('rejects a Production key in Sandbox before making a network request', async () => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal('fetch', mockFetch);
+    vi.stubEnv('ASAAS_API_KEY', '$aact_prod_wrong_environment');
+    vi.stubEnv('ASAAS_ENVIRONMENT', 'sandbox');
+
+    await expect(asaasRequest('/myAccount/status/')).rejects.toThrow(/não corresponde ao ambiente sandbox/i);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('rejects a Sandbox key in Production before making a network request', async () => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal('fetch', mockFetch);
+    vi.stubEnv('ASAAS_API_KEY', '$aact_hmlg_wrong_environment');
+    vi.stubEnv('ASAAS_ENVIRONMENT', 'production');
+
+    await expect(asaasRequest('/myAccount/status/')).rejects.toThrow(/não corresponde ao ambiente production/i);
+    expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it('preserves the provider HTTP status without leaking the API key', async () => {
@@ -69,7 +89,7 @@ describe('Asaas server integration — environment, credentials and validation',
       }),
     );
     vi.stubGlobal('fetch', mockFetch);
-    vi.stubEnv('ASAAS_API_KEY', 'test_sandbox_api_key');
+    vi.stubEnv('ASAAS_API_KEY', '$aact_hmlg_test_key');
 
     try {
       await asaasRequest('/myAccount/status/');
@@ -78,7 +98,7 @@ describe('Asaas server integration — environment, credentials and validation',
       expect(error).toBeInstanceOf(AsaasApiError);
       expect(error).toMatchObject({ status: 401 });
       expect((error as Error).message).toContain('Invalid credentials');
-      expect((error as Error).message).not.toContain('test_sandbox_api_key');
+      expect((error as Error).message).not.toContain('$aact_hmlg_test_key');
     }
   });
 

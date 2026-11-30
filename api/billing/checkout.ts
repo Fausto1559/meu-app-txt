@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
-import { asaasRequest, getAsaasEnvironment, isValidCpfCnpj } from '../_lib/asaas.js';
+import { AsaasApiError, asaasRequest, getAsaasEnvironment, isValidCpfCnpj } from '../_lib/asaas.js';
 
 const PLANS = {
   essencial: { name: 'Essencial Básico', value: 19.90 },
@@ -13,6 +13,49 @@ type BillingType = 'PIX' | 'BOLETO';
 
 function sendError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
+}
+
+function describeAsaasFailure(error: unknown) {
+  if (error instanceof AsaasApiError) {
+    const rawMessage = error.message.replace(/^Asaas recusou a requisição:\\s*/i, '').trim();
+    const detail = rawMessage.slice(0, 220);
+    const hasProviderResponse = /^Asaas (?:recusou a requisição|retornou HTTP)/i.test(error.message);
+    let message = 'Não foi possível confirmar a comunicação com o Asaas.';
+
+    if (/Credencial do Asaas ausente/i.test(error.message)) {
+      message = 'ASAAS_API_KEY não está configurada no ambiente desta implantação Preview.';
+    } else if (/ASAAS_API_KEY não corresponde/i.test(error.message)) {
+      message = error.message;
+    } else if (error.status === 401) {
+      message = 'O Asaas recusou a chave de API (HTTP 401). No Preview, ASAAS_ENVIRONMENT deve ser sandbox e ASAAS_API_KEY deve ser uma chave Sandbox ativa, iniciada por $aact_hmlg_.';
+    } else if (error.status === 403) {
+      message = 'O Asaas autenticou a requisição, mas negou a permissão (HTTP 403). Verifique as permissões e a situação da conta Sandbox.';
+    } else if (error.status === 400 || error.status === 422) {
+      message = `O Asaas rejeitou os dados enviados (HTTP ${error.status})${detail ? `: ${detail}` : '.'}`;
+    } else if (error.status === 429) {
+      message = 'O Asaas limitou temporariamente as requisições (HTTP 429). Aguarde antes de tentar novamente.';
+    } else if (hasProviderResponse && error.status >= 500) {
+      message = `O Asaas apresentou uma falha temporária (HTTP ${error.status}). O resultado será reconciliado antes de qualquer repetição.`;
+    } else if (detail) {
+      message = detail;
+    }
+
+    return {
+      status: error.status >= 400 && error.status < 500 ? 502 : 503,
+      definitive: error.status >= 400 && error.status < 500,
+      providerHttpStatus: hasProviderResponse ? error.status : null,
+      providerError: detail || error.message.slice(0, 220),
+      message,
+    };
+  }
+
+  return {
+    status: 502,
+    definitive: false,
+    providerHttpStatus: null,
+    providerError: 'Falha de comunicação sem resposta HTTP confirmada.',
+    message: 'A conexão com o Asaas falhou sem uma resposta conclusiva. A reserva será mantida e consultada antes de qualquer nova criação.',
+  };
 }
 
 function parseBody(body: unknown): Record<string, any> | null {
@@ -64,6 +107,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
 
+    // Validate environment and credentials before creating any local reservation.
+    try {
+      await asaasRequest('/myAccount/status/');
+    } catch (error) {
+      const failure = describeAsaasFailure(error);
+      console.error('Pré-validação do Asaas falhou:', {
+        providerHttpStatus: failure.providerHttpStatus,
+        providerError: failure.providerError,
+      });
+      return sendError(res, failure.status, failure.message);
+    }
+
     const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))
       ? new Date(user.created_at)
       : new Date();
@@ -91,7 +146,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const { data: existingSubscription, error: existingSubscriptionError } = await supabase
       .from('subscriptions')
-      .select('id, provider_subscription_id, status, plan_key')
+      .select('id, provider_subscription_id, provider_customer_id, status, plan_key, billing_type, metadata')
       .eq('user_id', user.id)
       .in('status', ['pending', 'active', 'overdue'])
       .order('created_at', { ascending: false })
@@ -103,13 +158,104 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendError(res, 503, 'Não foi possível verificar uma assinatura anterior.');
     }
 
+    let asaasCustomerLookupPerformed = false;
     if (existingSubscription) {
-      return res.status(409).json({
-        ok: false,
-        error: 'Já existe uma assinatura em aberto para esta conta.',
-        subscriptionId: existingSubscription.provider_subscription_id,
-        status: existingSubscription.status,
-      });
+      const canReconcileCustomer = existingSubscription.status === 'pending'
+        && !existingSubscription.provider_subscription_id
+        && !existingSubscription.provider_customer_id
+        && existingSubscription.metadata?.checkoutResult === 'customer_creation_unknown';
+
+      if (!canReconcileCustomer) {
+        return res.status(409).json({
+          ok: false,
+          error: 'Já existe uma assinatura ou contratação em aberto para esta conta.',
+          subscriptionId: existingSubscription.provider_subscription_id,
+          status: existingSubscription.status,
+        });
+      }
+
+      // A previous POST /customers had an inconclusive result. Search by the
+      // stable externalReference before allowing another creation.
+      try {
+        const customerList = await asaasRequest<{
+          data?: Array<{ id?: string; externalReference?: string }>;
+        }>(`/customers?externalReference=${encodeURIComponent(user.id)}&limit=100`);
+        asaasCustomerLookupPerformed = true;
+        const matches = (customerList.data ?? []).filter(
+          customer => customer.id && customer.externalReference === user.id,
+        );
+
+        if (matches.length > 1) {
+          return sendError(res, 409, 'Foram encontrados vários clientes Asaas para esta conta. A reserva foi preservada para impedir duplicidade; é necessária conciliação antes de continuar.');
+        }
+
+        if (matches.length === 1) {
+          const recoveredCustomerId = matches[0].id as string;
+          const { data: localCustomer, error: localCustomerError } = await supabase
+            .from('billing_customers')
+            .select('provider_customer_id')
+            .eq('user_id', user.id)
+            .eq('provider', 'asaas')
+            .maybeSingle();
+
+          if (localCustomerError) {
+            console.error('Falha ao consultar cliente local durante conciliação:', localCustomerError.message);
+            return sendError(res, 503, 'O cliente foi localizado no Asaas, mas não foi possível consultar o vínculo local.');
+          }
+
+          if (localCustomer && localCustomer.provider_customer_id !== recoveredCustomerId) {
+            return sendError(res, 409, 'O Asaas retornou um cliente diferente do vínculo local existente. A reserva foi preservada para conciliação segura.');
+          }
+
+          if (!localCustomer) {
+            const { error: recoveredCustomerSaveError } = await supabase
+              .from('billing_customers')
+              .insert({
+                user_id: user.id,
+                provider: 'asaas',
+                provider_customer_id: recoveredCustomerId,
+                customer_name: customerName,
+                customer_email: email,
+                updated_at: new Date().toISOString(),
+              });
+            if (recoveredCustomerSaveError) {
+              console.error('Falha ao salvar cliente recuperado do Asaas:', recoveredCustomerSaveError.message);
+              return sendError(res, 503, 'O cliente foi localizado no Asaas, mas não foi possível salvar o vínculo local.');
+            }
+          }
+        }
+
+        const reconciliationTime = new Date().toISOString();
+        const { error: oldReservationError } = await supabase
+          .from('subscriptions')
+          .update({
+            status: 'canceled',
+            canceled_at: reconciliationTime,
+            metadata: {
+              ...existingSubscription.metadata,
+              checkoutReservation: false,
+              checkoutResult: matches.length === 1
+                ? 'customer_recovered_before_retry'
+                : 'customer_not_found_before_retry',
+              reconciledAt: reconciliationTime,
+            },
+            updated_at: reconciliationTime,
+          })
+          .eq('id', existingSubscription.id)
+          .eq('user_id', user.id);
+
+        if (oldReservationError) {
+          console.error('Falha ao encerrar reserva após conciliação:', oldReservationError.message);
+          return sendError(res, 503, 'A conciliação do Asaas terminou, mas não foi possível atualizar a reserva local.');
+        }
+      } catch (error) {
+        const failure = describeAsaasFailure(error);
+        console.error('Falha ao consultar cliente Asaas para conciliação:', {
+          providerHttpStatus: failure.providerHttpStatus,
+          providerError: failure.providerError,
+        });
+        return sendError(res, failure.status, `Não foi possível reconciliar a tentativa anterior com o Asaas. ${failure.message}`);
+      }
     }
 
 
@@ -161,6 +307,76 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     customerId = storedCustomer?.provider_customer_id ?? null;
 
+    if (!customerId && !asaasCustomerLookupPerformed) {
+      // Recover an earlier customer before issuing another POST. Asaas allows
+      // duplicate customer records, so externalReference is the reconciliation key.
+      try {
+        const customerList = await asaasRequest<{
+          data?: Array<{ id?: string; externalReference?: string }>;
+        }>(`/customers?externalReference=${encodeURIComponent(user.id)}&limit=100`);
+        const matches = (customerList.data ?? []).filter(
+          customer => customer.id && customer.externalReference === user.id,
+        );
+
+        if (matches.length > 1) {
+          const now = new Date().toISOString();
+          await supabase.from('subscriptions')
+            .update({
+              status: 'canceled',
+              canceled_at: now,
+              metadata: { externalReference, checkoutReservation: false, checkoutResult: 'multiple_remote_customers_found', reconciledAt: now },
+              updated_at: now,
+            })
+            .eq('id', reservation.id)
+            .eq('user_id', user.id);
+          return sendError(res, 409, 'Foram encontrados vários clientes Asaas vinculados a esta conta. Nenhum novo cliente foi criado; é necessária conciliação.');
+        }
+
+        if (matches.length === 1) {
+          customerId = matches[0].id as string;
+          const { error: recoveredSaveError } = await supabase
+            .from('billing_customers')
+            .insert({
+              user_id: user.id,
+              provider: 'asaas',
+              provider_customer_id: customerId,
+              customer_name: customerName,
+              customer_email: email,
+              updated_at: new Date().toISOString(),
+            });
+          if (recoveredSaveError) {
+            const { data: reloadedCustomer } = await supabase
+              .from('billing_customers')
+              .select('provider_customer_id')
+              .eq('user_id', user.id)
+              .eq('provider', 'asaas')
+              .maybeSingle();
+            if (reloadedCustomer?.provider_customer_id !== customerId) {
+              console.error('Falha ao salvar cliente Asaas recuperado:', recoveredSaveError.message);
+              await supabase.from('subscriptions').delete().eq('id', reservation.id).eq('user_id', user.id);
+              return sendError(res, 503, 'O cliente foi localizado no Asaas, mas não foi possível salvar seu vínculo local.');
+            }
+          }
+        }
+      } catch (lookupError) {
+        const failure = describeAsaasFailure(lookupError);
+        await supabase.from('subscriptions')
+          .update({
+            status: 'canceled',
+            canceled_at: new Date().toISOString(),
+            metadata: { externalReference, checkoutReservation: false, checkoutResult: 'customer_lookup_failed_before_create', providerHttpStatus: failure.providerHttpStatus, providerError: failure.providerError },
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', reservation.id)
+          .eq('user_id', user.id);
+        console.error('Falha na busca prévia de cliente Asaas:', {
+          providerHttpStatus: failure.providerHttpStatus,
+          providerError: failure.providerError,
+        });
+        return sendError(res, failure.status, `Não foi possível verificar se o cliente já existe no Asaas. Nenhum novo cliente foi criado. ${failure.message}`);
+      }
+    }
+
     if (!customerId) {
       let createdCustomer: { id?: string };
       try {
@@ -174,16 +390,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             notificationDisabled: false,
           }),
         });
-      } catch {
+      } catch (customerError) {
+        const failure = describeAsaasFailure(customerError);
+        const now = new Date().toISOString();
         await supabase.from('subscriptions')
           .update({
-            metadata: { externalReference, checkoutReservation: true, checkoutResult: 'customer_creation_unknown', checkoutAttemptAt: new Date().toISOString() },
-            updated_at: new Date().toISOString(),
+            status: failure.definitive ? 'canceled' : 'pending',
+            ...(failure.definitive ? { canceled_at: now } : {}),
+            metadata: {
+              externalReference,
+              checkoutReservation: !failure.definitive,
+              checkoutResult: failure.definitive ? 'customer_creation_rejected' : 'customer_creation_unknown',
+              checkoutAttemptAt: now,
+              providerHttpStatus: failure.providerHttpStatus,
+              providerError: failure.providerError,
+            },
+            updated_at: now,
           })
           .eq('id', reservation.id)
           .eq('user_id', user.id);
-        console.error('Resultado da criação do cliente Asaas incerto; reserva mantida.');
-        return sendError(res, 502, 'Não foi possível confirmar o cadastro no Asaas. A contratação ficou reservada para evitar duplicidade. Contate o suporte antes de tentar novamente.');
+        console.error('Falha na criação do cliente Asaas:', {
+          providerHttpStatus: failure.providerHttpStatus,
+          providerError: failure.providerError,
+          definitive: failure.definitive,
+        });
+        return sendError(res, failure.status, failure.message);
       }
       if (!createdCustomer?.id) {
         await supabase.from('subscriptions')
@@ -255,24 +486,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }),
       });
     } catch (gatewayError) {
-      // A network failure may happen after Asaas accepted the request. Keep the
-      // reservation to block duplicate charges until support reconciles it.
+      const failure = describeAsaasFailure(gatewayError);
+      const now = new Date().toISOString();
       const { error: markerError } = await supabase
         .from('subscriptions')
         .update({
+          status: failure.definitive ? 'canceled' : 'pending',
+          ...(failure.definitive ? { canceled_at: now } : {}),
           metadata: {
             externalReference,
-            checkoutReservation: true,
-            checkoutResult: 'unknown',
-            checkoutAttemptAt: new Date().toISOString(),
+            checkoutReservation: !failure.definitive,
+            checkoutResult: failure.definitive ? 'subscription_creation_rejected' : 'unknown',
+            checkoutAttemptAt: now,
+            providerHttpStatus: failure.providerHttpStatus,
+            providerError: failure.providerError,
           },
-          updated_at: new Date().toISOString(),
+          updated_at: now,
         })
         .eq('id', reservation.id)
         .eq('user_id', user.id);
-      if (markerError) console.error('Falha ao registrar resultado incerto do checkout:', markerError.message);
-      console.error('Resultado do checkout Asaas incerto; reserva mantida para evitar cobrança duplicada.');
-      return sendError(res, 502, 'Não foi possível confirmar o resultado da solicitação ao Asaas. A contratação ficou reservada para evitar uma cobrança duplicada. Contate o suporte antes de tentar novamente.');
+      if (markerError) console.error('Falha ao registrar o resultado da assinatura Asaas:', markerError.message);
+      console.error('Falha na criação da assinatura Asaas:', {
+        providerHttpStatus: failure.providerHttpStatus,
+        providerError: failure.providerError,
+        definitive: failure.definitive,
+      });
+      return sendError(res, failure.status, failure.message);
     }
 
     if (!createdSubscription?.id) {
