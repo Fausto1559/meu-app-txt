@@ -79,6 +79,27 @@ describe('processAsaasEvent — validação e persistência de pagamentos', () =
     vi.clearAllMocks();
   });
 
+  it('acknowledges standalone payment events without subscription and never grants access', async () => {
+    const { client, calls } = createSupabaseMock(null);
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await expect(processAsaasEvent({
+      id: 'evt-standalone',
+      event: 'PAYMENT_CREATED',
+      dateCreated: '2026-11-30T20:34:56.000Z',
+      payment: {
+        id: 'pay-standalone',
+        customer: 'cus-unrelated',
+        value: 5,
+        billingType: 'BOLETO',
+        status: 'PENDING',
+      },
+    })).resolves.toBeUndefined();
+
+    expect(calls.some((call) => call.table === 'rpc')).toBe(false);
+    expect(calls.some((call) => call.method === 'upsert')).toBe(false);
+  });
+
   it('rejeita data de pagamento inválida antes de consultar ou gravar o pagamento', async () => {
     const { client, calls } = createSupabaseMock();
     mockGetAdminSupabase.mockReturnValue(client);
