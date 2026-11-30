@@ -13,7 +13,11 @@ describe('Asaas server integration — environment, credentials and validation',
     vi.unstubAllGlobals();
   });
 
-  it('defaults Preview to Sandbox when no environment is specified', () => {
+  it('requires an explicit Asaas environment in Preview', () => {
+    expect(() => getAsaasEnvironment()).toThrowError(AsaasApiError);
+    expect(() => getAsaasEnvironment()).toThrow(/deve ser definido explicitamente/i);
+
+    vi.stubEnv('ASAAS_ENVIRONMENT', 'sandbox');
     expect(getAsaasEnvironment()).toBe('sandbox');
   });
 

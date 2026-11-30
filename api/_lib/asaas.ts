@@ -16,17 +16,17 @@ export class AsaasApiError extends Error {
 }
 
 /**
- * Preview defaults to Sandbox. Production must explicitly choose its
- * Asaas environment so a missing variable can never silently select an API.
+ * Every deployment must explicitly choose its Asaas environment.
+ * Missing configuration never silently selects Sandbox or Production.
  */
 export function getAsaasEnvironment(): AsaasEnvironment {
   const configured = process.env.ASAAS_ENVIRONMENT?.trim().toLowerCase();
 
   if (!configured) {
-    if (process.env.VERCEL_ENV === 'production') {
-      throw new AsaasApiError('ASAAS_ENVIRONMENT deve ser definido explicitamente em Production.', 503);
-    }
-    return 'sandbox';
+    throw new AsaasApiError(
+      'ASAAS_ENVIRONMENT deve ser definido explicitamente para este deployment.',
+      503,
+    );
   }
 
   if (configured !== 'sandbox' && configured !== 'production') {

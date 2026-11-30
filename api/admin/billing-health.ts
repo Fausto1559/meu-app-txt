@@ -3,6 +3,100 @@ import { requireAdmin } from '../_lib/adminAuth.js';
 import { getAdminSupabase } from '../_lib/adminSupabase.js';
 import { asaasRequest, getAsaasEnvironment } from '../_lib/asaas.js';
 
+type HealthCheck = {
+  ok: boolean;
+  code: string;
+  detail: string;
+  httpStatus?: number | null;
+};
+
+function diagnoseAsaasFailure(error: unknown): HealthCheck {
+  const status = typeof error === 'object' && error !== null && 'status' in error
+    ? Number((error as { status?: number }).status)
+    : 0;
+  const message = error instanceof Error ? error.message : '';
+
+  // Diagnósticos estáveis: nunca devolver mensagem bruta, chave ou cabeçalhos.
+  if (/ASAAS_ENVIRONMENT deve ser definido explicitamente/i.test(message)) {
+    return {
+      ok: false,
+      code: 'ASAAS_ENVIRONMENT_MISSING',
+      detail: 'ASAAS_ENVIRONMENT não está disponível no runtime deste deployment.',
+      httpStatus: status || null,
+    };
+  }
+  if (/ASAAS_ENVIRONMENT inválido/i.test(message)) {
+    return {
+      ok: false,
+      code: 'ASAAS_ENVIRONMENT_INVALID',
+      detail: 'ASAAS_ENVIRONMENT deve ser exatamente sandbox ou production.',
+      httpStatus: status || null,
+    };
+  }
+  if (/credencial do Asaas ausente/i.test(message)) {
+    return {
+      ok: false,
+      code: 'ASAAS_API_KEY_MISSING',
+      detail: 'ASAAS_API_KEY não está disponível no ambiente de execução deste deployment.',
+      httpStatus: status || null,
+    };
+  }
+  if (/contém espaços extras/i.test(message)) {
+    return {
+      ok: false,
+      code: 'ASAAS_API_KEY_WHITESPACE',
+      detail: 'ASAAS_API_KEY contém espaços no início ou no fim. A chave não foi enviada ao Asaas.',
+      httpStatus: status || null,
+    };
+  }
+  if (/não corresponde ao ambiente/i.test(message)) {
+    return {
+      ok: false,
+      code: 'ASAAS_API_KEY_ENVIRONMENT_MISMATCH',
+      detail: 'O prefixo da ASAAS_API_KEY não corresponde ao ambiente selecionado. A requisição foi bloqueada antes de chegar ao Asaas.',
+      httpStatus: status || null,
+    };
+  }
+  if (status === 401) {
+    return {
+      ok: false,
+      code: 'ASAAS_HTTP_401',
+      detail: 'O Asaas recusou a credencial (HTTP 401). A variável chegou à API, mas a chave não foi autenticada.',
+      httpStatus: 401,
+    };
+  }
+  if (status === 403) {
+    return {
+      ok: false,
+      code: 'ASAAS_HTTP_403',
+      detail: 'O Asaas recusou a autorização (HTTP 403). Verifique permissões e situação da credencial.',
+      httpStatus: 403,
+    };
+  }
+  if (status > 0) {
+    return {
+      ok: false,
+      code: 'ASAAS_HTTP_ERROR',
+      detail: `O Asaas respondeu com HTTP ${status}. A autenticação/consulta não foi concluída.`,
+      httpStatus: status,
+    };
+  }
+  if (error instanceof TypeError || (error instanceof Error && error.name === 'AbortError')) {
+    return {
+      ok: false,
+      code: 'ASAAS_NETWORK_ERROR',
+      detail: 'Falha de rede ao acessar o Asaas. Verifique conectividade e disponibilidade da API.',
+      httpStatus: null,
+    };
+  }
+  return {
+    ok: false,
+    code: 'ASAAS_UNEXPECTED_ERROR',
+    detail: 'Falha inesperada ao validar o Asaas. Nenhuma operação de cobrança foi executada.',
+    httpStatus: null,
+  };
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -17,62 +111,55 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(authorization.status).json({ ok: false, error: authorization.error });
   }
 
-  const checks: Record<string, { ok: boolean; detail: string }> = {};
-  const configuredAsaasEnvironment = process.env.ASAAS_ENVIRONMENT || 'not-set';
+  const checks: Record<string, HealthCheck> = {};
+  const configuredAsaasEnvironment = process.env.ASAAS_ENVIRONMENT?.trim().toLowerCase() || 'not-set';
   const vercelEnvironment = process.env.VERCEL_ENV || 'unknown';
 
   try {
     const supabase = getAdminSupabase();
     const { error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1 });
     checks.supabase = error
-      ? { ok: false, detail: 'A credencial privilegiada não foi aceita pelo projeto configurado.' }
-      : { ok: true, detail: 'Credencial privilegiada aceita pelo projeto configurado no servidor.' };
+      ? {
+          ok: false,
+          code: 'SUPABASE_CREDENTIAL_REJECTED',
+          detail: 'A credencial privilegiada não foi aceita pelo projeto configurado.',
+        }
+      : {
+          ok: true,
+          code: 'SUPABASE_OK',
+          detail: 'Credencial privilegiada aceita pelo projeto configurado no servidor.',
+        };
   } catch {
-    checks.supabase = { ok: false, detail: 'Configuração privilegiada do Supabase inválida ou indisponível.' };
+    checks.supabase = {
+      ok: false,
+      code: 'SUPABASE_CONFIG_OR_NETWORK_ERROR',
+      detail: 'Configuração privilegiada do Supabase inválida ou indisponível.',
+    };
   }
 
   try {
     const asaasEnvironment = getAsaasEnvironment();
-    const account = await asaasRequest<{ id?: string; general?: string }>('/myAccount/status/');
-    checks.asaas = {
-      ok: Boolean(account && account.id),
-      detail: account?.id
-        ? `Chave aceita pela API ${asaasEnvironment === 'sandbox' ? 'Sandbox' : 'de Produção'} do Asaas.`
-        : 'API respondeu, mas não retornou identificador de conta.',
-    };
+    const account = await asaasRequest<{ id?: string }>('/myAccount/status/');
+    checks.asaas = account?.id
+      ? {
+          ok: true,
+          code: 'ASAAS_AUTHENTICATED',
+          detail: `Chave aceita pela API ${asaasEnvironment === 'sandbox' ? 'Sandbox' : 'de Produção'} do Asaas.`,
+          httpStatus: 200,
+        }
+      : {
+          ok: false,
+          code: 'ASAAS_ACCOUNT_ID_MISSING',
+          detail: 'O Asaas respondeu, mas não retornou identificador de conta.',
+          httpStatus: 200,
+        };
   } catch (error) {
-    const status = typeof error === 'object' && error !== null && 'status' in error
-      ? Number((error as { status?: number }).status)
-      : 0;
-    const message = error instanceof Error ? error.message : '';
-
-    // Exibe somente diagnósticos seguros; nunca retorna a chave ou cabeçalhos.
-    let detail = 'Falha inesperada ao validar o Asaas. Nenhuma operação de cobrança foi executada.';
-    if (/ASAAS_ENVIRONMENT deve ser definido explicitamente/i.test(message)) {
-      detail = 'Configuração ausente: ASAAS_ENVIRONMENT não foi definida para este deployment.';
-    } else if (/ASAAS_ENVIRONMENT inválido/i.test(message)) {
-      detail = 'Configuração inválida: ASAAS_ENVIRONMENT deve ser sandbox ou production.';
-    } else if (/credencial do Asaas ausente/i.test(message)) {
-      detail = 'ASAAS_API_KEY não está disponível no ambiente de execução deste deployment.';
-    } else if (/contém espaços extras/i.test(message)) {
-      detail = 'ASAAS_API_KEY contém espaços no início ou no fim. A chave não foi enviada ao Asaas.';
-    } else if (/não corresponde ao ambiente/i.test(message)) {
-      detail = 'O prefixo da ASAAS_API_KEY não corresponde ao ambiente selecionado. A requisição foi bloqueada antes de chegar ao Asaas.';
-    } else if (status === 401) {
-      detail = 'O Asaas Sandbox recusou a credencial (HTTP 401). A variável chegou à API, mas a chave não foi autenticada.';
-    } else if (status === 403) {
-      detail = 'O Asaas Sandbox recusou a autorização (HTTP 403). Verifique permissões e situação da credencial.';
-    } else if (status > 0) {
-      detail = `O Asaas respondeu com HTTP ${status}. A autenticação/consulta não foi concluída.`;
-    } else if (error instanceof TypeError) {
-      detail = 'Falha de rede ao acessar o Asaas Sandbox. Verifique conectividade e disponibilidade da API.';
-    }
-
-    checks.asaas = { ok: false, detail };
+    checks.asaas = diagnoseAsaasFailure(error);
   }
 
   return res.status(200).json({
     ok: Object.values(checks).every((check) => check.ok),
+    diagnosticVersion: 2,
     environment: `${vercelEnvironment}-asaas-${configuredAsaasEnvironment}`,
     checks,
   });

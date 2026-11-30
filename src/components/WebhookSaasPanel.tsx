@@ -47,7 +47,10 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   const [selectedGateway, setSelectedGateway] = useState<string>(
     'Asaas / PIX & Boleto'
   );
-  const [healthResult, setHealthResult] = useState<{ ok: boolean; checks?: Record<string, { ok: boolean; detail: string }> } | null>(null);
+  const [healthResult, setHealthResult] = useState<{
+    ok: boolean;
+    checks?: Record<string, { ok: boolean; code?: string; httpStatus?: number | null; detail: string }>;
+  } | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
   const [billingReservations, setBillingReservations] = useState<Array<{
     id: string;
@@ -298,9 +301,16 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             {healthResult.ok ? 'Conexões validadas' : 'Há conexões pendentes'}
           </strong>
           {Object.entries(healthResult.checks || {}).map(([name, check]) => (
-            <div key={name} className="flex items-start justify-between gap-3">
+            <div key={name} className="flex flex-wrap items-start justify-between gap-3">
               <span className="text-slate-300">{name}</span>
-              <span className={check.ok ? 'text-emerald-300' : 'text-rose-300'}>{check.detail}</span>
+              <span className={check.ok ? 'text-emerald-300 text-right' : 'text-rose-300 text-right'}>
+                {check.code && (
+                  <span className="block font-mono text-[10px] opacity-80">
+                    {check.code}{check.httpStatus ? ` · HTTP ${check.httpStatus}` : ''}
+                  </span>
+                )}
+                {check.detail}
+              </span>
             </div>
           ))}
         </div>
