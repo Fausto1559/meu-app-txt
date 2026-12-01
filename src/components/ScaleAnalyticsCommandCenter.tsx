@@ -22,6 +22,9 @@ interface UsageReport {
   summary: {
     registeredUsers: number;
     activeUsers: number;
+    dau: number;
+    wau: number;
+    mau: number;
     sessions: number;
     newAccounts: number;
     activeSubscriptions: number;
@@ -108,7 +111,10 @@ export const ScaleAnalyticsCommandCenter: React.FC<Props> = ({ todayISO }) => {
   const cards = useMemo(() => {
     if (!summary) return [];
     return [
-      { label: 'Usuários ativos', value: String(summary.activeUsers), detail: `${summary.registeredUsers} contas cadastradas`, icon: Users },
+      { label: 'DAU · Diário', value: String(summary.dau), detail: 'Usuários únicos ativos hoje', icon: Users },
+      { label: 'WAU · Semanal', value: String(summary.wau), detail: 'Usuários únicos ativos na semana', icon: Users },
+      { label: 'MAU · Mensal', value: String(summary.mau), detail: 'Usuários únicos ativos no mês', icon: Users },
+      { label: 'Ativos no filtro', value: String(summary.activeUsers), detail: `${summary.registeredUsers} contas cadastradas`, icon: Activity },
       { label: 'Sessões', value: String(summary.sessions), detail: `${summary.newAccounts} novas contas no período`, icon: Activity },
       { label: 'MRR confirmado', value: formatBRL(summary.mrr), detail: `ARR projetado: ${formatBRL(summary.arrProjected)}`, icon: DollarSign },
       { label: 'Conversão', value: summary.conversionRate.toFixed(1) + '%', detail: `${summary.payingUsers} clientes com assinatura ativa`, icon: TrendingUp },
