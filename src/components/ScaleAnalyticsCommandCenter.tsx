@@ -84,7 +84,7 @@ export const ScaleAnalyticsCommandCenter: React.FC<Props> = ({ todayISO }) => {
         throw new Error('Sessão administrativa ausente ou expirada.');
       }
       const params = new URLSearchParams({ period, referenceDate });
-      const response = await fetch('/api/admin/saas-usage?' + params.toString(), {
+      const response = await fetch('/api/admin/saas-reports?view=usage&' + params.toString(), {
         method: 'GET',
         headers: { Authorization: 'Bearer ' + data.session.access_token },
         cache: 'no-store',
