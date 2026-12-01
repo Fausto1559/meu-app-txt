@@ -134,7 +134,6 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
     const sessionIds = new Set(events.filter((event) => event.event_name === 'session_started').map((event) => event.session_id));
     const countEvent = (name: string) => events.filter((event) => event.event_name === name).length;
     const userById = new Map(users.map((user) => [user.id, user]));
-    const accountById = new Map(accounts.map((account) => [account.user_id, account]));
 
     const activeSubscriptions = subscriptions.filter((item) => item.status === 'active');
     const pendingSubscriptions = subscriptions.filter((item) => item.status === 'pending');
@@ -173,6 +172,18 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
     for (const event of allActivityResult.rows) {
       if (!lastActivityByUser.has(event.user_id)) lastActivityByUser.set(event.user_id, event.occurred_at);
     }
+    const dailyBounds = bounds('diario', referenceDate);
+    const weeklyBounds = bounds('semanal', referenceDate);
+    const monthlyBounds = bounds('mensal', referenceDate);
+    const uniqueActiveUsers = (startAt: string, endAt: string) => new Set(
+      allActivityResult.rows
+        .filter((event) => inside(event.occurred_at, startAt, endAt))
+        .map((event) => event.user_id)
+    ).size;
+    const dau = uniqueActiveUsers(dailyBounds.startAt, dailyBounds.endAt);
+    const wau = uniqueActiveUsers(weeklyBounds.startAt, weeklyBounds.endAt);
+    const mau = uniqueActiveUsers(monthlyBounds.startAt, monthlyBounds.endAt);
+
     const churnRisk = accounts.filter((account) => {
       if (!['trial', 'active'].includes(account.access_status)) return false;
       const last = lastActivityByUser.get(account.user_id);
@@ -209,6 +220,9 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       summary: {
         registeredUsers: users.length,
         activeUsers: activeUserIds.size,
+        dau,
+        wau,
+        mau,
         sessions: sessionIds.size,
         newAccounts: accounts.filter((account) => inside(account.created_at, range.startAt, range.endAt)).length,
         activeSubscriptions: activeSubscriptions.length,
