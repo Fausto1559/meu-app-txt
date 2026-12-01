@@ -44,6 +44,7 @@ import { WebhookSaasPanel } from './components/WebhookSaasPanel';
 import AdministrativeReportsCenter from './components/AdministrativeReportsCenter';
 import { BillingCheckoutModal } from './components/BillingCheckoutModal';
 import { supabase } from './supabaseClient';
+import { setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
   CardMachine,
   FinancialRecord,
@@ -292,8 +293,24 @@ export default function App() {
     if (saved) return saved;
     return isAutomatedTestEnv ? 'TEST_ENV_AUTO_CONSENT' : null;
   });
+  const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(() =>
+    localStorage.getItem('copiloto_saas_analytics_optin_v1') === 'true'
+  );
 
-  const handleAcceptLgpd = () => {
+  useEffect(() => {
+    if (!authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
+    void trackSaasSessionStart();
+  }, [authUserId, lgpdAcceptedAt]);
+
+  useEffect(() => {
+    if (activeNav !== 'calculadora' || !authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
+    void trackSaasEvent('calculator_used');
+  }, [activeNav, authUserId, lgpdAcceptedAt]);
+
+  const handleAcceptLgpd = async () => {
+    if (!isAutomatedTestEnv) {
+      await setSaasTelemetryConsent(analyticsConsent);
+    }
     const stamp = new Date().toLocaleString('pt-BR');
     localStorage.setItem('copiloto_lgpd_consent_v1', stamp);
     setLgpdAcceptedAt(stamp);
@@ -774,6 +791,9 @@ export default function App() {
       id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     };
     setRecords((prev) => [created, ...prev]);
+    if (!isAutomatedTestEnv && authUserId && lgpdAcceptedAt) {
+      void trackSaasEvent('financial_record_created', { field: created.type });
+    }
     showNotification(
       `Valor adicionado em ${FIELD_LABELS[created.type]}: ${formatBRL(created.grossAmount)}`
     );
@@ -1037,6 +1057,11 @@ export default function App() {
                     playsInline
                     preload="metadata"
                     className="w-full h-auto block"
+                    onPlay={() => {
+                      if (!isAutomatedTestEnv && authUserId && lgpdAcceptedAt) {
+                        void trackSaasEvent('demo_video_played');
+                      }
+                    }}
                   >
                     Seu navegador não suporta a reprodução de vídeo.
                   </video>
@@ -1661,10 +1686,23 @@ export default function App() {
             </div>
           </div>
 
+          <label className="flex items-start gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={analyticsConsent}
+              onChange={(event) => setAnalyticsConsent(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-sky-500"
+            />
+            <span>
+              <strong className="block text-sky-300">Compartilhamento opcional de métricas de uso</strong>
+              Autorizo o registro de eventos mínimos de utilização (sessões, comandos de voz, lançamentos, calculadora e reprodução do vídeo) para melhorar o serviço e gerar indicadores agregados. É opcional, pode ser revogado e não inclui o conteúdo dos meus lançamentos nem o áudio/transcrição da minha voz.
+            </span>
+          </label>
+
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
             <button
               type="button"
-              onClick={handleAcceptLgpd}
+              onClick={() => { void handleAcceptLgpd(); }}
               className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
             >
               ✅ Li e Concordo com a Proteção de Dados (LGPD) — Acessar Painel
