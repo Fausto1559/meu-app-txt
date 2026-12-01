@@ -267,6 +267,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(syncBtns[0]);
 
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Ver Relatórios Completos/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Central de Relatórios: Diário, Semanal e Mensal/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(
       screen.getByRole('button', { name: /Restaurar Dados de Demonstração/i })
     );
