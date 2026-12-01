@@ -104,6 +104,7 @@ export const FieldVoiceAndClearBar: React.FC<FieldVoiceAndClearBarProps> = ({
     stopRef.current = startBrowserVoiceCapture(
       (transcript) => {
         const parsed = parsePortugueseVoiceCommand(transcript, field, todayISO);
+        void trackSaasEvent('voice_command_used', { field });
         onAddRecord({ ...parsed, type: field });
         setShowQuickVoiceInput(false);
         setVoiceText('');
@@ -127,6 +128,7 @@ export const FieldVoiceAndClearBar: React.FC<FieldVoiceAndClearBarProps> = ({
     e.stopPropagation();
     if (!voiceText.trim()) return;
     const parsed = parsePortugueseVoiceCommand(voiceText, field, todayISO);
+    void trackSaasEvent('voice_command_used', { field });
     onAddRecord({ ...parsed, type: field });
     setVoiceText('');
     setShowQuickVoiceInput(false);
