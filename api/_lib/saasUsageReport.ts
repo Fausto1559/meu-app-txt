@@ -107,7 +107,7 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
   try {
     const supabase = getAdminSupabase();
     const range = bounds(periodInput as Period, referenceDate);
-    const [eventsResult, accountsResult, subscriptionsResult, paymentsResult, usersResult] = await Promise.all([
+    const [eventsResult, accountsResult, subscriptionsResult, paymentsResult, usersResult, consentsResult] = await Promise.all([
       fetchAll(() => supabase.from('saas_usage_events')
         .select('user_id,session_id,event_name,metadata,occurred_at')
         .gte('occurred_at', range.startAt)
@@ -122,6 +122,8 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
         .select('user_id,status,value,net_value,payment_date,created_at,provider')
         .eq('provider', 'asaas')),
       fetchUsers(supabase),
+      fetchAll(() => supabase.from('saas_usage_consents')
+        .select('user_id,accepted_at,revoked_at')),
     ]);
 
     const events = eventsResult.rows;
@@ -129,6 +131,9 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
     const subscriptions = subscriptionsResult.rows;
     const payments = paymentsResult.rows;
     const users = usersResult.users;
+    const activeConsentUserIds = new Set(consentsResult.rows
+      .filter((item) => item.accepted_at && !item.revoked_at)
+      .map((item) => item.user_id));
 
     const activeUserIds = new Set(events.map((event) => event.user_id));
     const sessionIds = new Set(events.filter((event) => event.event_name === 'session_started').map((event) => event.session_id));
@@ -186,6 +191,7 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
 
     const churnRisk = accounts.filter((account) => {
       if (!['trial', 'active'].includes(account.access_status)) return false;
+      if (!activeConsentUserIds.has(account.user_id)) return false;
       const last = lastActivityByUser.get(account.user_id);
       // Sem telemetria anterior não é possível classificar inatividade; não inventar risco.
       if (!last) return false;
@@ -250,13 +256,14 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       acquisition: Array.from(acquisition.entries()).map(([source, sessions]) => ({ source, sessions })),
       completeness: {
         complete: eventsResult.complete && accountsResult.complete && subscriptionsResult.complete &&
-          paymentsResult.complete && usersResult.complete && allActivityResult.complete,
+          paymentsResult.complete && usersResult.complete && consentsResult.complete && allActivityResult.complete,
         truncatedSources: [
           ...(!eventsResult.complete ? ['eventos do período'] : []),
           ...(!accountsResult.complete ? ['contas'] : []),
           ...(!subscriptionsResult.complete ? ['assinaturas'] : []),
           ...(!paymentsResult.complete ? ['pagamentos'] : []),
           ...(!usersResult.complete ? ['usuários'] : []),
+          ...(!consentsResult.complete ? ['consentimentos'] : []),
           ...(!allActivityResult.complete ? ['histórico de atividade'] : []),
         ],
         eventRows: events.length,
