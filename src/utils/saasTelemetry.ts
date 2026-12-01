@@ -128,7 +128,7 @@ export async function trackSaasSessionStart(): Promise<void> {
     // Tracking must never interrupt application startup.
   }
 
-  const ok = await postTelemetry('/api/telemetry/event', {
+  const ok = await postTelemetry('/api/admin/saas-reports', {
     eventName: 'session_started',
     sessionId,
     metadata,
