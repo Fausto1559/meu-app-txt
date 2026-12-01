@@ -186,6 +186,26 @@ export default function App() {
   const [billingAccessStatus, setBillingAccessStatus] = useState<'loading' | 'trial' | 'active' | 'expired' | 'past_due' | 'suspended' | 'unavailable'>('loading');
   const [billingValidationError, setBillingValidationError] = useState<string | null>(null);
   const [billingRefreshCounter, setBillingRefreshCounter] = useState(0);
+  const [subscriptionDetails, setSubscriptionDetails] = useState<{
+    id: string;
+    planKey: string;
+    planName: string;
+    status: string;
+    gatewayStatus: string | null;
+    value: number;
+    billingType: string | null;
+    nextDueDate: string | null;
+    providerSubscriptionId: string | null;
+    payment: {
+      providerPaymentId: string | null;
+      status: string;
+      value: number;
+      billingType: string | null;
+      dueDate: string | null;
+      paymentDate: string | null;
+      invoiceUrl: string | null;
+    } | null;
+  } | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<'essencial' | 'profissional' | 'pro' | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -216,6 +236,7 @@ export default function App() {
 
         if (cancelled) return;
         const account = payload.account;
+        setSubscriptionDetails(account.subscription || null);
         const startedAt = new Date(account.trialStartedAt).getTime();
         if (Number.isFinite(startedAt)) {
           setTrialStartMs(startedAt);
@@ -2491,6 +2512,98 @@ export default function App() {
                 {passwordSetupNotice}
               </p>
             )}
+
+            <section aria-label="Minha assinatura" className="rounded-xl border border-emerald-500/30 bg-[#0b1120] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-extrabold text-white">💳 Minha assinatura</h3>
+                  <p className="text-xs text-slate-400">Contratação, cobrança e situação do pagamento</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBillingRefreshCounter((value) => value + 1)}
+                  className="px-3 py-2 rounded-lg border border-[#2b3b59] text-xs font-bold text-slate-200 hover:bg-[#17233d]"
+                >
+                  Atualizar
+                </button>
+              </div>
+
+              {billingAccessStatus === 'loading' ? (
+                <p className="text-sm text-slate-300">Consultando sua assinatura…</p>
+              ) : billingAccessStatus === 'unavailable' ? (
+                <p role="alert" className="text-sm text-amber-300">{billingValidationError || 'Não foi possível consultar sua assinatura.'}</p>
+              ) : subscriptionDetails ? (
+                <>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <div className="rounded-lg border border-[#263653] p-3">
+                      <p className="text-xs text-slate-400">Plano contratado</p>
+                      <p className="mt-1 font-bold text-white">{subscriptionDetails.planName}</p>
+                    </div>
+                    <div className="rounded-lg border border-[#263653] p-3">
+                      <p className="text-xs text-slate-400">Valor recorrente</p>
+                      <p className="mt-1 font-bold text-white">{Number(subscriptionDetails.value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}/mês</p>
+                    </div>
+                    <div className="rounded-lg border border-[#263653] p-3">
+                      <p className="text-xs text-slate-400">Assinatura no Asaas</p>
+                      <p className="mt-1 font-bold text-white">{subscriptionDetails.gatewayStatus || subscriptionDetails.status}</p>
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-[#263653] p-3 space-y-2 text-sm">
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="text-slate-400">Situação da contratação</span>
+                      <strong className="text-white">{subscriptionDetails.status === 'pending' ? 'Criada · aguardando pagamento' : subscriptionDetails.status}</strong>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="text-slate-400">Forma de pagamento</span>
+                      <strong className="text-white">{subscriptionDetails.payment?.billingType || subscriptionDetails.billingType || '—'}</strong>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="text-slate-400">Vencimento da cobrança</span>
+                      <strong className="text-white">{(subscriptionDetails.payment?.dueDate || subscriptionDetails.nextDueDate)
+                        ? new Date((subscriptionDetails.payment?.dueDate || subscriptionDetails.nextDueDate || '') + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+                        : 'Não informado'}</strong>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="text-slate-400">Situação do pagamento</span>
+                      <strong className={subscriptionDetails.payment?.status === 'confirmed' || subscriptionDetails.payment?.status === 'received' ? 'text-emerald-300' : 'text-amber-300'}>
+                        {subscriptionDetails.payment?.status === 'confirmed' || subscriptionDetails.payment?.status === 'received'
+                          ? 'Pagamento confirmado'
+                          : subscriptionDetails.payment?.status === 'pending'
+                            ? 'Pendente'
+                            : subscriptionDetails.payment?.status || 'Aguardando cobrança'}
+                      </strong>
+                    </div>
+                    {subscriptionDetails.payment?.paymentDate && (
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <span className="text-slate-400">Data do pagamento</span>
+                        <strong className="text-white">{new Date(subscriptionDetails.payment.paymentDate).toLocaleDateString('pt-BR')}</strong>
+                      </div>
+                    )}
+                  </div>
+                  {subscriptionDetails.payment?.invoiceUrl && (
+                    <a
+                      href={subscriptionDetails.payment.invoiceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center justify-center rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-emerald-400"
+                    >
+                      Abrir cobrança / pagar no Asaas
+                    </a>
+                  )}
+                  <p className="text-[11px] text-slate-400">
+                    O cadastro da assinatura não significa pagamento confirmado. O acesso pago só é liberado após confirmação recebida e processada pelo sistema.
+                  </p>
+                </>
+              ) : (
+                <div className="space-y-1 text-sm">
+                  <p className="font-semibold text-white">Nenhuma contratação vinculada a esta conta.</p>
+                  <p className="text-xs text-slate-400">
+                    {billingAccessStatus === 'trial' ? 'Seu período gratuito está ativo. Consulte Planos e contratação para escolher um plano.' : 'Não há uma assinatura registrada para exibir.'}
+                  </p>
+                </div>
+              )}
+            </section>
+
             <div className="flex flex-wrap gap-3 pt-2">
               <button
                 type="button"
