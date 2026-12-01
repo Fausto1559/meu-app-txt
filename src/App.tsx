@@ -1354,7 +1354,7 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'loading') {
+  if (authUserId && billingAccessStatus === 'loading' && !isAdminAuthorized) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4">
         <div className="rounded-2xl border border-[#1e2d4a] bg-[#111a2e] px-8 py-7 text-center space-y-3">
@@ -1366,7 +1366,7 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'unavailable') {
+  if (authUserId && billingAccessStatus === 'unavailable' && !isAdminAuthorized) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
@@ -1436,7 +1436,7 @@ export default function App() {
   }
 
   /* v8 ignore start */
-  if (isTrialExpiredDay31) {
+  if (isTrialExpiredDay31 && !isAdminAuthorized) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-4xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6">
@@ -1895,7 +1895,8 @@ export default function App() {
         {/* MAIN VIEW: PAINEL */}
         {activeNav === 'painel' && (
           <main className="space-y-6">
-            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3 no-print" aria-label="Acesso administrativo">
+            {isAdminAuthorized && (
+              <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3 no-print" aria-label="Acesso administrativo">
               <div>
                 <h2 className="text-sm font-extrabold text-white">Administração do Copiloto</h2>
                 <p className="mt-1 text-xs text-slate-400">Relatórios financeiros e comerciais da plataforma SaaS.</p>
@@ -1910,6 +1911,8 @@ export default function App() {
                 Central Administrativa de Relatórios SaaS
               </button>
             </section>
+
+            )}
             {cloudReadyUserId === authUserId ? (
               <>
             {/* MASTER PERIOD BAR FOR TOP KPI CARDS (DIÁRIO | SEMANAL | MENSAL) */}

@@ -104,6 +104,59 @@ describe('App.tsx - 100% Cobertura Total', () => {
     vi.useRealTimers();
   });
 
+  it('mostra o Painel administrativo mesmo quando a validação de cobrança está indisponível para o owner confirmado', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return {
+          ok: true,
+          json: async () => ({ ok: true, admin: { userId: 'test-user-id', role: 'owner' } }),
+        };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: false,
+          json: async () => ({ ok: false, error: 'Serviço de cobrança temporariamente indisponível.' }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Não foi possível carregar os dados financeiros desta conta.')).toBeInTheDocument();
+  });
+
+  it('mantém o acesso administrativo do owner quando a assinatura está expirada, sem liberar o estado pago', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return {
+          ok: true,
+          json: async () => ({ ok: true, admin: { userId: 'test-user-id', role: 'owner' } }),
+        };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: { accessStatus: 'expired', trialStartedAt: new Date().toISOString(), planName: null },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
+  });
+
   it('não exibe nenhum acesso administrativo na landing page pública', async () => {
     mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       callback('INITIAL_SESSION', null);
