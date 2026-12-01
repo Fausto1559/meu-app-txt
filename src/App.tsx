@@ -93,7 +93,9 @@ export default function App() {
   // Esta identidade só controla a apresentação do atalho no Painel.
   // A autorização dos dados continua obrigatoriamente no backend (requireAdmin/owner).
   const canRenderOwnerReportsEntry =
-    isAdminAuthorized || authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596';
+    isAdminAuthorized ||
+    authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596' ||
+    userEmail?.trim().toLowerCase() === 'faustoefiscal@gmail.com';
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
   const [cloudRefreshCounter, setCloudRefreshCounter] = useState(0);
