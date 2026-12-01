@@ -112,6 +112,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         let gatewayStatus: string | null = null;
         let gatewayPaymentStatus: string | null = null;
+        let gatewayPaymentDate: string | null = null;
+        let gatewayInvoiceUrl: string | null = null;
         // Consultas GET restritas aos IDs já vinculados à própria conta.
         // Se o Asaas estiver indisponível, os dados locais continuam visíveis.
         if (subscription.provider_subscription_id) {
@@ -130,6 +132,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               `/payments/${encodeURIComponent(payment.provider_payment_id)}`,
             );
             gatewayPaymentStatus = remotePayment.status || null;
+            gatewayPaymentDate = remotePayment.paymentDate || null;
+            gatewayInvoiceUrl = remotePayment.invoiceUrl || null;
           } catch (error) {
             console.warn('Consulta de leitura da cobrança no Asaas indisponível:', error instanceof Error ? error.message : 'erro desconhecido');
           }
@@ -159,8 +163,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             value: payment.value,
             billingType: payment.billing_type,
             dueDate: payment.due_date,
-            paymentDate: payment.payment_date,
-            invoiceUrl: payment.invoice_url,
+            paymentDate: gatewayPaymentDate || payment.payment_date,
+            invoiceUrl: gatewayInvoiceUrl || payment.invoice_url,
           } : null,
         };
       }
