@@ -107,6 +107,98 @@ function createConcurrentCheckoutSupabase() {
   return { supabase, calls };
 }
 
+
+
+function createCustomerRecoverySupabase() {
+  let storedCustomerId: string | null = null;
+  const calls: Array<{ table: string; operation: string; values?: unknown }> = [];
+  const oldReservation = {
+    id: 'reservation-old',
+    provider_subscription_id: null,
+    provider_customer_id: null,
+    status: 'pending',
+    plan_key: 'essencial',
+    billing_type: 'PIX',
+    next_due_date: '2026-12-24',
+    metadata: {
+      checkoutResult: 'customer_creation_unknown',
+      checkoutReservation: true,
+      externalReference: 'copiloto:user-recovery-001:essencial',
+    },
+  };
+
+  const supabase = {
+    from(table: string) {
+      let operation = 'select';
+      let values: unknown;
+      const query: any = {
+        select() { calls.push({ table, operation: 'select' }); return query; },
+        eq() { return query; },
+        in() { return query; },
+        order() { return query; },
+        limit() { return query; },
+        insert(payload: unknown) {
+          operation = 'insert';
+          values = payload;
+          calls.push({ table, operation, values });
+          if (table === 'billing_customers') {
+            storedCustomerId = (payload as { provider_customer_id?: string }).provider_customer_id ?? null;
+          }
+          return query;
+        },
+        update(payload: unknown) {
+          operation = 'update';
+          values = payload;
+          calls.push({ table, operation, values });
+          return query;
+        },
+        upsert(payload: unknown) {
+          operation = 'upsert';
+          values = payload;
+          calls.push({ table, operation, values });
+          return query;
+        },
+        single: vi.fn(async () => {
+          if (table === 'billing_accounts' && operation === 'select') {
+            return {
+              data: {
+                trial_ends_at: '2026-12-24T00:00:00.000Z',
+                access_status: 'trial',
+                current_subscription_id: null,
+              },
+              error: null,
+            };
+          }
+          if (table === 'subscriptions' && operation === 'insert') {
+            return { data: { id: 'reservation-new' }, error: null };
+          }
+          if (table === 'subscriptions' && operation === 'update') {
+            return { data: { id: 'reservation-new' }, error: null };
+          }
+          return { data: null, error: null };
+        }),
+        maybeSingle: vi.fn(async () => {
+          if (table === 'subscriptions' && operation === 'select') {
+            return { data: oldReservation, error: null };
+          }
+          if (table === 'billing_customers' && operation === 'select') {
+            return {
+              data: storedCustomerId ? { provider_customer_id: storedCustomerId } : null,
+              error: null,
+            };
+          }
+          return { data: null, error: null };
+        }),
+        then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+          return Promise.resolve({ error: null }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+  return { supabase, calls, getStoredCustomerId: () => storedCustomerId };
+}
+
 describe('POST /api/billing/checkout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -304,4 +396,63 @@ describe('POST /api/billing/checkout', () => {
     expect(mockAsaasRequest).toHaveBeenCalledWith('/subscriptions', expect.objectContaining({ method: 'POST' }));
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/customers', expect.anything());
   });
+
+  it('recovers an ambiguous Asaas customer by exact CPF/CNPJ and account email without creating a duplicate customer', async () => {
+    const { supabase, calls, getStoredCustomerId } = createCustomerRecoverySupabase();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: {
+        id: 'user-recovery-001',
+        email: 'recovery@example.com',
+        created_at: '2026-11-24T00:00:00.000Z',
+      },
+    });
+    mockAsaasRequest.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === '/myAccount/status/') return { status: 'ACTIVE' };
+      if (path.startsWith('/customers?externalReference=')) return { data: [] };
+      if (path.startsWith('/customers?cpfCnpj=')) return { data: [{ id: 'cus-recovered-001' }] };
+      if (path === '/customers/cus-recovered-001') {
+        return {
+          id: 'cus-recovered-001',
+          cpfCnpj: '529.982.247-25',
+          email: 'RECOVERY@example.com',
+          externalReference: null,
+        };
+      }
+      if (path === '/subscriptions' && init?.method === 'POST') {
+        return { id: 'sub-created-001', status: 'PENDING', nextDueDate: '2026-12-24' };
+      }
+      throw new Error(`Unexpected Asaas request: ${path}`);
+    });
+
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial',
+        billingType: 'PIX',
+        customerName: 'Cliente Recuperado',
+        cpfCnpj: '52998224725',
+      },
+    } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(201);
+    expect(res.body).toMatchObject({
+      ok: true,
+      subscriptionId: 'sub-created-001',
+      planKey: 'essencial',
+    });
+    expect(getStoredCustomerId()).toBe('cus-recovered-001');
+    expect(calls).toContainEqual(expect.objectContaining({
+      table: 'billing_customers',
+      operation: 'insert',
+      values: expect.objectContaining({ provider_customer_id: 'cus-recovered-001' }),
+    }));
+    expect(mockAsaasRequest).not.toHaveBeenCalledWith('/customers', expect.objectContaining({ method: 'POST' }));
+    expect(mockAsaasRequest).toHaveBeenCalledWith('/subscriptions', expect.objectContaining({ method: 'POST' }));
+  });
+
 });
