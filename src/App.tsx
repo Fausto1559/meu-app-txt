@@ -199,6 +199,7 @@ export default function App() {
     payment: {
       providerPaymentId: string | null;
       status: string;
+      gatewayStatus: string | null;
       value: number;
       billingType: string | null;
       dueDate: string | null;
@@ -2565,12 +2566,12 @@ export default function App() {
                     </div>
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="text-slate-400">Situação do pagamento</span>
-                      <strong className={subscriptionDetails.payment?.status === 'confirmed' || subscriptionDetails.payment?.status === 'received' ? 'text-emerald-300' : 'text-amber-300'}>
-                        {subscriptionDetails.payment?.status === 'confirmed' || subscriptionDetails.payment?.status === 'received'
+                      <strong className={['confirmed', 'received'].includes((subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || '').toLowerCase()) ? 'text-emerald-300' : 'text-amber-300'}>
+                        {['confirmed', 'received'].includes((subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || '').toLowerCase())
                           ? 'Pagamento confirmado'
-                          : subscriptionDetails.payment?.status === 'pending'
+                          : (subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || '').toLowerCase() === 'pending'
                             ? 'Pendente'
-                            : subscriptionDetails.payment?.status || 'Aguardando cobrança'}
+                            : subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || 'Aguardando cobrança'}
                       </strong>
                     </div>
                     {subscriptionDetails.payment?.paymentDate && (
