@@ -112,6 +112,11 @@ export default function App() {
   const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
   const [isSignUpMode, setIsSignUpMode] = useState<boolean>(false);
   const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(false);
+  // ?login=1 abre a tela de autenticação mesmo quando já existe uma sessão salva.
+  const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('login') === '1'
+  );
   const [recoveryPassword, setRecoveryPassword] = useState<string>('');
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -363,6 +368,17 @@ export default function App() {
     setActiveNav('relatorios-saas');
   };
 
+  const clearLoginEntryIntent = () => {
+    const loginUrl = new URL(window.location.href);
+    loginUrl.searchParams.delete('login');
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${loginUrl.pathname}${loginUrl.search}${loginUrl.hash}`
+    );
+    setForceLoginScreen(false);
+  };
+
   const handleGoogleLogin = async () => {
     setAuthError(null);
     setAuthNotice(null);
@@ -397,6 +413,7 @@ export default function App() {
     try {
       const { error } = await supabase.auth.signInWithPassword({ email, password: loginPassword });
       if (error) throw error;
+      clearLoginEntryIntent();
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.');
     } finally {
@@ -424,6 +441,7 @@ export default function App() {
       if (!data.session) {
         setAuthNotice('Cadastro recebido. Verifique seu e-mail e confirme o endereço antes de entrar.');
       } else {
+        clearLoginEntryIntent();
         setAuthNotice('Cadastro realizado com sucesso.');
       }
     } catch (error) {
@@ -934,7 +952,7 @@ export default function App() {
   }
 
 
-  if (!userEmail) {
+  if (!userEmail || forceLoginScreen) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
         {/* Top Bar da Landing Page copilotofinanc.app.br */}
