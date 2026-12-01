@@ -1766,9 +1766,6 @@ export default function App() {
               ...(isAdminAuthorized
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
-              ...(canShowAdministrativeReportsEntry
-                ? [{ id: 'relatorios-saas', label: 'Relatórios SaaS (Admin)', icon: FileSpreadsheet }]
-                : []),
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
               const Icon = item.icon;
