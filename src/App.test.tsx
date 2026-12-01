@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const { mockSupabaseAuth, mockCloudLoadError } = vi.hoisted(() => {
   const cloudLoadError = { current: false };
-  const session = { access_token: 'test-access-token', user: { id: 'test-user-id', email: 'faustoefiscal@gmail.com' } };
+  const session = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
   let authListener: ((event: string, session: { user: { id: string; email: string } } | null) => void) | null = null;
   const auth = {
     onAuthStateChange: vi.fn((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
@@ -57,15 +57,14 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_AUTH } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
-  it('abre a Central SaaS solicitada antes da restauração da sessão', async () => {
-    sessionStorage.setItem('copiloto_admin_reports_requested_v1', '1');
+  it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
     render(<App />);
 
     await waitForAppReady();
+    fireEvent.click(screen.getByTestId('open-admin-saas-reports'));
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Central Administrativa de Relatórios SaaS' })).toBeInTheDocument();
     });
-    expect(sessionStorage.getItem('copiloto_admin_reports_requested_v1')).toBeNull();
   });
   const waitForAppReady = async () => {
     await waitFor(() => {
@@ -109,7 +108,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return {
           ok: true,
-          json: async () => ({ ok: true, admin: { userId: 'test-user-id', role: 'owner' } }),
+          json: async () => ({ ok: true, admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' } }),
         };
       }
       if (url === '/api/billing/status') {
@@ -134,7 +133,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return {
           ok: true,
-          json: async () => ({ ok: true, admin: { userId: 'test-user-id', role: 'owner' } }),
+          json: async () => ({ ok: true, admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' } }),
         };
       }
       if (url === '/api/billing/status') {
@@ -155,6 +154,24 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
     });
     expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
+  });
+
+  it('mantém o atalho do owner confirmado no Painel mesmo quando a validação visual /api/admin/me falha', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: false, json: async () => ({ ok: false, error: 'temporariamente indisponível' }) };
+      }
+      if (url === '/api/billing/status') {
+        return { ok: false, json: async () => ({ ok: false, error: 'temporariamente indisponível' }) };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+    });
   });
 
   it('não exibe nenhum acesso administrativo na landing page pública', async () => {

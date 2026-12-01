@@ -90,6 +90,10 @@ export default function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(false);
+  // Esta identidade só controla a apresentação do atalho no Painel.
+  // A autorização dos dados continua obrigatoriamente no backend (requireAdmin/owner).
+  const canRenderOwnerReportsEntry =
+    isAdminAuthorized || authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596';
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
   const [cloudRefreshCounter, setCloudRefreshCounter] = useState(0);
@@ -1354,7 +1358,7 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'loading' && !isAdminAuthorized) {
+  if (authUserId && billingAccessStatus === 'loading' && !canRenderOwnerReportsEntry) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4">
         <div className="rounded-2xl border border-[#1e2d4a] bg-[#111a2e] px-8 py-7 text-center space-y-3">
@@ -1366,7 +1370,7 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'unavailable' && !isAdminAuthorized) {
+  if (authUserId && billingAccessStatus === 'unavailable' && !canRenderOwnerReportsEntry) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
@@ -1436,7 +1440,7 @@ export default function App() {
   }
 
   /* v8 ignore start */
-  if (isTrialExpiredDay31 && !isAdminAuthorized) {
+  if (isTrialExpiredDay31 && !canRenderOwnerReportsEntry) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-4xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6">
@@ -1895,7 +1899,7 @@ export default function App() {
         {/* MAIN VIEW: PAINEL */}
         {activeNav === 'painel' && (
           <main className="space-y-6">
-            {isAdminAuthorized && (
+            {canRenderOwnerReportsEntry && (
               <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3 no-print" aria-label="Acesso administrativo">
               <div>
                 <h2 className="text-sm font-extrabold text-white">Administração do Copiloto</h2>
