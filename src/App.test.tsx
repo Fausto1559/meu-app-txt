@@ -103,6 +103,14 @@ describe('App.tsx - 100% Cobertura Total', () => {
     vi.useRealTimers();
   });
 
+  it('não exibe nenhum acesso administrativo na landing page pública', async () => {
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
+    });
+  });
+
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
     mockCloudLoadError.current = true;
     render(<App />);
@@ -268,8 +276,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await waitForAppReady();
 
-    expect(screen.getByRole('button', { name: 'Relatórios SaaS (Admin)' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Relatórios SaaS (Admin)' }));
+    expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('open-admin-saas-reports'));
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Central Administrativa de Relatórios SaaS' })).toBeInTheDocument();
     });

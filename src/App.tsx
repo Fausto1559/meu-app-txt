@@ -85,16 +85,7 @@ export const TRIAL_LIMIT_DAYS = 30;
 export default function App() {
   const todayISO = useMemo(() => toISODate(new Date()), []);
   const [referenceDate, setReferenceDate] = useState<string>(todayISO);
-  const [activeNav, setActiveNav] = useState<NavTab>(() => {
-    try {
-      return typeof window !== 'undefined' &&
-        window.sessionStorage.getItem('copiloto_admin_reports_requested_v1') === '1'
-        ? 'relatorios-saas'
-        : 'painel';
-    } catch {
-      return 'painel';
-    }
-  });
+  const [activeNav, setActiveNav] = useState<NavTab>('painel');
   const [pendingReportsScroll, setPendingReportsScroll] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -181,15 +172,6 @@ export default function App() {
     void validateAdminAccess();
     return () => { cancelled = true; };
   }, [authUserId]);
-
-  useEffect(() => {
-    if (!userEmail || !authUserId || activeNav !== 'relatorios-saas') return;
-    try {
-      window.sessionStorage.removeItem('copiloto_admin_reports_requested_v1');
-    } catch {
-      // No action needed; this key is not an authorization credential.
-    }
-  }, [userEmail, authUserId, activeNav]);
 
   // Controle de 30 Dias Grátis + Trava Automática ao iniciar o 31º Dia
   const [trialStartMs, setTrialStartMs] = useState<number>(() => {
@@ -369,17 +351,7 @@ export default function App() {
   /* v8 ignore stop */
 
   const handleOpenAdministrativeReports = () => {
-    // This flag only remembers the requested screen; all data remains protected by the server.
-    try {
-      window.sessionStorage.setItem('copiloto_admin_reports_requested_v1', '1');
-    } catch {
-      // The in-memory route still works when session storage is unavailable.
-    }
     setActiveNav('relatorios-saas');
-    document.getElementById('admin-reports-login')?.scrollIntoView?.({
-      behavior: 'smooth',
-      block: 'center',
-    });
   };
 
   const handleGoogleLogin = async () => {
@@ -969,13 +941,6 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={handleOpenAdministrativeReports}
-                className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-200 hover:bg-amber-500/20"
-              >
-                Abrir Central Administrativa de Relatórios SaaS
-              </button>
-              <button
-                type="button"
                 onClick={handleLogout}
                 className="w-full rounded-xl border border-[#2b3b59] bg-[#17233d] px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-[#1f2f50]"
               >
@@ -986,13 +951,6 @@ export default function App() {
             <>
               <div className="w-9 h-9 mx-auto rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
               <p className="text-sm text-slate-300">Carregando seus dados financeiros com segurança...</p>
-              <button
-                type="button"
-                onClick={handleOpenAdministrativeReports}
-                className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-200 hover:bg-amber-500/20"
-              >
-                Abrir Central Administrativa de Relatórios SaaS
-              </button>
             </>
           )}
         </div>
@@ -1115,7 +1073,7 @@ export default function App() {
 
             {/* Coluna Direita: Card de Acesso / Login Imediato (30 Dias Grátis) */}
             <div className="lg:col-span-5">
-              <div id="admin-reports-login" className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
                     <Crown className="w-6 h-6" />
@@ -1126,13 +1084,6 @@ export default function App() {
                   <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                     Entrar no Copiloto Financeiro
                   </h2>
-                  <button
-                    type="button"
-                    onClick={handleOpenAdministrativeReports}
-                    className="mt-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs font-extrabold text-amber-200 hover:bg-amber-500/20"
-                  >
-                    Acesso administrativo · Relatórios SaaS
-                  </button>
                   <p className="text-xs text-slate-300">
                     Organiza · Analisa · Orienta · Acontece — Entre na sua conta para acessar seus relatórios Diário, Semanal e Mensal
                   </p>
@@ -1839,8 +1790,6 @@ export default function App() {
               ...(isAdminAuthorized
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
-              // O menu fica visível para contas conectadas; a API do relatório exige role owner.
-              { id: 'relatorios-saas', label: 'Relatórios SaaS (Admin)', icon: FileSpreadsheet },
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
               const Icon = item.icon;
@@ -1981,6 +1930,21 @@ export default function App() {
         {/* MAIN VIEW: PAINEL */}
         {activeNav === 'painel' && (
           <main className="space-y-6">
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3 no-print" aria-label="Acesso administrativo">
+              <div>
+                <h2 className="text-sm font-extrabold text-white">Administração do Copiloto</h2>
+                <p className="mt-1 text-xs text-slate-400">Relatórios financeiros e comerciais da plataforma SaaS.</p>
+              </div>
+              <button
+                type="button"
+                data-testid="open-admin-saas-reports"
+                onClick={handleOpenAdministrativeReports}
+                className="inline-flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-xs font-extrabold text-amber-200 hover:bg-amber-500/20"
+              >
+                <FileSpreadsheet className="h-4 w-4" />
+                Central Administrativa de Relatórios SaaS
+              </button>
+            </section>
             {/* MASTER PERIOD BAR FOR TOP KPI CARDS (DIÁRIO | SEMANAL | MENSAL) */}
             <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4 no-print">
               <div className="flex items-center gap-3">
