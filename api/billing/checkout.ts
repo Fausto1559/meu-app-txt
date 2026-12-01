@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { AsaasApiError, asaasRequest, getAsaasEnvironment, isValidCpfCnpj } from '../_lib/asaas.js';
+import { resolveAsaasCustomerRecovery } from '../_lib/asaasCustomerRecovery.js';
 
 const PLANS = {
   essencial: { name: 'Essencial Básico', value: 19.90 },
@@ -305,85 +306,74 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return sendError(res, failure.status, `Não foi possível reconciliar a tentativa anterior com o Asaas. ${failure.message}`);
         }
       } else {
-        // A previous POST /customers had an inconclusive result. Search by the
-        // stable externalReference before allowing another creation.
+        // Recover an inconclusive customer creation only after validating both
+        // the submitted CPF/CNPJ and the authenticated account email.
         try {
-          const customerList = await asaasRequest<{
-            data?: Array<{ id?: string; externalReference?: string }>;
-          }>(`/customers?externalReference=${encodeURIComponent(user.id)}&limit=100`);
+          const [byReference, byDocument] = await Promise.all([
+            asaasRequest<{ data?: Array<{ id?: string }> }>(
+              `/customers?externalReference=${encodeURIComponent(user.id)}&limit=100&offset=0`,
+            ),
+            asaasRequest<{ data?: Array<{ id?: string }> }>(
+              `/customers?cpfCnpj=${encodeURIComponent(cpfCnpj)}&limit=100&offset=0`,
+            ),
+          ]);
           asaasCustomerLookupPerformed = true;
-          const matches = (customerList.data ?? []).filter(
-            customer => customer.id && customer.externalReference === user.id,
-          );
-
-          if (matches.length > 1) {
-            return sendError(res, 409, 'Foram encontrados vários clientes Asaas para esta conta. A reserva foi preservada para impedir duplicidade; é necessária conciliação antes de continuar.');
+          const ids = [...new Set([
+            ...(byReference.data ?? []).map(item => item.id),
+            ...(byDocument.data ?? []).map(item => item.id),
+          ].filter((id): id is string => Boolean(id)))];
+          const details = await Promise.all(ids.map(id =>
+            asaasRequest<{
+              id?: string; cpfCnpj?: string; email?: string; externalReference?: string;
+            }>(`/customers/${encodeURIComponent(id)}`),
+          ));
+          const recovery = resolveAsaasCustomerRecovery(details, cpfCnpj, email, user.id);
+          if (recovery.status === 'conflict') {
+            return sendError(res, 409, 'O Asaas encontrou cadastro(s) com dados conflitantes ou duplicados. Nenhum cliente foi vinculado, nenhuma reserva foi cancelada e nenhuma nova assinatura foi criada.');
           }
-
-          if (matches.length === 1) {
-            const recoveredCustomerId = matches[0].id as string;
+          if (recovery.status === 'matched') {
+            const recoveredCustomerId = recovery.customerId;
             const { data: localCustomer, error: localCustomerError } = await supabase
-              .from('billing_customers')
-              .select('provider_customer_id')
-              .eq('user_id', user.id)
-              .eq('provider', 'asaas')
-              .maybeSingle();
-
+              .from('billing_customers').select('provider_customer_id')
+              .eq('user_id', user.id).eq('provider', 'asaas').maybeSingle();
             if (localCustomerError) {
               console.error('Falha ao consultar cliente local durante conciliação:', localCustomerError.message);
-              return sendError(res, 503, 'O cliente foi localizado no Asaas, mas não foi possível consultar o vínculo local.');
+              return sendError(res, 503, 'O cliente foi validado no Asaas, mas não foi possível consultar o vínculo local. A reserva foi preservada.');
             }
-
             if (localCustomer && localCustomer.provider_customer_id !== recoveredCustomerId) {
-              return sendError(res, 409, 'O Asaas retornou um cliente diferente do vínculo local existente. A reserva foi preservada para conciliação segura.');
+              return sendError(res, 409, 'O cliente validado no Asaas diverge do vínculo local existente. A reserva foi preservada para conciliação segura.');
             }
-
             if (!localCustomer) {
-              const { error: recoveredCustomerSaveError } = await supabase
-                .from('billing_customers')
-                .insert({
-                  user_id: user.id,
-                  provider: 'asaas',
-                  provider_customer_id: recoveredCustomerId,
-                  customer_name: customerName,
-                  customer_email: email,
-                  updated_at: new Date().toISOString(),
-                });
-              if (recoveredCustomerSaveError) {
-                console.error('Falha ao salvar cliente recuperado do Asaas:', recoveredCustomerSaveError.message);
-                return sendError(res, 503, 'O cliente foi localizado no Asaas, mas não foi possível salvar o vínculo local.');
+              const { error: saveError } = await supabase.from('billing_customers').insert({
+                user_id: user.id, provider: 'asaas', provider_customer_id: recoveredCustomerId,
+                customer_name: customerName, customer_email: email, updated_at: new Date().toISOString(),
+              });
+              if (saveError) {
+                console.error('Falha ao salvar cliente recuperado do Asaas:', saveError.message);
+                return sendError(res, 503, 'O cliente foi validado no Asaas, mas não foi possível salvar o vínculo local. A reserva foi preservada.');
               }
             }
           }
-
-          const reconciliationTime = new Date().toISOString();
-          const { error: oldReservationError } = await supabase
-            .from('subscriptions')
-            .update({
-              status: 'canceled',
-              canceled_at: reconciliationTime,
-              metadata: {
-                ...existingSubscription.metadata,
-                checkoutReservation: false,
-                checkoutResult: matches.length === 1
-                  ? 'customer_recovered_before_retry'
-                  : 'customer_not_found_before_retry',
-                reconciledAt: reconciliationTime,
-              },
-              updated_at: reconciliationTime,
-            })
-            .eq('id', existingSubscription.id)
-            .eq('user_id', user.id);
-
-          if (oldReservationError) {
-            console.error('Falha ao encerrar reserva após conciliação:', oldReservationError.message);
-            return sendError(res, 503, 'A conciliação do Asaas terminou, mas não foi possível atualizar a reserva local.');
+          const reconciledAt = new Date().toISOString();
+          const { error: reservationUpdateError } = await supabase.from('subscriptions').update({
+            status: 'canceled', canceled_at: reconciledAt,
+            metadata: {
+              ...existingSubscription.metadata, checkoutReservation: false,
+              checkoutResult: recovery.status === 'matched'
+                ? 'customer_recovered_by_document_before_retry'
+                : 'customer_not_found_before_retry',
+              reconciledAt,
+            },
+            updated_at: reconciledAt,
+          }).eq('id', existingSubscription.id).eq('user_id', user.id);
+          if (reservationUpdateError) {
+            console.error('Falha ao regularizar reserva após conciliação:', reservationUpdateError.message);
+            return sendError(res, 503, 'A conciliação terminou, mas não foi possível atualizar a reserva anterior. Nenhuma nova cobrança foi solicitada.');
           }
         } catch (error) {
           const failure = describeAsaasFailure(error);
           console.error('Falha ao consultar cliente Asaas para conciliação:', {
-            providerHttpStatus: failure.providerHttpStatus,
-            providerError: failure.providerError,
+            providerHttpStatus: failure.providerHttpStatus, providerError: failure.providerError,
           });
           return sendError(res, failure.status, `Não foi possível reconciliar a tentativa anterior com o Asaas. ${failure.message}`);
         }
