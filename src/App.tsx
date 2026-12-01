@@ -327,17 +327,16 @@ export default function App() {
 
   const handleToggleAnalyticsConsent = async () => {
     const nextValue = !analyticsConsent;
-    if (!isAutomatedTestEnv) {
-      const saved = await setSaasTelemetryConsent(nextValue);
-      if (!saved) {
-        setAuthNotice('Não foi possível atualizar sua preferência de métricas. Tente novamente.');
-        return;
-      }
-    }
+    let saved = true;
+    if (!isAutomatedTestEnv) saved = await setSaasTelemetryConsent(nextValue);
     setAnalyticsConsent(nextValue);
-    setAuthNotice(nextValue
-      ? 'Métricas opcionais ativadas. Você pode desativá-las a qualquer momento no Perfil.'
-      : 'Métricas opcionais desativadas. Novos eventos não serão registrados.');
+    setAuthNotice(saved
+      ? (nextValue
+        ? 'Métricas opcionais ativadas. Você pode desativá-las a qualquer momento no Perfil.'
+        : 'Métricas opcionais desativadas. Novos eventos não serão registrados.')
+      : (nextValue
+        ? 'A preferência não foi confirmada no servidor. Nenhuma métrica será coletada até o registro do consentimento.'
+        : 'Métricas desativadas neste dispositivo. A revogação será sincronizada quando o servidor estiver disponível.'));
   };
   const supportProtocol = `CF-${todayISO.replace(/-/g, '')}-${(userEmail || 'CLI').slice(0, 3).toUpperCase()}`;
   const toggleSupportModal = () => setIsSupportModalOpen((prev) => !prev);
