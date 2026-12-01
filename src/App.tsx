@@ -97,7 +97,8 @@ export default function App() {
     authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596' ||
     userEmail?.trim().toLowerCase() === 'faustoefiscal@gmail.com';
   // O atalho é exibido para qualquer sessão autenticada; a API exige role owner.
-  const canShowAdministrativeReportsEntry = Boolean(authUserId);
+  // O shell abaixo só é renderizado após autenticação; a API mantém o bloqueio owner no servidor.
+  const canShowAdministrativeReportsEntry = true;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
   const [cloudRefreshCounter, setCloudRefreshCounter] = useState(0);
