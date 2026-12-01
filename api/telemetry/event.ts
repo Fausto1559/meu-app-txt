@@ -13,7 +13,7 @@ const ALLOWED_EVENTS = new Set([
 function bearerToken(req: VercelRequest): string | null {
   const value = req.headers?.authorization;
   if (typeof value !== 'string') return null;
-  const match = /^Bearer\\s+([^\\s]+)$/i.exec(value.trim());
+  const match = /^Bearer\s+([^\s]+)$/i.exec(value.trim());
   return match?.[1] ?? null;
 }
 
@@ -26,7 +26,7 @@ function cleanMetadata(value: unknown): Record<string, string> {
   for (const key of allowedKeys) {
     const raw = input[key];
     if (typeof raw !== 'string') continue;
-    const clean = raw.trim().replace(/[<>\\r\\n]/g, '').slice(0, 80);
+    const clean = raw.trim().replace(/[<>\r\n]/g, '').slice(0, 80);
     if (!clean) continue;
     if (key === 'field' && !['vendas', 'receber', 'pagar'].includes(clean)) continue;
     output[key] = clean;
