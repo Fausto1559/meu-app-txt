@@ -129,6 +129,7 @@ export async function trackSaasSessionStart(): Promise<void> {
   }
 
   const ok = await postTelemetry('/api/admin/saas-reports', {
+    action: 'event',
     eventName: 'session_started',
     sessionId,
     metadata,
