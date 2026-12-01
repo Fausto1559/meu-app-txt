@@ -176,7 +176,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const churnRisk = accounts.filter((account) => {
       if (!['trial', 'active'].includes(account.access_status)) return false;
       const last = lastActivityByUser.get(account.user_id);
-      if (!last) return true;
+      // Sem telemetria anterior não é possível classificar inatividade; não inventar risco.
+      if (!last) return false;
       return Date.parse(last) < Date.now() - 7 * 86400000;
     }).map((account) => {
       const user = userById.get(account.user_id);
