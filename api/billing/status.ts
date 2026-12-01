@@ -78,6 +78,86 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } as Record<string, string>)[account.current_plan_key] || null;
     }
 
+    // Exibe a contratação vinculada à conta sem confundir assinatura criada
+    // com pagamento confirmado. O vínculo é sempre limitado ao usuário autenticado.
+    let subscriptionSummary: Record<string, unknown> | null = null;
+    if (account.current_subscription_id) {
+      const { data: subscription, error: subscriptionError } = await supabase
+        .from('subscriptions')
+        .select('id, plan_key, status, value, billing_type, next_due_date, provider_subscription_id')
+        .eq('id', account.current_subscription_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+
+      if (subscriptionError) {
+        console.error('Falha ao consultar assinatura vinculada:', subscriptionError.message);
+        return jsonError(res, 503, 'Não foi possível consultar os detalhes da contratação.');
+      }
+
+      if (subscription) {
+        const { data: payment, error: paymentError } = await supabase
+          .from('payments')
+          .select('id, provider_payment_id, status, value, billing_type, due_date, payment_date, invoice_url')
+          .eq('subscription_id', subscription.id)
+          .eq('user_id', user.id)
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (paymentError) {
+          console.error('Falha ao consultar cobrança da assinatura:', paymentError.message);
+          return jsonError(res, 503, 'Não foi possível consultar a cobrança da contratação.');
+        }
+
+        let gatewayStatus: string | null = null;
+        if (subscription.provider_subscription_id) {
+          const { data: subscriptionEvent, error: eventError } = await supabase
+            .from('webhook_events')
+            .select('payload')
+            .eq('provider_subscription_id', subscription.provider_subscription_id)
+            .eq('event_type', 'SUBSCRIPTION_CREATED')
+            .order('received_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+          if (eventError) {
+            console.error('Falha ao consultar confirmação do Asaas:', eventError.message);
+          } else {
+            const payload = subscriptionEvent?.payload as { subscription?: { status?: string } } | null;
+            gatewayStatus = payload?.subscription?.status || null;
+          }
+        }
+
+        const subscriptionPlanName = ({
+          essencial: 'Essencial Básico',
+          profissional: 'Copiloto Intermediário',
+          pro: 'Copiloto PRO',
+        } as Record<string, string>)[subscription.plan_key] || subscription.plan_key;
+
+        subscriptionSummary = {
+          id: subscription.id,
+          planKey: subscription.plan_key,
+          planName: subscriptionPlanName,
+          status: subscription.status,
+          gatewayStatus,
+          value: subscription.value,
+          billingType: subscription.billing_type,
+          nextDueDate: subscription.next_due_date,
+          providerSubscriptionId: subscription.provider_subscription_id,
+          payment: payment ? {
+            id: payment.id,
+            providerPaymentId: payment.provider_payment_id,
+            status: payment.status,
+            value: payment.value,
+            billingType: payment.billing_type,
+            dueDate: payment.due_date,
+            paymentDate: payment.payment_date,
+            invoiceUrl: payment.invoice_url,
+          } : null,
+        };
+      }
+    }
+
     return res.status(200).json({
       ok: true,
       account: {
@@ -87,6 +167,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         planKey: account.current_plan_key,
         planName,
         currentSubscriptionId: account.current_subscription_id,
+        subscription: subscriptionSummary,
         remainingTrialDays: accessStatus === 'trial'
           ? Math.max(0, Math.ceil((trialEndsAt - now) / 86400000))
           : 0,
