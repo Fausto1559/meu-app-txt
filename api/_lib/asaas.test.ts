@@ -94,6 +94,7 @@ describe('Asaas server integration — environment, credentials and validation',
     );
     vi.stubGlobal('fetch', mockFetch);
     vi.stubEnv('ASAAS_API_KEY', '$aact_hmlg_test_key');
+    vi.stubEnv('ASAAS_ENVIRONMENT', 'sandbox');
 
     try {
       await asaasRequest('/myAccount/status/');
