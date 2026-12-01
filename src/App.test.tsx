@@ -69,7 +69,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
   const waitForAppReady = async () => {
     await waitFor(() => {
-      expect(screen.queryByText('Carregando seus dados financeiros com segurança...')).not.toBeInTheDocument();
+      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+      expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
     });
   };
   beforeEach(() => {
@@ -104,9 +105,14 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
   it('não exibe nenhum acesso administrativo na landing page pública', async () => {
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
     mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
     render(<App />);
     await waitFor(() => {
+      expect(screen.getByText('Entrar no Copiloto Financeiro')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
     });
   });
@@ -116,9 +122,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     await waitFor(() => {
+      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
-        'Não foi possível carregar seus dados financeiros na nuvem.',
+        'Não foi possível carregar os dados financeiros desta conta.',
       );
+      expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
     });
 
     mockCloudLoadError.current = false;

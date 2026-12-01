@@ -922,41 +922,6 @@ export default function App() {
     );
   }
 
-  if (userEmail && authUserId && cloudReadyUserId !== authUserId && activeNav !== 'relatorios-saas') {
-    return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4" role="status" aria-live="polite">
-        <div className="w-full max-w-md text-center space-y-4">
-          {cloudLoadError ? (
-            <>
-              <div className="mx-auto h-12 w-12 rounded-2xl border border-amber-500/30 bg-amber-500/10 flex items-center justify-center text-amber-300">
-                <ShieldCheck className="h-6 w-6" />
-              </div>
-              <p className="text-sm leading-relaxed text-amber-100" role="alert">{cloudLoadError}</p>
-              <button
-                type="button"
-                onClick={() => setCloudRefreshCounter((value) => value + 1)}
-                className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400"
-              >
-                Tentar novamente
-              </button>
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="w-full rounded-xl border border-[#2b3b59] bg-[#17233d] px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-[#1f2f50]"
-              >
-                Sair da conta
-              </button>
-            </>
-          ) : (
-            <>
-              <div className="w-9 h-9 mx-auto rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
-              <p className="text-sm text-slate-300">Carregando seus dados financeiros com segurança...</p>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
 
   if (!userEmail) {
     return (
@@ -1945,6 +1910,8 @@ export default function App() {
                 Central Administrativa de Relatórios SaaS
               </button>
             </section>
+            {cloudReadyUserId === authUserId ? (
+              <>
             {/* MASTER PERIOD BAR FOR TOP KPI CARDS (DIÁRIO | SEMANAL | MENSAL) */}
             <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4 no-print">
               <div className="flex items-center gap-3">
@@ -2427,6 +2394,30 @@ export default function App() {
               accountEmail={userEmail}
               onRefreshSubscription={() => setBillingRefreshCounter((value) => value + 1)}
             />
+              </>
+            ) : (
+              <section
+                role={cloudLoadError ? "alert" : "status"}
+                aria-live="polite"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100"
+              >
+                {cloudLoadError ? (
+                  <>
+                    <p className="font-semibold">Não foi possível carregar os dados financeiros desta conta.</p>
+                    <p className="mt-1 text-xs text-amber-200/90">{cloudLoadError}</p>
+                  </>
+                ) : (
+                  <p>Sincronizando os dados financeiros desta conta. A Central Administrativa permanece disponível neste Painel.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setCloudRefreshCounter((value) => value + 1)}
+                  className="mt-3 rounded-lg border border-amber-500/40 px-3 py-2 text-xs font-bold text-amber-100 hover:bg-amber-500/10"
+                >
+                  Tentar sincronizar novamente
+                </button>
+              </section>
+            )}
           </main>
         )}
 
