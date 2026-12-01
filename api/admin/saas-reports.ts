@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAdmin } from '../_lib/adminAuth.js';
 import { getAdminSupabase } from '../_lib/adminSupabase.js';
+import { handleSaasUsageReport } from '../_lib/saasUsageReport.js';
 
 type ReportPeriod = 'diario' | 'semanal' | 'mensal';
 
@@ -124,6 +125,91 @@ async function fetchAuthUsers(supabase: any) {
   return { users, complete };
 }
 
+
+const ALLOWED_EVENTS = new Set([
+  'session_started', 'financial_record_created', 'voice_command_used',
+  'calculator_used', 'demo_video_played', 'trial_paywall_viewed',
+]);
+
+function bearerToken(req: VercelRequest): string | null {
+  const value = req.headers?.authorization;
+  if (typeof value !== 'string') return null;
+  const match = /^Bearer\\s+([^\\s]+)$/i.exec(value.trim());
+  return match?.[1] ?? null;
+}
+
+function cleanEventMetadata(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  const input = value as Record<string, unknown>;
+  const output: Record<string, string> = {};
+  for (const key of ['field', 'utm_source', 'utm_medium', 'utm_campaign']) {
+    const raw = input[key];
+    if (typeof raw !== 'string') continue;
+    const clean = raw.trim().replace(/[<>\\r\\n]/g, '').slice(0, 80);
+    if (!clean) continue;
+    if (key === 'field' && !['vendas', 'receber', 'pagar'].includes(clean)) continue;
+    output[key] = clean;
+  }
+  return output;
+}
+
+async function handleTelemetryPost(req: VercelRequest, res: VercelResponse) {
+  const token = bearerToken(req);
+  if (!token) return jsonError(res, 401, 'Autenticação necessária.');
+  const body = req.body && typeof req.body === 'object' ? req.body as Record<string, unknown> : {};
+  try {
+    const supabase = getAdminSupabase();
+    const { data, error } = await supabase.auth.getUser(token);
+    const userId = data.user?.id;
+    if (error || !userId) return jsonError(res, 401, 'Sessão inválida ou expirada.');
+
+    if (body.action === 'consent') {
+      if (typeof body.accepted !== 'boolean' || body.consentVersion !== 'saas-usage-v1') {
+        return jsonError(res, 400, 'Consentimento inválido.');
+      }
+      const now = new Date().toISOString();
+      if (body.accepted) {
+        const { error: writeError } = await supabase.from('saas_usage_consents').upsert({
+          user_id: userId, consent_version: 'saas-usage-v1',
+          accepted_at: now, revoked_at: null, updated_at: now,
+        }, { onConflict: 'user_id' });
+        if (writeError) throw writeError;
+      } else {
+        const { error: revokeError } = await supabase.from('saas_usage_consents')
+          .update({ revoked_at: now, updated_at: now }).eq('user_id', userId);
+        if (revokeError) throw revokeError;
+      }
+      return res.status(200).json({ ok: true, accepted: body.accepted });
+    }
+
+    if (body.action === 'event') {
+      const eventName = typeof body.eventName === 'string' ? body.eventName : '';
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
+      if (!ALLOWED_EVENTS.has(eventName) ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(sessionId)) {
+        return jsonError(res, 400, 'Evento inválido.');
+      }
+      const { data: consent, error: consentError } = await supabase.from('saas_usage_consents')
+        .select('accepted_at,revoked_at').eq('user_id', userId).maybeSingle();
+      if (consentError) throw consentError;
+      if (!consent?.accepted_at || consent.revoked_at) {
+        return jsonError(res, 403, 'Métricas de uso não autorizadas.');
+      }
+      const { error: insertError } = await supabase.from('saas_usage_events').insert({
+        user_id: userId, session_id: sessionId, event_name: eventName,
+        metadata: cleanEventMetadata(body.metadata),
+      });
+      if (insertError) throw insertError;
+      return res.status(202).json({ ok: true });
+    }
+
+    return jsonError(res, 400, 'Ação de telemetria inválida.');
+  } catch (error) {
+    console.error('Falha na telemetria SaaS:', error instanceof Error ? error.message : 'erro desconhecido');
+    return jsonError(res, 503, 'Serviço de métricas temporariamente indisponível.');
+  }
+}
+
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
 }
@@ -133,9 +219,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
+  if (req.method === 'POST') return handleTelemetryPost(req, res);
   if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
+    res.setHeader('Allow', 'GET, POST');
     return jsonError(res, 405, 'Method Not Allowed');
+  }
+  if (queryValue(req.query?.view) === 'usage') {
+    return handleSaasUsageReport(req, res);
   }
 
   const authorization = await requireAdmin(req, ['owner']);
