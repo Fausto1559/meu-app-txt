@@ -96,6 +96,8 @@ export default function App() {
     isAdminAuthorized ||
     authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596' ||
     userEmail?.trim().toLowerCase() === 'faustoefiscal@gmail.com';
+  // O atalho é exibido para qualquer sessão autenticada; a API exige role owner.
+  const canShowAdministrativeReportsEntry = Boolean(authUserId);
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
   const [cloudRefreshCounter, setCloudRefreshCounter] = useState(0);
@@ -1761,7 +1763,7 @@ export default function App() {
               ...(isAdminAuthorized
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
-              ...(canRenderOwnerReportsEntry
+              ...(canShowAdministrativeReportsEntry
                 ? [{ id: 'relatorios-saas', label: 'Central Administrativa de Relatórios SaaS', icon: FileSpreadsheet }]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
@@ -1904,7 +1906,7 @@ export default function App() {
         {/* MAIN VIEW: PAINEL */}
         {activeNav === 'painel' && (
           <main className="space-y-6">
-            {canRenderOwnerReportsEntry && (
+            {canShowAdministrativeReportsEntry && (
               <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3 no-print" aria-label="Acesso administrativo">
               <div>
                 <h2 className="text-sm font-extrabold text-white">Administração do Copiloto</h2>
