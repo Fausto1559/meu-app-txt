@@ -84,6 +84,7 @@ export default function App() {
   const todayISO = useMemo(() => toISODate(new Date()), []);
   const [referenceDate, setReferenceDate] = useState<string>(todayISO);
   const [activeNav, setActiveNav] = useState<NavTab>('painel');
+  const [pendingReportsScroll, setPendingReportsScroll] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(false);
@@ -867,10 +868,27 @@ export default function App() {
     setActiveNav('painel');
   };
 
-  const scrollToReports = () => {
+  const scrollToReportsSection = () => {
     const el = document.getElementById('relatorios-detalhados');
-    el?.scrollIntoView?.({ behavior: 'smooth' });
+    el?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   };
+
+  const scrollToReports = () => {
+    // The report section is mounted only in the Painel view. Navigate first
+    // when the action is triggered from another tab, then scroll after render.
+    if (activeNav !== 'painel') {
+      setPendingReportsScroll(true);
+      setActiveNav('painel');
+      return;
+    }
+    scrollToReportsSection();
+  };
+
+  useEffect(() => {
+    if (!pendingReportsScroll || activeNav !== 'painel') return;
+    scrollToReportsSection();
+    setPendingReportsScroll(false);
+  }, [activeNav, pendingReportsScroll]);
 
   if (isAuthLoading) {
     return (
