@@ -33,7 +33,7 @@ import {
   FeeCalculatorView,
   NewTransactionModal,
 } from './components/ModalsAndTools';
-import { ReportsSection } from './components/ReportsSection';
+import { ReportsSection, type SubscriptionReportDetails } from './components/ReportsSection';
 import {
   FieldVoiceAndClearBar,
   LiveVoiceCopilotWidget,
@@ -186,27 +186,7 @@ export default function App() {
   const [billingAccessStatus, setBillingAccessStatus] = useState<'loading' | 'trial' | 'active' | 'expired' | 'past_due' | 'suspended' | 'unavailable'>('loading');
   const [billingValidationError, setBillingValidationError] = useState<string | null>(null);
   const [billingRefreshCounter, setBillingRefreshCounter] = useState(0);
-  const [subscriptionDetails, setSubscriptionDetails] = useState<{
-    id: string;
-    planKey: string;
-    planName: string;
-    status: string;
-    gatewayStatus: string | null;
-    value: number;
-    billingType: string | null;
-    nextDueDate: string | null;
-    providerSubscriptionId: string | null;
-    payment: {
-      providerPaymentId: string | null;
-      status: string;
-      gatewayStatus: string | null;
-      value: number;
-      billingType: string | null;
-      dueDate: string | null;
-      paymentDate: string | null;
-      invoiceUrl: string | null;
-    } | null;
-  } | null>(null);
+  const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionReportDetails | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<'essencial' | 'profissional' | 'pro' | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -2402,6 +2382,11 @@ export default function App() {
               onDeleteRecord={handleDeleteRecord}
               onClearFieldValue={handleClearFieldValue}
               onOpenNewModal={handleOpenNewModal}
+              subscription={subscriptionDetails}
+              subscriptionStatus={billingAccessStatus}
+              subscriptionError={billingValidationError}
+              accountEmail={userEmail}
+              onRefreshSubscription={() => setBillingRefreshCounter((value) => value + 1)}
             />
           </main>
         )}
