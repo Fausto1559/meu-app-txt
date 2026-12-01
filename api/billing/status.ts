@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
+import { asaasRequest } from '../_lib/asaas.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -110,21 +111,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         let gatewayStatus: string | null = null;
+        let gatewayPaymentStatus: string | null = null;
+        // Consultas GET restritas aos IDs já vinculados à própria conta.
+        // Se o Asaas estiver indisponível, os dados locais continuam visíveis.
         if (subscription.provider_subscription_id) {
-          const { data: subscriptionEvent, error: eventError } = await supabase
-            .from('webhook_events')
-            .select('payload')
-            .eq('provider_subscription_id', subscription.provider_subscription_id)
-            .eq('event_type', 'SUBSCRIPTION_CREATED')
-            .order('received_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
-
-          if (eventError) {
-            console.error('Falha ao consultar confirmação do Asaas:', eventError.message);
-          } else {
-            const payload = subscriptionEvent?.payload as { subscription?: { status?: string } } | null;
-            gatewayStatus = payload?.subscription?.status || null;
+          try {
+            const remoteSubscription = await asaasRequest<{ status?: string }>(
+              `/subscriptions/${encodeURIComponent(subscription.provider_subscription_id)}`,
+            );
+            gatewayStatus = remoteSubscription.status || null;
+          } catch (error) {
+            console.warn('Consulta de leitura da assinatura no Asaas indisponível:', error instanceof Error ? error.message : 'erro desconhecido');
+          }
+        }
+        if (payment?.provider_payment_id) {
+          try {
+            const remotePayment = await asaasRequest<{ status?: string; paymentDate?: string; invoiceUrl?: string }>(
+              `/payments/${encodeURIComponent(payment.provider_payment_id)}`,
+            );
+            gatewayPaymentStatus = remotePayment.status || null;
+          } catch (error) {
+            console.warn('Consulta de leitura da cobrança no Asaas indisponível:', error instanceof Error ? error.message : 'erro desconhecido');
           }
         }
 
@@ -148,6 +155,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             id: payment.id,
             providerPaymentId: payment.provider_payment_id,
             status: payment.status,
+            gatewayStatus: gatewayPaymentStatus,
             value: payment.value,
             billingType: payment.billing_type,
             dueDate: payment.due_date,
