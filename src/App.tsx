@@ -2482,8 +2482,7 @@ export default function App() {
         {activeNav === 'relatorios-saas' && (
           <AdministrativeReportsCenter
             todayISO={todayISO}
-            financeReports={(
-              {cloudReadyUserId === authUserId ? (
+            financeReports={cloudReadyUserId === authUserId ? (
               <ReportsSection
                 records={records}
                 referenceDate={referenceDate}
