@@ -85,7 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (account.current_subscription_id) {
       const { data: subscription, error: subscriptionError } = await supabase
         .from('subscriptions')
-        .select('id, plan_key, status, value, billing_type, next_due_date, provider_subscription_id')
+        .select('id, plan_key, status, value, billing_type, next_due_date, provider_subscription_id, created_at')
         .eq('id', account.current_subscription_id)
         .eq('user_id', user.id)
         .maybeSingle();
@@ -147,6 +147,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         subscriptionSummary = {
           id: subscription.id,
+          createdAt: subscription.created_at ?? null,
           planKey: subscription.plan_key,
           planName: subscriptionPlanName,
           status: subscription.status,
