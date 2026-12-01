@@ -258,6 +258,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await waitForAppReady();
 
+    expect(screen.getByRole('button', { name: 'Relatórios SaaS' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Relatórios SaaS' }));
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Central Administrativa de Relatórios SaaS' })).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Calculadora/i }));
     fireEvent.click(screen.getByRole('button', { name: /Fechamento Diário/i }));
     fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));

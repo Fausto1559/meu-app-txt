@@ -1784,11 +1784,10 @@ export default function App() {
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Open Finance', icon: Cpu },
               ...(isAdminAuthorized
-                ? [
-                    { id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown },
-                    { id: 'relatorios-saas', label: 'Relatórios SaaS (Admin)', icon: FileSpreadsheet },
-                  ]
+                ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
+              // O menu fica visível para contas conectadas; a API do relatório exige role owner.
+              { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
               const Icon = item.icon;
@@ -2427,7 +2426,7 @@ export default function App() {
           <AccountantHubView records={records} referenceDate={referenceDate} />
         )}
 
-        {activeNav === 'relatorios-saas' && isAdminAuthorized && (
+        {activeNav === 'relatorios-saas' && (
           <AdministrativeReportsCenter
             todayISO={todayISO}
             financeReports={(
