@@ -41,6 +41,7 @@ import {
 import { OrganicGrowthHubModal } from './components/OrganicGrowthHubModal';
 import { ScaleAnalyticsCommandCenter } from './components/ScaleAnalyticsCommandCenter';
 import { WebhookSaasPanel } from './components/WebhookSaasPanel';
+import AdministrativeReportsCenter from './components/AdministrativeReportsCenter';
 import { BillingCheckoutModal } from './components/BillingCheckoutModal';
 import { supabase } from './supabaseClient';
 import {
@@ -70,6 +71,7 @@ type NavTab =
   | 'contador'
   | 'openfinance'
   | 'escala'
+  | 'relatorios-saas'
   | 'webhooks'
   | 'perfil';
 
@@ -1782,7 +1784,10 @@ export default function App() {
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Open Finance', icon: Cpu },
               ...(isAdminAuthorized
-                ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
+                ? [
+                    { id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown },
+                    { id: 'relatorios-saas', label: 'Relatórios SaaS (Admin)', icon: FileSpreadsheet },
+                  ]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
@@ -2420,6 +2425,34 @@ export default function App() {
 
         {activeNav === 'contador' && (
           <AccountantHubView records={records} referenceDate={referenceDate} />
+        )}
+
+        {activeNav === 'relatorios-saas' && isAdminAuthorized && (
+          <AdministrativeReportsCenter
+            todayISO={todayISO}
+            financeReports={(
+              <ReportsSection
+                records={records}
+                referenceDate={referenceDate}
+                onChangeReferenceDate={setReferenceDate}
+                todayISO={todayISO}
+                activePeriod={activePeriod}
+                onChangePeriod={setActivePeriod}
+                activeField={activeField}
+                onChangeField={setActiveField}
+                onAddRecord={handleAddRecord}
+                onToggleStatus={handleToggleStatus}
+                onDeleteRecord={handleDeleteRecord}
+                onClearFieldValue={handleClearFieldValue}
+                onOpenNewModal={handleOpenNewModal}
+                subscription={subscriptionDetails}
+                subscriptionStatus={billingAccessStatus}
+                subscriptionError={billingValidationError}
+                accountEmail={userEmail}
+                onRefreshSubscription={() => setBillingRefreshCounter((value) => value + 1)}
+              />
+            )}
+          />
         )}
 
         {/* v8 ignore start */}
