@@ -371,7 +371,9 @@ export default function App() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          redirectTo: window.location.origin,
+          // Sempre retornar ao preview atual da homologação, mesmo se o login
+          // for iniciado por uma URL antiga ou por um alias legado.
+          redirectTo: 'https://meu-app-txt-git-homologacao-rela-f68149-app-copiloto-financeiro.vercel.app/',
           queryParams: { prompt: 'select_account' },
         },
       });
