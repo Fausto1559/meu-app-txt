@@ -4,7 +4,7 @@ import { getAdminSupabase } from '../_lib/adminSupabase.js';
 function bearerToken(req: VercelRequest): string | null {
   const value = req.headers?.authorization;
   if (typeof value !== 'string') return null;
-  const match = /^Bearer\\s+([^\\s]+)$/i.exec(value.trim());
+  const match = /^Bearer\s+([^\s]+)$/i.exec(value.trim());
   return match?.[1] ?? null;
 }
 
