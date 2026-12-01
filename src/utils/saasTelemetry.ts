@@ -75,7 +75,7 @@ async function postTelemetry(path: string, body: Record<string, unknown>): Promi
  * The regular LGPD agreement is separate; usage telemetry is opt-in.
  */
 export async function setSaasTelemetryConsent(accepted: boolean): Promise<boolean> {
-  const ok = await postTelemetry('/api/telemetry/consent', {
+  const ok = await postTelemetry('/api/admin/saas-reports', { action: 'consent',
     accepted,
     consentVersion: CONSENT_VERSION,
   });
@@ -97,7 +97,7 @@ export async function trackSaasEvent(
   if (!hasLocalConsent()) return;
   const sessionId = getSessionId();
   if (!sessionId) return;
-  await postTelemetry('/api/telemetry/event', {
+  await postTelemetry('/api/admin/saas-reports', { action: 'event',
     eventName,
     sessionId,
     metadata,
