@@ -130,6 +130,16 @@ export default function App() {
       setUserEmail(session?.user?.email ?? null);
       setAuthUserId(session?.user?.id ?? null);
       setIsAuthLoading(false);
+      if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
+        const loginUrl = new URL(window.location.href);
+        loginUrl.searchParams.delete('login');
+        window.history.replaceState(
+          window.history.state,
+          '',
+          `${loginUrl.pathname}${loginUrl.search}${loginUrl.hash}`
+        );
+        setForceLoginScreen(false);
+      }
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecoveryMode(true);
         setAuthNotice('Defina sua nova senha para concluir a recuperação.');
