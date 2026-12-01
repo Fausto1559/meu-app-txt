@@ -57,6 +57,16 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_AUTH } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
+  it('abre a Central SaaS solicitada antes da restauração da sessão', async () => {
+    sessionStorage.setItem('copiloto_admin_reports_requested_v1', '1');
+    render(<App />);
+
+    await waitForAppReady();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Central Administrativa de Relatórios SaaS' })).toBeInTheDocument();
+    });
+    expect(sessionStorage.getItem('copiloto_admin_reports_requested_v1')).toBeNull();
+  });
   const waitForAppReady = async () => {
     await waitFor(() => {
       expect(screen.queryByText('Carregando seus dados financeiros com segurança...')).not.toBeInTheDocument();
@@ -258,8 +268,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await waitForAppReady();
 
-    expect(screen.getByRole('button', { name: 'Relatórios SaaS' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Relatórios SaaS' }));
+    expect(screen.getByRole('button', { name: 'Relatórios SaaS (Admin)' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Relatórios SaaS (Admin)' }));
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Central Administrativa de Relatórios SaaS' })).toBeInTheDocument();
     });

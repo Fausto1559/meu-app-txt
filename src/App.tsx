@@ -85,7 +85,16 @@ export const TRIAL_LIMIT_DAYS = 30;
 export default function App() {
   const todayISO = useMemo(() => toISODate(new Date()), []);
   const [referenceDate, setReferenceDate] = useState<string>(todayISO);
-  const [activeNav, setActiveNav] = useState<NavTab>('painel');
+  const [activeNav, setActiveNav] = useState<NavTab>(() => {
+    try {
+      return typeof window !== 'undefined' &&
+        window.sessionStorage.getItem('copiloto_admin_reports_requested_v1') === '1'
+        ? 'relatorios-saas'
+        : 'painel';
+    } catch {
+      return 'painel';
+    }
+  });
   const [pendingReportsScroll, setPendingReportsScroll] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -172,6 +181,15 @@ export default function App() {
     void validateAdminAccess();
     return () => { cancelled = true; };
   }, [authUserId]);
+
+  useEffect(() => {
+    if (!userEmail || !authUserId || activeNav !== 'relatorios-saas') return;
+    try {
+      window.sessionStorage.removeItem('copiloto_admin_reports_requested_v1');
+    } catch {
+      // No action needed; this key is not an authorization credential.
+    }
+  }, [userEmail, authUserId, activeNav]);
 
   // Controle de 30 Dias Grátis + Trava Automática ao iniciar o 31º Dia
   const [trialStartMs, setTrialStartMs] = useState<number>(() => {
@@ -349,6 +367,20 @@ export default function App() {
     reader.readAsText(file);
   };
   /* v8 ignore stop */
+
+  const handleOpenAdministrativeReports = () => {
+    // This flag only remembers the requested screen; all data remains protected by the server.
+    try {
+      window.sessionStorage.setItem('copiloto_admin_reports_requested_v1', '1');
+    } catch {
+      // The in-memory route still works when session storage is unavailable.
+    }
+    setActiveNav('relatorios-saas');
+    document.getElementById('admin-reports-login')?.scrollIntoView?.({
+      behavior: 'smooth',
+      block: 'center',
+    });
+  };
 
   const handleGoogleLogin = async () => {
     setAuthError(null);
@@ -918,7 +950,7 @@ export default function App() {
     );
   }
 
-  if (userEmail && authUserId && cloudReadyUserId !== authUserId) {
+  if (userEmail && authUserId && cloudReadyUserId !== authUserId && activeNav !== 'relatorios-saas') {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4" role="status" aria-live="polite">
         <div className="w-full max-w-md text-center space-y-4">
@@ -937,6 +969,13 @@ export default function App() {
               </button>
               <button
                 type="button"
+                onClick={handleOpenAdministrativeReports}
+                className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-200 hover:bg-amber-500/20"
+              >
+                Abrir Central Administrativa de Relatórios SaaS
+              </button>
+              <button
+                type="button"
                 onClick={handleLogout}
                 className="w-full rounded-xl border border-[#2b3b59] bg-[#17233d] px-4 py-3 text-sm font-semibold text-slate-200 hover:bg-[#1f2f50]"
               >
@@ -947,6 +986,13 @@ export default function App() {
             <>
               <div className="w-9 h-9 mx-auto rounded-full border-2 border-amber-400 border-t-transparent animate-spin" />
               <p className="text-sm text-slate-300">Carregando seus dados financeiros com segurança...</p>
+              <button
+                type="button"
+                onClick={handleOpenAdministrativeReports}
+                className="w-full rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm font-bold text-amber-200 hover:bg-amber-500/20"
+              >
+                Abrir Central Administrativa de Relatórios SaaS
+              </button>
             </>
           )}
         </div>
@@ -1069,7 +1115,7 @@ export default function App() {
 
             {/* Coluna Direita: Card de Acesso / Login Imediato (30 Dias Grátis) */}
             <div className="lg:col-span-5">
-              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+              <div id="admin-reports-login" className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
                     <Crown className="w-6 h-6" />
@@ -1080,6 +1126,13 @@ export default function App() {
                   <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                     Entrar no Copiloto Financeiro
                   </h2>
+                  <button
+                    type="button"
+                    onClick={handleOpenAdministrativeReports}
+                    className="mt-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs font-extrabold text-amber-200 hover:bg-amber-500/20"
+                  >
+                    Acesso administrativo · Relatórios SaaS
+                  </button>
                   <p className="text-xs text-slate-300">
                     Organiza · Analisa · Orienta · Acontece — Entre na sua conta para acessar seus relatórios Diário, Semanal e Mensal
                   </p>
@@ -1787,7 +1840,7 @@ export default function App() {
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
               // O menu fica visível para contas conectadas; a API do relatório exige role owner.
-              { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
+              { id: 'relatorios-saas', label: 'Relatórios SaaS (Admin)', icon: FileSpreadsheet },
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
               const Icon = item.icon;
@@ -2430,6 +2483,7 @@ export default function App() {
           <AdministrativeReportsCenter
             todayISO={todayISO}
             financeReports={(
+              {cloudReadyUserId === authUserId ? (
               <ReportsSection
                 records={records}
                 referenceDate={referenceDate}
@@ -2450,6 +2504,17 @@ export default function App() {
                 accountEmail={userEmail}
                 onRefreshSubscription={() => setBillingRefreshCounter((value) => value + 1)}
               />
+            ) : (
+              <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+                Os relatórios financeiros aguardam a sincronização segura dos lançamentos desta conta. A área comercial SaaS continua disponível.
+                <button
+                  type="button"
+                  onClick={() => setCloudRefreshCounter((value) => value + 1)}
+                  className="ml-2 underline font-bold"
+                >
+                  Tentar sincronizar novamente
+                </button>
+              </div>
             )}
           />
         )}
