@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { Mic, MicOff, Radio, Volume2, X } from 'lucide-react';
+import { trackSaasEvent } from '../utils/saasTelemetry';
 import {
   FinancialRecord,
   ReportPeriod,
