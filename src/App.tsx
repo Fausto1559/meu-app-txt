@@ -1765,7 +1765,7 @@ export default function App() {
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
               ...(canShowAdministrativeReportsEntry
-                ? [{ id: 'relatorios-saas', label: 'Central Administrativa de Relatórios SaaS', icon: FileSpreadsheet }]
+                ? [{ id: 'relatorios-saas', label: 'Relatórios SaaS (Admin)', icon: FileSpreadsheet }]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
@@ -1920,7 +1920,7 @@ export default function App() {
                 className="inline-flex items-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-4 py-2.5 text-xs font-extrabold text-amber-200 hover:bg-amber-500/20"
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                Central Administrativa de Relatórios SaaS
+                Relatórios SaaS (Admin)
               </button>
             </section>
 
