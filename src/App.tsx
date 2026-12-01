@@ -307,6 +307,11 @@ export default function App() {
     void trackSaasEvent('calculator_used');
   }, [activeNav, authUserId, lgpdAcceptedAt]);
 
+  useEffect(() => {
+    if (!isTrialExpiredDay31 || !authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
+    void trackSaasEvent('trial_paywall_viewed');
+  }, [isTrialExpiredDay31, authUserId, lgpdAcceptedAt]);
+
   const handleAcceptLgpd = async () => {
     if (!isAutomatedTestEnv) {
       await setSaasTelemetryConsent(analyticsConsent);
@@ -318,6 +323,21 @@ export default function App() {
 
   const handleReviewLgpdModal = () => {
     setLgpdAcceptedAt(null);
+  };
+
+  const handleToggleAnalyticsConsent = async () => {
+    const nextValue = !analyticsConsent;
+    if (!isAutomatedTestEnv) {
+      const saved = await setSaasTelemetryConsent(nextValue);
+      if (!saved) {
+        setAuthNotice('Não foi possível atualizar sua preferência de métricas. Tente novamente.');
+        return;
+      }
+    }
+    setAnalyticsConsent(nextValue);
+    setAuthNotice(nextValue
+      ? 'Métricas opcionais ativadas. Você pode desativá-las a qualquer momento no Perfil.'
+      : 'Métricas opcionais desativadas. Novos eventos não serão registrados.');
   };
   const supportProtocol = `CF-${todayISO.replace(/-/g, '')}-${(userEmail || 'CLI').slice(0, 3).toUpperCase()}`;
   const toggleSupportModal = () => setIsSupportModalOpen((prev) => !prev);
@@ -2804,6 +2824,14 @@ export default function App() {
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 rounded-lg border border-emerald-500/40 cursor-pointer"
               >
                 🛡️ Termo de Conformidade LGPD (Lei 13.709/2018)
+              </button>
+              <button
+                type="button"
+                onClick={() => { void handleToggleAnalyticsConsent(); }}
+                aria-pressed={analyticsConsent}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 rounded-lg border border-sky-500/40 cursor-pointer"
+              >
+                {analyticsConsent ? 'Desativar métricas opcionais' : 'Ativar métricas opcionais'}
               </button>
               {/* v8 ignore start */}
               {isAdminAuthorized && (
