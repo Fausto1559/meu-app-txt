@@ -75,19 +75,19 @@ async function postTelemetry(path: string, body: Record<string, unknown>): Promi
  * The regular LGPD agreement is separate; usage telemetry is opt-in.
  */
 export async function setSaasTelemetryConsent(accepted: boolean): Promise<boolean> {
-  const ok = await postTelemetry('/api/admin/saas-reports', { action: 'consent',
-    accepted,
-    consentVersion: CONSENT_VERSION,
-  });
-
-  if (!ok) return false;
+  // Revogação local é imediata: nenhuma nova coleta ocorre mesmo se a rede falhar.
   try {
     if (accepted) localStorage.setItem(CONSENT_KEY, 'true');
     else localStorage.removeItem(CONSENT_KEY);
   } catch {
     return false;
   }
-  return true;
+
+  return postTelemetry('/api/admin/saas-reports', {
+    action: 'consent',
+    accepted,
+    consentVersion: CONSENT_VERSION,
+  });
 }
 
 export async function trackSaasEvent(
