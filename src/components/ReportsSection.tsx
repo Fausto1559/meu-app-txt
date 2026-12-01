@@ -1,6 +1,8 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
+  CreditCard,
+  ExternalLink,
   ArrowUpRight,
   CheckCircle2,
   ChevronLeft,
@@ -14,6 +16,7 @@ import {
   Printer,
   Search,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import {
   FieldPeriodSummary,
@@ -43,7 +46,44 @@ import {
   startBrowserVoiceCapture,
 } from './VoiceFieldControls';
 
+export interface SubscriptionReportDetails {
+  id: string;
+  planKey: string;
+  planName: string;
+  status: string;
+  gatewayStatus: string | null;
+  createdAt: string | null;
+  value: number;
+  billingType: string | null;
+  nextDueDate: string | null;
+  providerSubscriptionId: string | null;
+  payment: {
+    providerPaymentId: string | null;
+    status: string;
+    gatewayStatus: string | null;
+    value: number;
+    billingType: string | null;
+    dueDate: string | null;
+    paymentDate: string | null;
+    invoiceUrl: string | null;
+  } | null;
+}
+
+type SubscriptionReportStatus =
+  | 'loading'
+  | 'trial'
+  | 'active'
+  | 'expired'
+  | 'past_due'
+  | 'suspended'
+  | 'unavailable';
+
 interface ReportsSectionProps {
+  subscription: SubscriptionReportDetails | null;
+  subscriptionStatus: SubscriptionReportStatus;
+  subscriptionError: string | null;
+  accountEmail: string | null;
+  onRefreshSubscription: () => void;
   records: FinancialRecord[];
   referenceDate: string;
   onChangeReferenceDate: (date: string) => void;
@@ -57,6 +97,33 @@ interface ReportsSectionProps {
   onDeleteRecord: (id: string) => void;
   onClearFieldValue: (field: TransactionType, period: ReportPeriod) => void;
   onOpenNewModal: (defaultType: TransactionType) => void;
+}
+
+function formatSubscriptionDate(value: string | null | undefined): string {
+  if (!value) return 'Não informado';
+  const normalized = value.length === 10 ? value + 'T12:00:00' : value;
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return 'Não informado';
+  return date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+function describeSubscriptionStatus(status: string | null | undefined): string {
+  const normalized = (status || '').toLowerCase();
+  if (normalized === 'pending') return 'Pendente · aguardando pagamento';
+  if (normalized === 'active') return 'Ativa';
+  if (normalized === 'overdue') return 'Em atraso';
+  if (normalized === 'canceled' || normalized === 'cancelled') return 'Cancelada';
+  return status || 'Não informado';
+}
+
+function describePaymentStatus(subscription: SubscriptionReportDetails | null): string {
+  if (!subscription?.payment) return 'Aguardando cobrança';
+  const status = (subscription.payment.gatewayStatus || subscription.payment.status || '').toLowerCase();
+  if (status === 'confirmed' || status === 'received') return 'Pagamento confirmado';
+  if (status === 'pending') return 'Pendente';
+  if (status === 'overdue') return 'Em atraso';
+  if (status === 'canceled' || status === 'cancelled') return 'Cancelado';
+  return subscription.payment.gatewayStatus || subscription.payment.status || 'Não informado';
 }
 
 const MATRIX_CONFIG: {
@@ -102,6 +169,11 @@ const MATRIX_CONFIG: {
 ];
 
 export const ReportsSection: React.FC<ReportsSectionProps> = ({
+  subscription,
+  subscriptionStatus,
+  subscriptionError,
+  accountEmail,
+  onRefreshSubscription,
   records,
   referenceDate,
   onChangeReferenceDate,
@@ -194,6 +266,36 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
       (text) => setSearchQuery(text),
       (listening) => setIsSearchListening(listening)
     );
+  };
+
+  const handleExportSubscriptionReport = () => {
+    if (!subscription) return;
+    const paymentStatus = describePaymentStatus(subscription);
+    const rows: [string, string][] = [
+      ['Conta', accountEmail || 'Não informado'],
+      ['Plano contratado', subscription.planName],
+      ['Valor recorrente', formatBRL(Number(subscription.value)) + '/mês'],
+      ['Data da contratação', formatSubscriptionDate(subscription.createdAt)],
+      ['Situação da assinatura', describeSubscriptionStatus(subscription.status)],
+      ['Situação no Asaas', subscription.gatewayStatus || 'Não consultada'],
+      ['Forma de pagamento', subscription.payment?.billingType || subscription.billingType || 'Não informado'],
+      ['Vencimento da cobrança', formatSubscriptionDate(subscription.payment?.dueDate || subscription.nextDueDate)],
+      ['Situação do pagamento', paymentStatus],
+      ['Valor da última cobrança', subscription.payment ? formatBRL(Number(subscription.payment.value)) : 'Não registrada'],
+      ['Data do pagamento', formatSubscriptionDate(subscription.payment?.paymentDate)],
+    ];
+    const csv = '\uFEFF' + rows.map(([label, value]) =>
+      '"' + label.replace(/"/g, '""') + '";"' + value.replace(/"/g, '""') + '"'
+    ).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'relatorio-contratacao-' + todayISO + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -963,6 +1065,141 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
           </div>
         )}
       </div>
+
+      <section
+        aria-labelledby="subscription-report-heading"
+        className="bg-[#111a2e] border border-emerald-500/30 rounded-xl p-5 space-y-4"
+      >
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-emerald-300">
+              <CreditCard className="w-4 h-4" />
+              Relatório complementar · SaaS
+            </div>
+            <h3 id="subscription-report-heading" className="mt-1 text-lg font-extrabold text-white">
+              Contratação do plano e situação da cobrança
+            </h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Conta: <strong className="text-slate-200">{accountEmail || 'Não identificada'}</strong>
+              {' · '}Dados da assinatura vinculada a esta conta
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 no-print">
+            {subscription && (
+              <button
+                type="button"
+                onClick={handleExportSubscriptionReport}
+                className="inline-flex items-center gap-2 rounded-lg border border-[#293d66] bg-[#17233d] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-[#1e2e4f]"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+                Exportar contratação (CSV)
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onRefreshSubscription}
+              disabled={subscriptionStatus === 'loading'}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#2b3b59] bg-[#17233d] px-3 py-2 text-xs font-semibold text-slate-200 hover:bg-[#1e2e4f] disabled:cursor-wait disabled:opacity-60"
+            >
+              <RefreshCw className="w-4 h-4" />
+              {subscriptionStatus === 'loading' ? 'Consultando…' : 'Atualizar dados'}
+            </button>
+          </div>
+        </div>
+
+        {subscriptionStatus === 'loading' ? (
+          <p role="status" className="rounded-lg border border-[#263653] bg-[#0b1120] p-4 text-sm text-slate-300">
+            Consultando os dados da contratação e da cobrança…
+          </p>
+        ) : subscriptionStatus === 'unavailable' ? (
+          <p role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+            {subscriptionError || 'Não foi possível consultar a contratação. Use “Atualizar dados” para tentar novamente.'}
+          </p>
+        ) : subscription ? (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+              <div className="rounded-lg border border-[#263653] bg-[#0b1120] p-3">
+                <p className="text-[11px] text-slate-400">Plano contratado</p>
+                <p className="mt-1 text-sm font-bold text-white">{subscription.planName}</p>
+              </div>
+              <div className="rounded-lg border border-[#263653] bg-[#0b1120] p-3">
+                <p className="text-[11px] text-slate-400">Valor recorrente</p>
+                <p className="mt-1 text-sm font-bold text-white">{formatBRL(Number(subscription.value))}/mês</p>
+              </div>
+              <div className="rounded-lg border border-[#263653] bg-[#0b1120] p-3">
+                <p className="text-[11px] text-slate-400">Situação da contratação</p>
+                <p className="mt-1 text-sm font-bold text-amber-200">{describeSubscriptionStatus(subscription.status)}</p>
+              </div>
+              <div className="rounded-lg border border-[#263653] bg-[#0b1120] p-3">
+                <p className="text-[11px] text-slate-400">Situação do pagamento</p>
+                <p className={'mt-1 text-sm font-bold ' + (
+                  describePaymentStatus(subscription) === 'Pagamento confirmado'
+                    ? 'text-emerald-300'
+                    : describePaymentStatus(subscription) === 'Em atraso' || describePaymentStatus(subscription) === 'Cancelado'
+                      ? 'text-rose-300'
+                      : 'text-amber-200'
+                )}>
+                  {describePaymentStatus(subscription)}
+                </p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-lg border border-[#263653]">
+              <table className="w-full min-w-[560px] text-left text-xs">
+                <tbody className="divide-y divide-[#263653]">
+                  <tr>
+                    <th className="w-1/2 bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Data da contratação</th>
+                    <td className="px-3 py-2.5 text-slate-100">{formatSubscriptionDate(subscription.createdAt)}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Situação no Asaas</th>
+                    <td className="px-3 py-2.5 text-slate-100">{subscription.gatewayStatus || 'Não consultada; status local preservado'}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Forma de pagamento</th>
+                    <td className="px-3 py-2.5 text-slate-100">{subscription.payment?.billingType || subscription.billingType || 'Não informada'}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Vencimento da cobrança</th>
+                    <td className="px-3 py-2.5 text-slate-100">{formatSubscriptionDate(subscription.payment?.dueDate || subscription.nextDueDate)}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Valor da última cobrança</th>
+                    <td className="px-3 py-2.5 text-slate-100">{subscription.payment ? formatBRL(Number(subscription.payment.value)) : 'Ainda não registrada'}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Data do pagamento</th>
+                    <td className="px-3 py-2.5 text-slate-100">{formatSubscriptionDate(subscription.payment?.paymentDate)}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            {subscription.payment?.invoiceUrl && (
+              <a
+                href={subscription.payment.invoiceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-500 px-4 py-2.5 text-sm font-extrabold text-slate-950 hover:bg-emerald-400"
+              >
+                <ExternalLink className="h-4 w-4" />
+                Abrir cobrança no Asaas
+              </a>
+            )}
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              Este quadro apresenta a assinatura atualmente vinculada à sua conta e a cobrança mais recente retornada pelo sistema. A contratação registrada não significa pagamento confirmado. O histórico completo de renovações não é exibido neste quadro.
+            </p>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-[#263653] bg-[#0b1120] p-4 space-y-1">
+            <p className="text-sm font-semibold text-white">Nenhuma contratação vinculada a esta conta.</p>
+            <p className="text-xs text-slate-400">
+              Quando uma assinatura for registrada para esta conta, os dados do plano e da cobrança aparecerão neste relatório.
+            </p>
+          </div>
+        )}
+      </section>
     </section>
   );
 };
