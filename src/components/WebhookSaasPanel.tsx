@@ -19,10 +19,8 @@ export interface SaaSWebhookEvent {
   id: string;
   gateway: string;
   eventType: WebhookEventType;
-  customerEmail: string;
-  amount: number;
-  status: 'processado' | 'falha';
-  httpStatus: 200 | 500;
+  referenceId: string;
+  status: 'processado' | 'recebido' | 'processando' | 'falha' | 'desconhecido';
   attempts: number;
   createdAt: string;
   processedAt?: string;
@@ -44,9 +42,6 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   onAddRecord,
   onNotify,
 }) => {
-  const [selectedGateway, setSelectedGateway] = useState<string>(
-    'Asaas / PIX & Boleto'
-  );
   const [healthResult, setHealthResult] = useState<{
     ok: boolean;
     diagnosticVersion?: number;
@@ -65,16 +60,6 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   const [asaasAuditLoading, setAsaasAuditLoading] = useState(false);
   const [asaasAuditResult, setAsaasAuditResult] = useState<any | null>(null);
   const [asaasAuditError, setAsaasAuditError] = useState<string | null>(null);
-  const [enabledEvents, setEnabledEvents] = useState<{
-    pagamento_aprovado: boolean;
-    pagamento_recusado: boolean;
-    pagamento_estornado: boolean;
-  }>({
-    pagamento_aprovado: true,
-    pagamento_recusado: true,
-    pagamento_estornado: true,
-  });
-
   const [events, setEvents] = useState<SaaSWebhookEvent[]>(() => {
     return INITIAL_WEBHOOK_EVENTS;
   });
@@ -96,12 +81,18 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
 
       setEvents((payload.events || []).map((item: any) => ({
         id: item.id,
-        gateway: 'Asaas',
+        gateway: 'Asaas Sandbox',
         eventType: item.event_type,
-        customerEmail: item.provider_payment_id || item.provider_subscription_id || '—',
-        amount: 0,
-        status: item.processing_status === 'processed' ? 'processado' : 'falha',
-        httpStatus: item.processing_status === 'processed' ? 200 : 500,
+        referenceId: item.provider_payment_id || item.provider_subscription_id || '—',
+        status: item.processing_status === 'processed'
+          ? 'processado'
+          : item.processing_status === 'failed'
+            ? 'falha'
+            : item.processing_status === 'processing'
+              ? 'processando'
+              : item.processing_status === 'received'
+                ? 'recebido'
+                : 'desconhecido',
         attempts: item.attempts,
         createdAt: item.received_at,
         processedAt: item.processed_at || undefined,
@@ -318,7 +309,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             {healthLoading ? 'Verificando…' : 'Testar conexões'}
           </button>
           <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
-            <span className="text-slate-400">200 OK Processados: </span>
+            <span className="text-slate-400">Eventos processados: </span>
             <strong className="text-emerald-400">{processedCount}</strong>
           </div>
           <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
@@ -468,38 +459,38 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </section>
       )}
 
-      {/* Blindagem de Segurança SaaS - As 5 Camadas */}
-      <div className="bg-[#0b1120] border border-emerald-500/30 rounded-xl p-4 space-y-3">
+      {/* Controles de segurança refletidos no código e nas políticas verificadas. */}
+      <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-emerald-400 uppercase tracking-wide">
+          <div className="flex items-center gap-2 text-xs font-bold text-sky-300 uppercase tracking-wide">
             <ShieldCheck className="w-4 h-4" />
-            <span>Blindagem de Segurança SaaS — 5 Camadas Ativas (Acesso Exclusivo Admin)</span>
+            <span>Controles de segurança verificados — homologação</span>
           </div>
-          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-            Protegido · Zero Chaves no Frontend
+          <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/30">
+            4 controles ativos · 1 pendência
           </span>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
           {[
             {
-              num: '1. API Keys no Backend',
-              desc: 'Nenhuma chave secreta exposta no navegador. Segredos isolados em variáveis de servidor.',
+              num: '1. Credenciais privilegiadas no backend',
+              desc: 'Chaves de servidor ficam em variáveis protegidas; o navegador usa somente a chave pública do Supabase.',
             },
             {
-              num: '2. Permissões RLS Ativas',
-              desc: 'Row Level Security e escopo isolado por conta: cada usuário só enxerga os próprios dados.',
+              num: '2. RLS e isolamento por usuário',
+              desc: 'As tabelas financeiras usam políticas por user_id; tabelas de cobrança gerenciada ficam sob controle do servidor.',
             },
             {
-              num: '3. Firewall & HTTPS 443',
-              desc: 'Portas fechadas via Serverless + Headers HSTS, X-Frame-Options, CSP e Anti-Sniffing.',
+              num: '3. HTTPS e cabeçalhos de segurança',
+              desc: 'O projeto configura HSTS, nosniff, X-Frame-Options, Referrer-Policy e Permissions-Policy. CSP ainda não está configurada.',
             },
             {
-              num: '4. Anti-SQL Injection',
-              desc: 'Validação dupla (Frontend + Backend), tipagem estrita e bloqueio de concatenação maliciosa.',
+              num: '4. Autorização administrativa no servidor',
+              desc: 'Rotas administrativas validam sessão e papel por UUID no servidor; consultas são executadas com filtros e parâmetros.',
             },
             {
-              num: '5. Rate Limit (Porteiro 429)',
-              desc: 'Máx. 100 requisições/minuto por usuário. Na 101ª tentativa bloqueia com HTTP 429.',
+              num: '5. Limitação de requisições',
+              desc: 'PENDENTE: não existe limitador global de 100 requisições/minuto por usuário. Não considerar esta proteção ativa.',
             },
           ].map((sec) => (
             <div
@@ -507,7 +498,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               className="bg-[#111a2e] border border-[#1e2d4a] rounded-lg p-3 space-y-1"
             >
               <div className="font-bold text-white flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                {sec.num.startsWith('5.')
+                  ? <XCircle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  : <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
                 <span>{sec.num}</span>
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -575,57 +568,17 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <div className="p-4 rounded-xl bg-[#0b1120] border border-[#1e2d4a] space-y-3">
           <div className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-            1. Configurar Eventos no Gateway de Pagamento
+            1. Gateway integrado nesta versão
           </div>
-          <div className="space-y-2">
-            <label className="block text-xs text-slate-400">
-              Gateway Conectado:
-            </label>
-            <select
-              value={selectedGateway}
-              onChange={(e) => setSelectedGateway(e.target.value)}
-              className="w-full px-3 py-2 rounded-lg bg-[#111a2e] border border-[#243659] text-xs text-white"
-            >
-              <option value="Asaas / PIX & Boleto">Asaas / PIX & Boleto</option>
-              <option value="Stripe / Cartão Internacional">
-                Stripe / Cartão Internacional
-              </option>
-              <option value="Mercado Pago / Checkout Transparente">
-                Mercado Pago / Checkout Transparente
-              </option>
-              <option value="Kiwify / Hotmart SaaS">Kiwify / Hotmart SaaS</option>
-            </select>
-          </div>
-
-          <div className="pt-1 space-y-2">
-            <div className="text-xs text-slate-400">
-              Eventos habilitados para envio ao Webhook:
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { key: 'pagamento_aprovado', label: '✅ Pagamento Aprovado' },
-                { key: 'pagamento_recusado', label: '❌ Pagamento Recusado' },
-                { key: 'pagamento_estornado', label: '↩️ Pagamento Estornado' },
-              ].map((ev) => {
-                const k = ev.key as keyof typeof enabledEvents;
-                return (
-                  <button
-                    key={ev.key}
-                    type="button"
-                    onClick={() =>
-                      setEnabledEvents((prev) => ({ ...prev, [k]: !prev[k] }))
-                    }
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
-                      enabledEvents[k]
-                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                        : 'bg-[#111a2e] border-[#243659] text-slate-400'
-                    }`}
-                  >
-                    {ev.label}
-                  </button>
-                );
-              })}
-            </div>
+          <div className="rounded-lg bg-[#111a2e] border border-[#243659] p-3 space-y-2">
+            <div className="text-sm font-semibold text-white">Asaas Sandbox · Homologação</div>
+            <p className="text-xs text-slate-400">
+              O servidor valida eventos das famílias PAYMENT_* e SUBSCRIPTION_* do Asaas.
+              Stripe, Mercado Pago e Kiwify ainda não estão integrados.
+            </p>
+            <p className="text-[11px] text-slate-500">
+              A ativação dos eventos é feita no painel do Asaas. Esta tela é somente informativa e não altera a configuração do gateway.
+            </p>
           </div>
         </div>
 
@@ -635,14 +588,16 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">
                 2. Escutar o Webhook no Servidor
               </span>
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                CONFIGURAÇÃO PENDENTE
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-300">
+                <span className="w-2 h-2 rounded-full bg-sky-400" />
+                {events.some((event) => event.status === 'processado')
+                  ? 'EVENTOS RECEBIDOS NO SANDBOX'
+                  : 'AGUARDANDO EVENTO DE TESTE'}
               </span>
             </div>
             <p className="text-xs text-slate-400">
-              Cole esta URL no painel do seu Gateway (Asaas, Stripe, Mercado
-              Pago, Kiwify) para enviar os eventos automaticamente:
+              Cole esta URL somente na configuração de webhook do Asaas Sandbox
+              para homologação. Outros gateways ainda não estão integrados:
             </p>
             <div className="flex items-center gap-2">
               <input
@@ -677,8 +632,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h3 className="text-sm font-bold text-white">
-              3, 4 e 5. Eventos Guardados no Banco de Dados & Fila de
-              Reprocessamento
+              3, 4 e 5. Eventos recebidos, estado de processamento e reprocessamento
             </h3>
             <p className="text-xs text-slate-400">
               Cada evento recebido ganha uma referência única no banco. O
@@ -694,7 +648,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               className="px-3.5 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              Reprocessar Todas as Falhas ({failedCount}) → Devolver 200 OK
+              Reprocessar falhas ({failedCount})
             </button>
           )}
         </div>
@@ -704,9 +658,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             <thead>
               <tr className="border-b border-[#1e2d4a] text-slate-400">
                 <th className="py-3 px-4">ID Referência (Passo 3)</th>
-                <th className="py-3 px-4">Gateway / Cliente</th>
+                <th className="py-3 px-4">Gateway / Referência Asaas</th>
                 <th className="py-3 px-4">Evento</th>
-                <th className="py-3 px-4">Valor</th>
+                <th className="py-3 px-4">Estado do processamento</th>
                 <th className="py-3 px-4">Resposta Gateway (Passo 4)</th>
                 <th className="py-3 px-4 text-right">Ação (Passo 5)</th>
               </tr>
@@ -722,8 +676,8 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                   </td>
                   <td className="py-3 px-4">
                     <div className="font-semibold text-white">{evt.gateway}</div>
-                    <div className="text-[11px] text-slate-400">
-                      {evt.customerEmail}
+                    <div className="text-[11px] text-slate-400 font-mono break-all">
+                      {evt.referenceId}
                     </div>
                   </td>
                   <td className="py-3 px-4">
@@ -731,20 +685,23 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                       {evt.eventType}
                     </span>
                   </td>
-                  <td className="py-3 px-4 font-mono font-bold text-white">
-                    {evt.amount > 0 ? formatBRL(evt.amount) : '—'}
-                  </td>
                   <td className="py-3 px-4">
                     {evt.status === 'processado' ? (
                       <span className="inline-flex items-center gap-1 text-emerald-400 font-bold">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        HTTP 200 OK · Processado
+                        Processado · HTTP 200 OK
                       </span>
+                    ) : evt.status === 'processando' ? (
+                      <span className="text-amber-300 font-semibold">Em processamento</span>
+                    ) : evt.status === 'recebido' ? (
+                      <span className="text-sky-300 font-semibold">Recebido · aguardando processamento</span>
+                    ) : evt.status === 'desconhecido' ? (
+                      <span className="text-slate-300 font-semibold">Estado não reconhecido</span>
                     ) : (
                       <div className="space-y-0.5">
                         <span className="inline-flex items-center gap-1 text-rose-400 font-bold">
                           <XCircle className="w-3.5 h-3.5" />
-                          HTTP 500 · Falha Salva no Banco
+                          Falha de processamento · HTTP 500
                         </span>
                         {evt.errorMessage && (
                           <div className="text-[10px] text-slate-400">
