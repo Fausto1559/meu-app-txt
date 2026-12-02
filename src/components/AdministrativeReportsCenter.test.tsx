@@ -19,9 +19,24 @@ describe('AdministrativeReportsCenter', () => {
       data: { session: { access_token: 'admin-token' } },
       error: null,
     });
-    vi.stubGlobal('fetch', vi.fn(async () => ({
+    vi.stubGlobal('fetch', vi.fn(async (url: string | URL | Request) => ({
       ok: true,
-      json: async () => ({
+      json: async () => String(url).includes('/api/admin/audit-logs')
+        ? {
+            ok: true,
+            logs: [{
+              id: 'audit-1',
+              admin_user_id: 'owner-uuid-12345678',
+              action: 'admin_access_granted',
+              resource: 'admin_memberships',
+              resource_id: 'owner-uuid-12345678',
+              result: 'success',
+              request_id: 'req-test-123',
+              created_at: '2026-12-02T14:54:42.833Z',
+            }],
+            page: { limit: 50, offset: 0, total: 187, hasMore: true },
+          }
+        : ({
         ok: true,
         period: { type: 'mensal', referenceDate: '2026-12-01', start: '2026-12-01', end: '2026-12-31' },
         summary: {
@@ -72,5 +87,32 @@ describe('AdministrativeReportsCenter', () => {
     await waitFor(() => {
       expect(screen.getByText('Contratações por plano no período')).toBeInTheDocument();
     });
+
+  it('loads the owner-only audit trail and renders the latest events', async () => {
+    render(
+      <AdministrativeReportsCenter
+        todayISO="2026-12-01"
+        financeReports={<div>Relatórios financeiros já existentes</div>}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Auditoria administrativa' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Trilha de auditoria administrativa')).toBeInTheDocument();
+      expect(screen.getByText('admin_access_granted')).toBeInTheDocument();
+      expect(screen.getByText('187 eventos registrados')).toBeInTheDocument();
+      expect(screen.getByText('Sucesso')).toBeInTheDocument();
+    });
+
+    expect(fetch).toHaveBeenCalledWith(
+      '/api/admin/audit-logs?limit=50&offset=0',
+      expect.objectContaining({
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Authorization: 'Bearer admin-token' },
+      }),
+    );
+  });
   });
 });

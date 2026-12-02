@@ -73,6 +73,24 @@ interface CommercialReport {
   };
 }
 
+interface AdminAuditLog {
+  id: string;
+  admin_user_id: string | null;
+  action: string;
+  resource: string;
+  resource_id: string | null;
+  result: 'success' | 'denied' | 'error';
+  request_id: string | null;
+  created_at: string;
+}
+
+interface AdminAuditPage {
+  limit: number;
+  offset: number;
+  total: number;
+  hasMore: boolean;
+}
+
 interface AdministrativeReportsCenterProps {
   todayISO: string;
   financeReports: React.ReactNode;
@@ -83,6 +101,25 @@ function formatDate(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+}
+
+function formatAuditDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    dateStyle: 'short',
+    timeStyle: 'medium',
+  });
+}
+
+function auditResultLabel(result: AdminAuditLog['result']): string {
+  const labels: Record<AdminAuditLog['result'], string> = {
+    success: 'Sucesso',
+    denied: 'Negado',
+    error: 'Erro',
+  };
+  return labels[result] || result;
 }
 
 function subscriptionStatusLabel(status: string): string {
@@ -146,13 +183,24 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
   todayISO,
   financeReports,
 }) => {
-  const [activeSection, setActiveSection] = useState<'financeiro' | 'comercial'>('comercial');
+  const [activeSection, setActiveSection] = useState<'financeiro' | 'comercial' | 'auditoria'>('comercial');
   const [period, setPeriod] = useState<ReportPeriod>('mensal');
   const [referenceDate, setReferenceDate] = useState(todayISO);
   const [refreshCounter, setRefreshCounter] = useState(0);
   const [report, setReport] = useState<CommercialReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [auditPage, setAuditPage] = useState<AdminAuditPage>({
+    limit: 50,
+    offset: 0,
+    total: 0,
+    hasMore: false,
+  });
+  const [auditOffset, setAuditOffset] = useState(0);
+  const [auditRefreshCounter, setAuditRefreshCounter] = useState(0);
+  const [auditLoading, setAuditLoading] = useState(false);
+  const [auditError, setAuditError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -197,6 +245,58 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
     };
   }, [period, referenceDate, refreshCounter]);
 
+  useEffect(() => {
+    if (activeSection !== 'auditoria') return;
+
+    let cancelled = false;
+    const loadAuditLogs = async () => {
+      setAuditLoading(true);
+      setAuditError(null);
+      try {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !data.session?.access_token) {
+          throw new Error('Sessão administrativa ausente ou expirada. Entre novamente.');
+        }
+
+        const params = new URLSearchParams({
+          limit: '50',
+          offset: String(auditOffset),
+        });
+        const response = await fetch('/api/admin/audit-logs?' + params.toString(), {
+          method: 'GET',
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.ok !== true ||
+          !Array.isArray(payload?.logs) || !payload?.page) {
+          throw new Error(payload?.error || 'Não foi possível carregar a auditoria administrativa.');
+        }
+
+        if (!cancelled) {
+          setAuditLogs(payload.logs as AdminAuditLog[]);
+          setAuditPage(payload.page as AdminAuditPage);
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setAuditLogs([]);
+          setAuditError(
+            loadError instanceof Error
+              ? loadError.message
+              : 'Falha inesperada ao consultar a auditoria administrativa.',
+          );
+        }
+      } finally {
+        if (!cancelled) setAuditLoading(false);
+      }
+    };
+
+    void loadAuditLogs();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSection, auditOffset, auditRefreshCounter]);
+
   const planRows = useMemo(() => {
     if (!report) return [];
     return [
@@ -237,6 +337,21 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
             </button>
             <button
               type="button"
+              onClick={() => {
+                setAuditOffset(0);
+                setActiveSection('auditoria');
+              }}
+              aria-pressed={activeSection === 'auditoria'}
+              className={'rounded-lg px-3 py-2 text-xs font-bold ' + (
+                activeSection === 'auditoria'
+                  ? 'bg-sky-400 text-slate-950'
+                  : 'border border-[#2b3b59] bg-[#0b1120] text-slate-200'
+              )}
+            >
+              Auditoria administrativa
+            </button>
+            <button
+              type="button"
               onClick={() => setActiveSection('comercial')}
               aria-pressed={activeSection === 'comercial'}
               className={'rounded-lg px-3 py-2 text-xs font-bold ' + (
@@ -257,6 +372,119 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
             Estes relatórios usam os lançamentos financeiros da conta administrativa conectada. Os dados financeiros privados de outras empresas não são reunidos nem expostos neste painel.
           </p>
           {financeReports}
+        </section>
+      ) : activeSection === 'auditoria' ? (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1e2d4a] bg-[#111a2e] p-4">
+            <div>
+              <h2 className="text-sm font-extrabold text-white">Trilha de auditoria administrativa</h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Eventos gravados no Supabase, com data, responsável, ação, recurso e resultado. Esta tela é somente leitura.
+              </p>
+              <p className="mt-1 text-xs text-slate-300" aria-live="polite">
+                {auditPage.total.toLocaleString('pt-BR')} eventos registrados
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAuditRefreshCounter((value) => value + 1)}
+              disabled={auditLoading}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#2b3b59] bg-[#17233d] px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-60"
+            >
+              <RefreshCw className={'h-4 w-4 ' + (auditLoading ? 'animate-spin' : '')} />
+              Atualizar auditoria
+            </button>
+          </div>
+
+          {auditLoading && (
+            <p role="status" className="rounded-lg border border-[#263653] bg-[#0b1120] p-4 text-sm text-slate-300">
+              Consultando registros de auditoria…
+            </p>
+          )}
+          {auditError && (
+            <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">
+              {auditError}
+            </p>
+          )}
+          {!auditLoading && !auditError && auditLogs.length === 0 && (
+            <p className="rounded-lg border border-[#263653] bg-[#0b1120] p-4 text-sm text-slate-400">
+              Nenhum evento de auditoria encontrado.
+            </p>
+          )}
+
+          {auditLogs.length > 0 && (
+            <div className="overflow-x-auto rounded-xl border border-[#263653]">
+              <table className="w-full min-w-[980px] text-left text-xs">
+                <thead className="bg-[#111a2e] text-slate-400">
+                  <tr>
+                    <th className="px-3 py-3">Data e hora (Brasília)</th>
+                    <th className="px-3 py-3">Responsável (UUID)</th>
+                    <th className="px-3 py-3">Ação</th>
+                    <th className="px-3 py-3">Recurso</th>
+                    <th className="px-3 py-3">Resultado</th>
+                    <th className="px-3 py-3">Request ID</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#263653] bg-[#0b1120]">
+                  {auditLogs.map((item) => (
+                    <tr key={item.id}>
+                      <td className="whitespace-nowrap px-3 py-3 text-slate-300">{formatAuditDate(item.created_at)}</td>
+                      <td className="px-3 py-3 font-mono text-[11px] text-slate-300" title={item.admin_user_id || 'Evento do sistema'}>
+                        {item.admin_user_id ? item.admin_user_id.slice(0, 8) + '…' : 'Sistema'}
+                      </td>
+                      <td className="px-3 py-3 font-semibold text-white">{item.action}</td>
+                      <td className="px-3 py-3 text-slate-300">
+                        <div>{item.resource}</div>
+                        {item.resource_id && <div className="mt-1 font-mono text-[10px] text-slate-500">{item.resource_id}</div>}
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className={
+                          item.result === 'success'
+                            ? 'rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-emerald-300'
+                            : item.result === 'denied'
+                              ? 'rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-amber-200'
+                              : 'rounded-full border border-rose-500/30 bg-rose-500/10 px-2 py-1 text-rose-200'
+                        }>
+                          {auditResultLabel(item.result)}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 font-mono text-[10px] text-slate-500" title={item.request_id || undefined}>
+                        {item.request_id ? item.request_id.slice(0, 28) : '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#263653] bg-[#111a2e] p-3">
+            <span className="text-xs text-slate-400">
+              {auditPage.total === 0
+                ? 'Nenhum registro'
+                : 'Exibindo ' + (auditPage.offset + 1).toLocaleString('pt-BR') + '–' +
+                  (auditPage.offset + auditLogs.length).toLocaleString('pt-BR') +
+                  ' de ' + auditPage.total.toLocaleString('pt-BR')}
+            </span>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setAuditOffset((value) => Math.max(0, value - auditPage.limit))}
+                disabled={auditLoading || auditOffset === 0}
+                className="rounded-lg border border-[#2b3b59] px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-40"
+              >
+                Anterior
+              </button>
+              <button
+                type="button"
+                onClick={() => setAuditOffset((value) => value + auditPage.limit)}
+                disabled={auditLoading || !auditPage.hasMore}
+                className="rounded-lg border border-[#2b3b59] px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-40"
+              >
+                Próxima
+              </button>
+            </div>
+          </div>
         </section>
       ) : (
         <section className="space-y-5">
