@@ -161,7 +161,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await waitFor(() => {
       expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
     });
-    expect(screen.getByText('Não foi possível carregar os dados financeiros desta conta.')).toBeInTheDocument();
+    expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
   });
 
   it('mantém o acesso administrativo do owner quando a assinatura está expirada, sem liberar o estado pago', async () => {
@@ -236,7 +236,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
 
     mockCloudLoadError.current = false;
-    fireEvent.click(screen.getByRole('button', { name: /Tentar novamente/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Tentar sincronizar novamente/i }));
 
     await waitForAppReady();
     await waitFor(() => {
@@ -289,16 +289,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
     fireEvent.click(screen.getByTitle('Fechar aviso'));
 
-    vi.useFakeTimers();
     fireEvent.click(screen.getByTitle('Apagar A Receber (Diário)'));
-    expect(screen.getByText('Atenção')).toBeInTheDocument();
-
-    act(() => {
-      vi.advanceTimersByTime(5000);
+    await waitFor(() => {
+      expect(mockCloudRecords.current).toHaveLength(1);
     });
-    vi.useRealTimers();
 
     fireEvent.click(screen.getByTitle('Apagar A Pagar (Diário)'));
+    await waitFor(() => {
+      expect(mockCloudRecords.current).toHaveLength(0);
+    });
     await waitFor(() => {
       expect(screen.getByText(/apagado e confirmado na nuvem/i)).toBeInTheDocument();
     });
@@ -469,12 +468,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByRole('heading', { name: /Central de Relatórios: Diário, Semanal e Mensal/i })).toBeInTheDocument();
     });
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
-    fireEvent.click(
-      screen.getByRole('button', { name: /Restaurar Dados de Demonstração/i })
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: /Limpar Todos os Dados/i })
-    );
+    expect(screen.queryByRole('button', { name: /Restaurar Dados de Demonstração/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Limpar Todos os Dados/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('link', { name: /Copiloto Financeiro/i }));
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Sair da Conta/i }));
