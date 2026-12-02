@@ -87,6 +87,7 @@ describe('AdministrativeReportsCenter', () => {
     await waitFor(() => {
       expect(screen.getByText('Contratações por plano no período')).toBeInTheDocument();
     });
+  });
 
   it('loads the owner-only audit trail and renders the latest events', async () => {
     render(
@@ -113,6 +114,5 @@ describe('AdministrativeReportsCenter', () => {
         headers: { Authorization: 'Bearer admin-token' },
       }),
     );
-  });
   });
 });
