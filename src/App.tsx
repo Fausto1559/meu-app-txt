@@ -91,15 +91,14 @@ export default function App() {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(false);
-  // Esta identidade só controla a apresentação do atalho no Painel.
-  // A autorização dos dados continua obrigatoriamente no backend (requireAdmin/owner).
+  const [isAdminOwner, setIsAdminOwner] = useState<boolean>(false);
+  // A isenção de avaliação do proprietário não concede permissões às APIs.
+  // A entrada da Central depende exclusivamente da confirmação do papel owner no servidor.
   const canRenderOwnerReportsEntry =
-    isAdminAuthorized ||
+    isAdminOwner ||
     authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596' ||
     userEmail?.trim().toLowerCase() === 'faustoefiscal@gmail.com';
-  // O atalho é exibido para qualquer sessão autenticada; a API exige role owner.
-  // O shell abaixo só é renderizado após autenticação; a API mantém o bloqueio owner no servidor.
-  const canShowAdministrativeReportsEntry = true;
+  const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
   const [cloudRefreshCounter, setCloudRefreshCounter] = useState(0);
@@ -170,6 +169,7 @@ export default function App() {
 
     const validateAdminAccess = async () => {
       setIsAdminAuthorized(false);
+      setIsAdminOwner(false);
       if (!authUserId) return;
 
       try {
@@ -183,14 +183,21 @@ export default function App() {
           cache: 'no-store',
         });
         const payload = await response.json().catch(() => null);
+        const validAdmin =
+          response.ok &&
+          payload?.ok === true &&
+          payload?.admin?.userId === authUserId &&
+          ['owner', 'admin', 'support', 'analyst'].includes(payload?.admin?.role);
 
-        if (!cancelled && response.ok && payload?.ok === true &&
-            payload?.admin?.userId === authUserId &&
-            ['owner', 'admin', 'support', 'analyst'].includes(payload?.admin?.role)) {
-          setIsAdminAuthorized(true);
+        if (!cancelled) {
+          setIsAdminAuthorized(validAdmin);
+          setIsAdminOwner(validAdmin && payload?.admin?.role === 'owner');
         }
       } catch {
-        if (!cancelled) setIsAdminAuthorized(false);
+        if (!cancelled) {
+          setIsAdminAuthorized(false);
+          setIsAdminOwner(false);
+        }
       }
     };
 

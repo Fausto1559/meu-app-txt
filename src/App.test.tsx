@@ -115,12 +115,27 @@ describe('App.tsx - 100% Cobertura Total', () => {
     localStorage.setItem('copiloto_financeiro_auth_v2', 'faustoefiscal@gmail.com');
     localStorage.setItem('copiloto_financeiro_auth_v3', 'faustoefiscal@gmail.com');
     localStorage.setItem(STORAGE_KEY_AUTH, 'faustoefiscal@gmail.com');
-    vi.stubGlobal('fetch', vi.fn(async (url: string) => ({
-      ok: url === '/api/billing/status',
-      json: async () => url === '/api/billing/status'
-        ? { ok: true, account: { accessStatus: 'trial', trialStartedAt: new Date().toISOString(), planName: null } }
-        : { ok: false },
-    })));
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' },
+          }),
+        };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: { accessStatus: 'trial', trialStartedAt: new Date().toISOString(), planName: null },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
     vi.spyOn(window, 'open').mockImplementation(() => null);
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     Object.defineProperty(URL, 'createObjectURL', {
@@ -192,13 +207,16 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
   });
 
-  it('mantém o atalho do owner confirmado no Painel mesmo quando a validação visual /api/admin/me falha', async () => {
+  it('não exibe a Central administrativa quando /api/admin/me falha, mesmo para o e-mail conhecido', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
         return { ok: false, json: async () => ({ ok: false, error: 'temporariamente indisponível' }) };
       }
       if (url === '/api/billing/status') {
-        return { ok: false, json: async () => ({ ok: false, error: 'temporariamente indisponível' }) };
+        return { ok: true, json: async () => ({
+          ok: true,
+          account: { accessStatus: 'trial', trialStartedAt: new Date().toISOString(), planName: null },
+        }) };
       }
       return { ok: false, json: async () => ({ ok: false }) };
     }));
@@ -206,8 +224,37 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+      expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
+  });
+
+  it('não exibe a Central para papel admin sem papel owner', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'admin' },
+          }),
+        };
+      }
+      if (url === '/api/billing/status') {
+        return { ok: true, json: async () => ({
+          ok: true,
+          account: { accessStatus: 'trial', trialStartedAt: new Date().toISOString(), planName: null },
+        }) };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
   });
 
   it('não exibe nenhum acesso administrativo na landing page pública', async () => {
