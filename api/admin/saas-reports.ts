@@ -3,6 +3,10 @@ import { requireAdmin } from '../_lib/adminAuth.js';
 import { getAdminSupabase } from '../_lib/adminSupabase.js';
 import { handleSaasUsageReport } from '../_lib/saasUsageReport.js';
 
+type VercelRequestWithQuery = VercelRequest & {
+  query?: Record<string, string | string[] | undefined>;
+};
+
 type ReportPeriod = 'diario' | 'semanal' | 'mensal';
 
 const PAGE_SIZE = 500;
@@ -224,7 +228,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader('Allow', 'GET, POST');
     return jsonError(res, 405, 'Method Not Allowed');
   }
-  if (queryValue(req.query?.view) === 'usage') {
+  const query = (req as VercelRequestWithQuery).query;
+  if (queryValue(query?.view) === 'usage') {
     return handleSaasUsageReport(req, res);
   }
 
@@ -233,8 +238,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return jsonError(res, authorization.status, authorization.error);
   }
 
-  const periodValue = queryValue(req.query?.period) || 'mensal';
-  const referenceDate = queryValue(req.query?.referenceDate) ||
+  const periodValue = queryValue(query?.period) || 'mensal';
+  const referenceDate = queryValue(query?.referenceDate) ||
     new Date().toISOString().slice(0, 10);
 
   if (!['diario', 'semanal', 'mensal'].includes(periodValue)) {
