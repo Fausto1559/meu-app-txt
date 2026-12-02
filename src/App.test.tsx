@@ -461,6 +461,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /Salvar Lançamento/i })
     );
+    await waitFor(() => {
+      expect(mockCloudRecords.current.some((record: any) => record.title === 'Venda Teste App')).toBe(true);
+    });
 
     fireEvent.click(
       screen.getByRole('button', { name: /Conectar Maquininhas/i })
@@ -484,11 +487,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /Conectar Maquininhas/i })
     );
-    const simulateBtns = screen.getAllByRole('button', {
-      name: /Gerar lote fictício \(R\$ 540\)/i,
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Conclu/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Conectar Maquininhas/i }));
+    expect(screen.getAllByRole('button', { name: /Gerar lote fictício \(R\$ 540\)/i })).toHaveLength(1);
     fireEvent.click(screen.getAllByRole('button', { name: /Gerar lote fictício \(R\$ 540\)/i })[0]);
     await waitFor(() => {
       const generatedSimulationRecords = mockCloudRecords.current.filter((record: any) =>
