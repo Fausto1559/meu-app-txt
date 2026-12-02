@@ -46,6 +46,7 @@ describe('AdministrativeReportsCenter', () => {
           newSubscriptionValue: 49.8,
           plans: { essencial: 1, profissional: 1, pro: 0 },
           reservations: 1,
+          canceledCheckoutAttempts: 2,
           activeSubscriptions: 2,
           pendingSubscriptions: 1,
           overdueSubscriptions: 0,
@@ -77,6 +78,8 @@ describe('AdministrativeReportsCenter', () => {
     await waitFor(() => {
       expect(screen.getByText('Novas contratações')).toBeInTheDocument();
       expect(screen.getAllByText('R$ 49,80')).toHaveLength(2);
+      expect(screen.getByText('01/12/2026 a 31/12/2026')).toBeInTheDocument();
+      expect(screen.getByText('Tentativas de checkout canceladas')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Relatórios financeiros' }));
