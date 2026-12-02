@@ -2,8 +2,19 @@ import React from 'react';
 import { render, screen, fireEvent, within, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-const { mockSupabaseAuth, mockCloudLoadError } = vi.hoisted(() => {
+const {
+  mockSupabaseAuth,
+  mockCloudLoadError,
+  mockCloudRecords,
+  mockUpsertError,
+  mockHoldCloudLoad,
+  mockCloudLoadResolvers,
+} = vi.hoisted(() => {
   const cloudLoadError = { current: false };
+  const cloudRecords = { current: [] as any[] };
+  const upsertError = { current: false };
+  const holdCloudLoad = { current: false };
+  const cloudLoadResolvers = { current: [] as Array<() => void> };
   const session = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
   let authListener: ((event: string, session: { user: { id: string; email: string } } | null) => void) | null = null;
   const auth = {
@@ -26,29 +37,45 @@ const { mockSupabaseAuth, mockCloudLoadError } = vi.hoisted(() => {
       return { error: null };
     }),
   };
-  return { mockSupabaseAuth: auth, mockCloudLoadError: cloudLoadError };
+  return {
+    mockSupabaseAuth: auth,
+    mockCloudLoadError: cloudLoadError,
+    mockCloudRecords: cloudRecords,
+    mockUpsertError: upsertError,
+    mockHoldCloudLoad: holdCloudLoad,
+    mockCloudLoadResolvers: cloudLoadResolvers,
+  };
 });
 
 vi.mock('./supabaseClient', () => {
-  const today = new Date().toISOString().slice(0, 10);
-  const records = [
-    { id: 'test-sale', type: 'vendas', title: 'Venda de teste', entityName: 'Cliente teste', grossAmount: 100, feeAmount: 0, netAmount: 100, date: today, time: '09:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Pix' },
-    { id: 'test-receivable', type: 'receber', title: 'Recebimento de teste', entityName: 'Cliente teste', grossAmount: 200, feeAmount: 0, netAmount: 200, date: today, time: '10:00', paymentMethod: 'boleto', status: 'pendente', subcategory: 'Clientes' },
-    { id: 'test-payable', type: 'pagar', title: 'Pagamento de teste', entityName: 'Fornecedor teste', grossAmount: 50, feeAmount: 0, netAmount: 50, date: today, time: '11:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Fornecedores' },
-  ];
   return {
     supabase: {
       auth: mockSupabaseAuth,
       from: vi.fn((table: string) => ({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
-            maybeSingle: vi.fn(async () => ({
-              data: table === 'financial_records' ? { records } : { machines: [] },
-              error: mockCloudLoadError.current ? { message: 'database unavailable' } : null,
-            })),
+            maybeSingle: vi.fn(async () => {
+              if (mockHoldCloudLoad.current) {
+                await new Promise<void>((resolve) => mockCloudLoadResolvers.current.push(resolve));
+              }
+              return {
+                data: table === 'financial_records'
+                  ? { records: mockCloudRecords.current }
+                  : { machines: [] },
+                error: mockCloudLoadError.current ? { message: 'database unavailable' } : null,
+              };
+            }),
           })),
         })),
-        upsert: vi.fn(async () => ({ error: null })),
+        upsert: vi.fn(async (payload: any) => {
+          if (table === 'financial_records') {
+            if (mockUpsertError.current) {
+              return { error: { message: 'database write unavailable' } };
+            }
+            mockCloudRecords.current = payload.records;
+          }
+          return { error: null };
+        }),
       })),
     },
   };
@@ -74,6 +101,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
   };
   beforeEach(() => {
     mockCloudLoadError.current = false;
+    mockUpsertError.current = false;
+    mockHoldCloudLoad.current = false;
+    mockCloudLoadResolvers.current = [];
+    const today = new Date().toISOString().slice(0, 10);
+    mockCloudRecords.current = [
+      { id: 'test-sale', type: 'vendas', title: 'Venda de teste', entityName: 'Cliente teste', grossAmount: 100, feeAmount: 0, netAmount: 100, date: today, time: '09:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Pix' },
+      { id: 'test-receivable', type: 'receber', title: 'Recebimento de teste', entityName: 'Cliente teste', grossAmount: 200, feeAmount: 0, netAmount: 200, date: today, time: '10:00', paymentMethod: 'boleto', status: 'pendente', subcategory: 'Clientes' },
+      { id: 'test-payable', type: 'pagar', title: 'Pagamento de teste', entityName: 'Fornecedor teste', grossAmount: 50, feeAmount: 0, netAmount: 50, date: today, time: '11:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Fornecedores' },
+    ];
     localStorage.clear();
     localStorage.setItem('copiloto_financeiro_auth_v1', 'faustoefiscal@gmail.com');
     localStorage.setItem('copiloto_financeiro_auth_v2', 'faustoefiscal@gmail.com');
@@ -261,6 +297,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     fireEvent.click(screen.getByTitle('Apagar A Pagar (Diário)'));
     fireEvent.click(screen.getByRole('button', { name: /Desfazer Exclusão/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/lançamentos anteriores foram restaurados/i)).toBeInTheDocument();
+    });
 
     const saldoCard = screen.getByTestId('kpi-card-saldo');
     const clearSaldoBtn = within(saldoCard).getByTitle(
@@ -269,38 +308,86 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(clearSaldoBtn);
   }, 90000);
 
-  it('2 - zera todos os campos, carrega dados de exemplo, alterna status, exclui item e foca relatório', async () => {
-    render(<App />);
+  it('2 - zera, confirma no Supabase, desfaz, carrega 27 exemplos identificados e recupera após remontar', async () => {
+    const { unmount } = render(<App />);
     await waitForAppReady();
 
-    const statusButtons = screen.getAllByRole('button', {
-      name: /^Confirmado$/i,
+    fireEvent.click(screen.getByRole('button', { name: /Zerar Todos os Campos/i }));
+    await waitFor(() => {
+      expect(mockCloudRecords.current).toHaveLength(0);
+      expect(screen.getByRole('button', { name: /Carregar Dados de Exemplo/i })).toBeEnabled();
     });
-    fireEvent.click(statusButtons[0]);
-    const pendenteButtons = screen.getAllByRole('button', {
-      name: /^Pendente$/i,
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || 'null')).toEqual([]);
+
+    fireEvent.click(screen.getByRole('button', { name: /Desfazer Exclusão/i }));
+    await waitFor(() => {
+      expect(mockCloudRecords.current).toHaveLength(3);
+      expect(screen.getByRole('button', { name: /Zerar Todos os Campos/i })).toBeEnabled();
     });
-    fireEvent.click(pendenteButtons[0]);
 
-    const deleteButtons = screen.getAllByTitle(/Excluir este valor/i);
-    fireEvent.click(deleteButtons[0]);
-
-    const focusBtns = screen.getAllByRole('button', {
-      name: /Ver Relatório Diário Completo/i,
+    fireEvent.click(screen.getByRole('button', { name: /Zerar Todos os Campos/i }));
+    await waitFor(() => {
+      expect(mockCloudRecords.current).toHaveLength(0);
+      expect(screen.getByRole('button', { name: /Carregar Dados de Exemplo/i })).toBeEnabled();
     });
-    fireEvent.click(focusBtns[0]);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: /Zerar Todos os Campos/i })
-    );
-
-    const loadExampleBtn = screen.getByRole('button', {
-      name: /Carregar Dados de Exemplo/i,
+    fireEvent.click(screen.getByRole('button', { name: /Carregar Dados de Exemplo/i }));
+    await waitFor(() => {
+      expect(mockCloudRecords.current).toHaveLength(27);
+      expect(screen.getByText(/DADOS DE DEMONSTRAÇÃO/i)).toBeInTheDocument();
     });
-    fireEvent.click(loadExampleBtn);
+
+    const counts = mockCloudRecords.current.reduce((acc: Record<string, number>, record: any) => {
+      acc[record.type] = (acc[record.type] || 0) + 1;
+      return acc;
+    }, {});
+    expect(counts).toEqual({ vendas: 12, receber: 7, pagar: 8 });
+    expect(mockCloudRecords.current.every((record: any) => record.isDemo === true)).toBe(true);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]')).toHaveLength(27);
+
+    unmount();
+    render(<App />);
+    await waitForAppReady();
+    await waitFor(() => {
+      expect(screen.getByText(/DADOS DE DEMONSTRAÇÃO/i)).toBeInTheDocument();
+      expect(mockCloudRecords.current).toHaveLength(27);
+    });
   }, 90000);
 
-  it('3 - abre e fecha modais de Novo Lançamento e Maquininhas, desconecta maquininhas e simula lote', async () => {
+  it('3 - não altera a interface nem o cache quando o Supabase rejeita o zeramento', async () => {
+    render(<App />);
+    await waitForAppReady();
+    const previousRecords = JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]');
+    mockUpsertError.current = true;
+
+    fireEvent.click(screen.getByRole('button', { name: /Zerar Todos os Campos/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Não foi possível confirmar a gravação no servidor/i)).toBeInTheDocument();
+    });
+
+    expect(mockCloudRecords.current).toHaveLength(3);
+    expect(JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]')).toEqual(previousRecords);
+    expect(screen.getByRole('button', { name: /Zerar Todos os Campos/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Carregar Dados de Exemplo/i })).not.toBeInTheDocument();
+  }, 90000);
+
+  it('4 - mantém ações críticas desabilitadas enquanto a nuvem não terminou de carregar', async () => {
+    mockHoldCloudLoad.current = true;
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Zerar Todos os Campos/i })).toBeDisabled();
+      expect(mockCloudLoadResolvers.current.length).toBeGreaterThanOrEqual(2);
+    });
+
+    mockHoldCloudLoad.current = false;
+    mockCloudLoadResolvers.current.splice(0).forEach((resolve) => resolve());
+    await waitForAppReady();
+    expect(screen.getByRole('button', { name: /Zerar Todos os Campos/i })).toBeEnabled();
+  }, 90000);
+
+  it('5 - abre e fecha modais de Novo Lançamento e Maquininhas, desconecta maquininhas e simula lote', async () => {
     render(<App />);
     await waitForAppReady();
 
