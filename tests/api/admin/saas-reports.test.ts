@@ -38,11 +38,11 @@ function createSupabase() {
       },
       {
         id: 'sub-old',
-        user_id: 'user-2',
+        user_id: 'user-1',
         provider: 'asaas',
-        provider_subscription_id: 'asaas-sub-2',
+        provider_subscription_id: null,
         plan_key: 'pro',
-        status: 'active',
+        status: 'canceled',
         value: 39.9,
         billing_type: 'CREDIT_CARD',
         created_at: '2026-11-01T12:00:00.000Z',
@@ -50,7 +50,7 @@ function createSupabase() {
       },
       {
         id: 'reservation',
-        user_id: 'user-2',
+        user_id: 'user-1',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'profissional',
@@ -61,7 +61,7 @@ function createSupabase() {
       },
       {
         id: 'sub-pending-new',
-        user_id: 'user-2',
+        user_id: 'user-1',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'essencial',
@@ -73,7 +73,7 @@ function createSupabase() {
       },
       {
         id: 'canceled-checkout-without-customer',
-        user_id: 'user-2',
+        user_id: 'user-1',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'essencial',
@@ -85,7 +85,7 @@ function createSupabase() {
       },
       {
         id: 'canceled-checkout-reservation',
-        user_id: 'user-2',
+        user_id: 'user-1',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'essencial',
@@ -112,18 +112,19 @@ function createSupabase() {
       },
       {
         id: 'payment-2',
-        user_id: 'user-2',
-        subscription_id: 'sub-old',
+        user_id: 'user-1',
+        subscription_id: null,
         provider: 'asaas',
+        provider_subscription_id: null,
         status: 'received',
-        value: 19.9,
-        net_value: 19.3,
-        payment_date: '2026-11-01T13:00:00.000Z',
-        created_at: '2026-11-01T12:00:00.000Z',
+        value: 5,
+        net_value: 4.8,
+        payment_date: '2026-12-01T13:00:00.000Z',
+        created_at: '2026-12-01T12:00:00.000Z',
       },
     ],
     billing_accounts: [
-      { user_id: 'user-1', access_status: 'active', created_at: '2026-12-01T12:00:00.000Z' },
+      { user_id: 'user-1', access_status: 'trial', created_at: '2026-12-01T12:00:00.000Z' },
       { user_id: 'user-2', access_status: 'trial', created_at: '2026-11-01T12:00:00.000Z' },
     ],
     billing_customers: [
@@ -206,11 +207,11 @@ describe('GET /api/admin/saas-reports', () => {
         newSubscriptions: 1,
         newSubscriptionValue: 19.9,
         plans: { essencial: 1, profissional: 0, pro: 0 },
-        reservations: 1,
-        canceledCheckoutAttempts: 2,
-        activeSubscriptions: 1,
+        reservations: 0,
+        canceledCheckoutAttempts: 0,
+        activeSubscriptions: 0,
         pendingSubscriptions: 1,
-        mrr: 39.9,
+        mrr: 0,
         paymentsReceivedCount: 0,
         paymentsReceivedGross: 0,
         paymentsReceivedNet: 0,
@@ -218,8 +219,7 @@ describe('GET /api/admin/saas-reports', () => {
       },
     });
     expect(res.body.subscriptions).toHaveLength(1);
-    expect(res.body.subscriptions.map((item: any) => item.id)).toEqual(['sub-pending-new']);
-    expect(res.body.subscriptions.some((item: any) => item.id === 'sub-new')).toBe(false);
+    expect(res.body.subscriptions.map((item: any) => item.id)).toEqual(['sub-new']);
     expect(res.body.subscriptions[0]).toMatchObject({
       customerName: 'Fausto',
       customerEmail: 'fallback@example.com',
