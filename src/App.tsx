@@ -665,10 +665,35 @@ export default function App() {
         return;
       }
 
-      setRecords(Array.isArray(recordsResult.data?.records) ? recordsResult.data.records as FinancialRecord[] : []);
-      setMachines(Array.isArray(machinesResult.data?.machines) && machinesResult.data.machines.length > 0
+      const storedMachines = Array.isArray(machinesResult.data?.machines)
         ? machinesResult.data.machines as CardMachine[]
-        : INITIAL_CARD_MACHINES);
+        : [];
+      const resolvedMachines = storedMachines.length > 0 ? storedMachines : INITIAL_CARD_MACHINES;
+
+      // Cria a configuração padrão apenas quando ainda não há configuração salva.
+      // A tela/cache só recebem os padrões após o Supabase confirmar o upsert.
+      if (storedMachines.length === 0) {
+        const { error: initializeMachinesError } = await supabase
+          .from('card_machines')
+          .upsert(
+            {
+              user_id: authUserId,
+              machines: resolvedMachines,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'user_id' }
+          );
+        if (initializeMachinesError) throw initializeMachinesError;
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEY_MACHINES, JSON.stringify(resolvedMachines));
+      } catch (storageError) {
+        console.error('A configuração das simulações foi confirmada na nuvem, mas o cache local não pôde ser atualizado:', storageError);
+      }
+
+      setRecords(Array.isArray(recordsResult.data?.records) ? recordsResult.data.records as FinancialRecord[] : []);
+      setMachines(resolvedMachines);
       setCloudReadyUserId(authUserId);
     };
 
