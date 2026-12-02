@@ -284,6 +284,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Exportar Diário/i }));
 
     fireEvent.click(screen.getByTitle('Apagar Vendas (Diário)'));
+    await waitFor(() => {
+      expect(screen.getByText(/apagado e confirmado na nuvem/i)).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByTitle('Fechar aviso'));
 
     vi.useFakeTimers();
@@ -296,6 +299,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     vi.useRealTimers();
 
     fireEvent.click(screen.getByTitle('Apagar A Pagar (Diário)'));
+    await waitFor(() => {
+      expect(screen.getByText(/apagado e confirmado na nuvem/i)).toBeInTheDocument();
+    });
     fireEvent.click(screen.getByRole('button', { name: /Desfazer Exclusão/i }));
     await waitFor(() => {
       expect(screen.getByText(/lançamentos anteriores foram restaurados/i)).toBeInTheDocument();
@@ -306,6 +312,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
       /Apagar \/ Excluir valor de Vendas/i
     );
     fireEvent.click(clearSaldoBtn);
+    await waitFor(() => {
+      expect(screen.getByText(/apagado e confirmado na nuvem/i)).toBeInTheDocument();
+    });
   }, 90000);
 
   it('2 - zera, confirma no Supabase, desfaz, carrega 27 exemplos identificados e recupera após remontar', async () => {
@@ -437,7 +446,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Importar Lote Hoje/i })[0]);
   }, 90000);
 
-  it('4 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {
+  it('6 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {
     render(<App />);
     await waitForAppReady();
 
