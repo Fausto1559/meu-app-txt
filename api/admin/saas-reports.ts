@@ -318,8 +318,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const customerAuthUsers = authUsers.filter((user) => !activeAdminUserIds.has(user?.id));
     const customerAccounts = accounts.filter((item) => !activeAdminUserIds.has(item?.user_id));
     const customerSubscriptions = subscriptions.filter((item) => !activeAdminUserIds.has(item?.user_id));
-    const customerPayments = payments.filter((item) => !activeAdminUserIds.has(item?.user_id));
-    const customerBillingCustomers = billingCustomers.filter((item) => !activeAdminUserIds.has(item?.user_id));
 
     const emailByUserId = new Map<string, string>();
     for (const user of authUsers) {
@@ -327,13 +325,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const customerByUserId = new Map<string, any>();
-    for (const customer of customerBillingCustomers) {
+    for (const customer of billingCustomers) {
       if (customer?.user_id) customerByUserId.set(customer.user_id, customer);
     }
 
     // Só existe contratação efetiva quando o Asaas forneceu um ID remoto de assinatura.
-    // Registros locais sem ID são tentativas/reservas e nunca entram em MRR, contratos ou CSV.
-    const actualSubscriptions = customerSubscriptions.filter(hasAsaasSubscription);
+    // Isso vale inclusive se a assinatura estiver vinculada à conta usada pela equipe administrativa:
+    // a identidade administrativa é excluída da base de clientes, mas não apaga uma contratação real.
+    const actualSubscriptions = subscriptions.filter(hasAsaasSubscription);
+    const actualSubscriptionIds = new Set(actualSubscriptions.map((item) => item.id));
+    const actualProviderSubscriptionIds = new Set(
+      actualSubscriptions.map((item) => item.provider_subscription_id).filter(Boolean),
+    );
+    // Pagamentos avulsos (sem vínculo com uma assinatura real) não entram na receita recorrente.
+    const subscriptionPayments = payments.filter((item) =>
+      (item.subscription_id && actualSubscriptionIds.has(item.subscription_id)) ||
+      (item.provider_subscription_id && actualProviderSubscriptionIds.has(item.provider_subscription_id))
+    );
     const reservations = customerSubscriptions.filter((item) =>
       !hasAsaasSubscription(item) &&
       isCheckoutReservation(item) &&
@@ -344,7 +352,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .filter((item) => isWithinPeriod(item.created_at, bounds.startAt, bounds.endAt))
       .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
 
-    const periodPayments = customerPayments.filter((item) =>
+    const periodPayments = subscriptionPayments.filter((item) =>
       (item.status === 'confirmed' || item.status === 'received') &&
       isWithinPeriod(item.payment_date, bounds.startAt, bounds.endAt)
     );
@@ -356,7 +364,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         subscriptionIdByProviderId.set(subscription.provider_subscription_id, subscription.id);
       }
     }
-    const orderedPayments = [...customerPayments].sort((a, b) =>
+    const orderedPayments = [...subscriptionPayments].sort((a, b) =>
       Date.parse(b.payment_date || b.created_at || '') -
       Date.parse(a.payment_date || a.created_at || '')
     );

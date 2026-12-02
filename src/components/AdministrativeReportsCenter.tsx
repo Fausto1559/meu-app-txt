@@ -644,7 +644,7 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
               <section className="rounded-xl border border-[#1e2d4a] bg-[#111a2e] p-4 space-y-3">
                 <div>
                   <h2 className="text-sm font-bold text-white">Contratações registradas no período</h2>
-                  <p className="mt-1 text-xs text-slate-400">Fonte: assinaturas gravadas no Supabase. Uma contratação só é contabilizada quando existe ID real de assinatura no Asaas. Reservas abertas e tentativas canceladas ficam separadas.</p>
+                  <p className="mt-1 text-xs text-slate-400">Fonte: assinaturas gravadas no Supabase. Uma contratação só é contabilizada quando existe ID real de assinatura no Asaas, inclusive quando vinculada à conta administrativa. A equipe fica fora da contagem de clientes; reservas abertas e tentativas canceladas ficam separadas.</p>
                 </div>
                 {report.subscriptions.length === 0 ? (
                   <p className="rounded-lg bg-[#0b1120] p-4 text-sm text-slate-400">Nenhuma contratação registrada neste período.</p>
