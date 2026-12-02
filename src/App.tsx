@@ -2772,26 +2772,6 @@ export default function App() {
               >
                 🔐 Definir senha para login por e-mail
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setRecords(generateInitialSeedRecords(todayISO));
-                  showNotification(
-                    'Base de demonstração recarregada com sucesso.'
-                  );
-                }}
-                className="px-4 py-2 text-xs font-semibold bg-[#17233d] text-slate-200 rounded-lg border border-[#263961] cursor-pointer"
-              >
-                Restaurar Dados de Demonstração
-              </button>
-              <button
-                type="button"
-                onClick={() => handleClearFieldValue('todos', 'todos')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-rose-500/20 text-rose-300 rounded-lg border border-rose-500/30 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-                Limpar Todos os Dados
-              </button>
               <a
                 href="https://wa.me/?text=Ol%C3%A1!%20Conhe%C3%A7a%20o%20Copiloto%20Financeiro%20para%20controlar%20Vendas%2C%20Contas%20a%20Receber%2C%20Contas%20a%20Pagar%20e%20Taxas%20de%20Maquininha%20por%20voz%20(Relat%C3%B3rios%20Di%C3%A1rio%2C%20Semanal%20e%20Mensal).%20Acesse%20gr%C3%A1tis%3A%20https%3A%2F%2Fcopilotofinanc.app.br"
                 target="_blank"
