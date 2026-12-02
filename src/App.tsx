@@ -899,7 +899,8 @@ export default function App() {
     }
     const nextRecords = records.map((record) => {
       if (record.id !== id) return record;
-      const nextStatus = record.status === 'confirmado' ? 'pendente' : 'confirmado';
+      const nextStatus: FinancialRecord['status'] =
+        record.status === 'confirmado' ? 'pendente' : 'confirmado';
       return { ...record, status: nextStatus };
     });
     if (nextRecords.every((record, index) => record === records[index])) return;
