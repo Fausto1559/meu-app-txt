@@ -591,7 +591,6 @@ export default function App() {
   const [undoBackup, setUndoBackup] = useState<FinancialRecord[] | null>(null);
   const [isFinancialRecordsSaving, setIsFinancialRecordsSaving] = useState(false);
   const isFinancialRecordsSavingRef = useRef(false);
-  const pendingFinancialRecordsSnapshotRef = useRef<string | null>(null);
 
   // Card Machines State (Blindado contra JSON corrompido/tampering + Auto-merge de novas maquininhas Getnet/SumUp)
   const [machines, setMachines] = useState<CardMachine[]>(() => {
@@ -623,33 +622,11 @@ export default function App() {
 
   useEffect(() => {
     if (cloudReadyUserId !== authUserId || !authUserId) return;
-    const snapshot = JSON.stringify(records);
     try {
-      localStorage.setItem(STORAGE_KEY_RECORDS, snapshot);
+      localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records));
     } catch (error) {
       console.error('Não foi possível atualizar o cache local dos lançamentos:', error);
     }
-
-    // Uma ação transacional já confirmou exatamente este snapshot no Supabase.
-    // Evita repetir a mesma gravação no efeito automático.
-    if (pendingFinancialRecordsSnapshotRef.current === snapshot) {
-      pendingFinancialRecordsSnapshotRef.current = null;
-      return;
-    }
-
-    supabase
-      .from('financial_records')
-      .upsert({ user_id: authUserId, records, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
-      .then(({ error }) => {
-        if (error) {
-          console.error('Falha ao sincronizar lançamentos financeiros:', error);
-          showNotification('Não foi possível sincronizar uma alteração financeira com a nuvem. Confira sua conexão e tente novamente.');
-        }
-      })
-      .catch((error) => {
-        console.error('Falha inesperada ao sincronizar lançamentos financeiros:', error);
-        showNotification('Não foi possível sincronizar uma alteração financeira com a nuvem. Confira sua conexão e tente novamente.');
-      });
   }, [records, authUserId, cloudReadyUserId]);
 
   useEffect(() => {
@@ -755,7 +732,6 @@ export default function App() {
       }
 
       const snapshot = JSON.stringify(nextRecords);
-      pendingFinancialRecordsSnapshotRef.current = snapshot;
       try {
         localStorage.setItem(STORAGE_KEY_RECORDS, snapshot);
       } catch (storageError) {
@@ -768,7 +744,6 @@ export default function App() {
       showNotification(successMessage);
       return true;
     } catch (error) {
-      pendingFinancialRecordsSnapshotRef.current = null;
       console.error('Falha ao salvar os lançamentos financeiros:', error);
       showNotification('Não foi possível confirmar a gravação no servidor. Os dados anteriores foram mantidos; tente novamente.');
       return false;
@@ -906,12 +881,14 @@ export default function App() {
       ...newRec,
       id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     };
-    setRecords((prev) => [created, ...prev]);
-    if (!isAutomatedTestEnv && authUserId && lgpdAcceptedAt) {
-      void trackSaasEvent('financial_record_created', { field: created.type });
-    }
-    showNotification(
-      `Valor adicionado em ${FIELD_LABELS[created.type]}: ${formatBRL(created.grossAmount)}`
+    void persistFinancialRecordsSnapshot(
+      [created, ...records],
+      `Valor adicionado em ${FIELD_LABELS[created.type]}: ${formatBRL(created.grossAmount)} — gravação confirmada na nuvem.`,
+      () => {
+        if (!isAutomatedTestEnv && authUserId && lgpdAcceptedAt) {
+          void trackSaasEvent('financial_record_created', { field: created.type });
+        }
+      }
     );
   };
 
@@ -920,13 +897,15 @@ export default function App() {
       showNotification('Aguarde a gravação financeira atual terminar.');
       return;
     }
-    setRecords((prev) =>
-      prev.map((r) => {
-        if (r.id !== id) return r;
-        const nextStatus =
-          r.status === 'confirmado' ? 'pendente' : 'confirmado';
-        return { ...r, status: nextStatus };
-      })
+    const nextRecords = records.map((record) => {
+      if (record.id !== id) return record;
+      const nextStatus = record.status === 'confirmado' ? 'pendente' : 'confirmado';
+      return { ...record, status: nextStatus };
+    });
+    if (nextRecords.every((record, index) => record === records[index])) return;
+    void persistFinancialRecordsSnapshot(
+      nextRecords,
+      'Status do lançamento atualizado e confirmado na nuvem.'
     );
   };
 
@@ -935,10 +914,12 @@ export default function App() {
       showNotification('Aguarde a gravação financeira atual terminar.');
       return;
     }
-    setUndoBackup(records);
-    setRecords((prev) => prev.filter((r) => r.id !== id));
-    showNotification(
-      'Valor excluído com sucesso. Clique em "Desfazer" se quiser restaurar.'
+    const nextRecords = records.filter((record) => record.id !== id);
+    if (nextRecords.length === records.length) return;
+    void persistFinancialRecordsSnapshot(
+      nextRecords,
+      'Valor excluído e confirmado na nuvem. Use Desfazer se quiser restaurar.',
+      () => setUndoBackup(records)
     );
   };
 
@@ -954,31 +935,25 @@ export default function App() {
       showNotification('Aguarde a gravação financeira atual terminar.');
       return;
     }
-    setUndoBackup(records);
+    const nextRecords = period === 'todos'
+      ? []
+      : (() => {
+          const { start, end } = getPeriodRange(referenceDate, period);
+          return records.filter((record) => {
+            const inDate = record.date >= start && record.date <= end;
+            const inField = field === 'todos' ? true : record.type === field;
+            return !(inDate && inField);
+          });
+        })();
 
-    if (period === 'todos') {
-      setRecords([]);
-      showNotification(
-        'Todos os valores de todos os campos foram apagados (R$ 0,00).'
-      );
-      return;
-    }
-
-    const { start, end } = getPeriodRange(referenceDate, period);
-    setRecords((prev) =>
-      prev.filter((r) => {
-        const inDate = r.date >= start && r.date <= end;
-        const inField = field === 'todos' ? true : r.type === field;
-        return !(inDate && inField);
-      })
-    );
-
-    const fieldLabel =
-      field === 'todos'
-        ? 'Saldo Previsto / Todos os Campos'
-        : FIELD_LABELS[field];
-    showNotification(
-      `Valor ${PERIOD_LABELS[period]} do campo "${fieldLabel}" apagado (R$ 0,00).`
+    if (nextRecords.length === records.length) return;
+    const fieldLabel = field === 'todos'
+      ? 'Saldo Previsto / Todos os Campos'
+      : FIELD_LABELS[field];
+    void persistFinancialRecordsSnapshot(
+      nextRecords,
+      `Valor ${PERIOD_LABELS[period]} do campo "${fieldLabel}" apagado e confirmado na nuvem (R$ 0,00).`,
+      () => setUndoBackup(records)
     );
   };
 
