@@ -2,6 +2,10 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAdmin } from './adminAuth.js';
 import { getAdminSupabase } from './adminSupabase.js';
 
+type VercelRequestWithQuery = VercelRequest & {
+  query?: Record<string, string | string[] | undefined>;
+};
+
 type Period = 'diario' | 'semanal' | 'mensal';
 const PAGE = 1000;
 const MAX_PAGES = 10;
@@ -95,8 +99,9 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
     return res.status(authorization.status).json({ ok: false, error: authorization.error });
   }
 
-  const periodInput = valueOf(req.query?.period) || 'mensal';
-  const referenceDate = valueOf(req.query?.referenceDate) || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  const query = (req as VercelRequestWithQuery).query;
+  const periodInput = valueOf(query?.period) || 'mensal';
+  const referenceDate = valueOf(query?.referenceDate) || new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
   if (!['diario', 'semanal', 'mensal'].includes(periodInput)) {
     return res.status(400).json({ ok: false, error: 'Periodicidade inválida.' });
   }
