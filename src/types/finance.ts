@@ -31,6 +31,8 @@ export interface FinancialRecord {
   installments?: number;
   subcategory: string;
   notes?: string;
+  /** Marks generated fictitious records so the UI can warn that they are not real transactions. */
+  isDemo?: boolean;
 }
 
 export interface CardMachine {
