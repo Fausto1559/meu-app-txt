@@ -267,7 +267,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     const supabase = getAdminSupabase();
 
-    const [subscriptionResult, paymentResult, accountResult, customerResult, authUserResult] =
+    const [subscriptionResult, paymentResult, accountResult, customerResult, authUserResult, adminMembershipResult] =
       await Promise.all([
         fetchAllRows(() => supabase
           .from('subscriptions')
@@ -287,6 +287,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .select('user_id,customer_name,customer_email')
           .eq('provider', 'asaas')),
         fetchAuthUsers(supabase),
+        fetchAllRows(() => supabase
+          .from('admin_memberships')
+          .select('user_id,role,is_active')
+          .order('created_at', { ascending: false })),
       ]);
 
     const subscriptions = subscriptionResult.rows;
@@ -294,6 +298,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const accounts = accountResult.rows;
     const billingCustomers = customerResult.rows;
     const authUsers = authUserResult.users;
+    const adminMemberships = adminMembershipResult.rows;
 
     const truncatedSources: string[] = [];
     if (!subscriptionResult.complete) truncatedSources.push('assinaturas');
@@ -301,6 +306,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!accountResult.complete) truncatedSources.push('contas');
     if (!customerResult.complete) truncatedSources.push('clientes vinculados');
     if (!authUserResult.complete) truncatedSources.push('usuários');
+    if (!adminMembershipResult.complete) truncatedSources.push('equipe administrativa');
+
+    // Usuários com vínculo administrativo ativo são equipe, não clientes.
+    // A exclusão é por UUID e vale para todos os indicadores comerciais.
+    const activeAdminUserIds = new Set(
+      adminMemberships
+        .filter((item) => item?.is_active === true && typeof item?.user_id === 'string')
+        .map((item) => item.user_id),
+    );
+    const customerAuthUsers = authUsers.filter((user) => !activeAdminUserIds.has(user?.id));
+    const customerAccounts = accounts.filter((item) => !activeAdminUserIds.has(item?.user_id));
+    const customerSubscriptions = subscriptions.filter((item) => !activeAdminUserIds.has(item?.user_id));
+    const customerPayments = payments.filter((item) => !activeAdminUserIds.has(item?.user_id));
+    const customerBillingCustomers = billingCustomers.filter((item) => !activeAdminUserIds.has(item?.user_id));
 
     const emailByUserId = new Map<string, string>();
     for (const user of authUsers) {
@@ -308,24 +327,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const customerByUserId = new Map<string, any>();
-    for (const customer of billingCustomers) {
+    for (const customer of customerBillingCustomers) {
       if (customer?.user_id) customerByUserId.set(customer.user_id, customer);
     }
 
     // Só existe contratação efetiva quando o Asaas forneceu um ID remoto de assinatura.
     // Registros locais sem ID são tentativas/reservas e nunca entram em MRR, contratos ou CSV.
-    const actualSubscriptions = subscriptions.filter(hasAsaasSubscription);
-    const reservations = subscriptions.filter((item) =>
+    const actualSubscriptions = customerSubscriptions.filter(hasAsaasSubscription);
+    const reservations = customerSubscriptions.filter((item) =>
       !hasAsaasSubscription(item) &&
       isCheckoutReservation(item) &&
       String(item?.status || '').trim().toLowerCase() === 'pending'
     );
-    const canceledCheckoutAttempts = subscriptions.filter(isCanceledCheckoutAttempt).length;
+    const canceledCheckoutAttempts = customerSubscriptions.filter(isCanceledCheckoutAttempt).length;
     const periodSubscriptions = actualSubscriptions
       .filter((item) => isWithinPeriod(item.created_at, bounds.startAt, bounds.endAt))
       .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
 
-    const periodPayments = payments.filter((item) =>
+    const periodPayments = customerPayments.filter((item) =>
       (item.status === 'confirmed' || item.status === 'received') &&
       isWithinPeriod(item.payment_date, bounds.startAt, bounds.endAt)
     );
@@ -337,7 +356,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         subscriptionIdByProviderId.set(subscription.provider_subscription_id, subscription.id);
       }
     }
-    const orderedPayments = [...payments].sort((a, b) =>
+    const orderedPayments = [...customerPayments].sort((a, b) =>
       Date.parse(b.payment_date || b.created_at || '') -
       Date.parse(a.payment_date || a.created_at || '')
     );
@@ -370,14 +389,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const mrr = activeSubscriptions.reduce((total, item) => total + Number(item.value || 0), 0);
 
     const accountStatusCounts = {
-      trial: accounts.filter((item) => item.access_status === 'trial').length,
-      active: accounts.filter((item) => item.access_status === 'active').length,
-      expired: accounts.filter((item) => item.access_status === 'expired').length,
-      past_due: accounts.filter((item) => item.access_status === 'past_due').length,
-      suspended: accounts.filter((item) => item.access_status === 'suspended').length,
+      trial: customerAccounts.filter((item) => item.access_status === 'trial').length,
+      active: customerAccounts.filter((item) => item.access_status === 'active').length,
+      expired: customerAccounts.filter((item) => item.access_status === 'expired').length,
+      past_due: customerAccounts.filter((item) => item.access_status === 'past_due').length,
+      suspended: customerAccounts.filter((item) => item.access_status === 'suspended').length,
     };
 
-    const newAccounts = accounts.filter((item) =>
+    const newAccounts = customerAccounts.filter((item) =>
       isWithinPeriod(item.created_at, bounds.startAt, bounds.endAt)
     );
 
@@ -422,7 +441,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         end: bounds.end,
       },
       summary: {
-        registeredClients: authUsers.length,
+        registeredClients: customerAuthUsers.length,
         newAccounts: newAccounts.length,
         newSubscriptions: periodSubscriptions.length,
         newSubscriptionValue,
@@ -449,6 +468,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           billingAccounts: accounts.length,
           billingCustomers: billingCustomers.length,
           authUsers: authUsers.length,
+          adminMemberships: adminMemberships.length,
         },
       },
     });

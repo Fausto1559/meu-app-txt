@@ -626,6 +626,9 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
                 </section>
                 <section className="rounded-xl border border-[#1e2d4a] bg-[#111a2e] p-4 space-y-3">
                   <h2 className="text-sm font-bold text-white">Situação atual das contas</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Contas vinculadas a usuários com acesso administrativo ativo não entram nas métricas de clientes.
+                  </p>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Clientes cadastrados</div><strong className="mt-1 block text-lg text-white">{summary.registeredClients}</strong></div>
                     <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Em teste gratuito</div><strong className="mt-1 block text-lg text-white">{summary.accountStatusCounts.trial}</strong></div>

@@ -50,7 +50,7 @@ function createSupabase() {
       },
       {
         id: 'reservation',
-        user_id: 'user-3',
+        user_id: 'user-2',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'profissional',
@@ -61,7 +61,7 @@ function createSupabase() {
       },
       {
         id: 'sub-pending-new',
-        user_id: 'user-4',
+        user_id: 'user-2',
         provider: 'asaas',
         provider_subscription_id: 'asaas-sub-pending',
         plan_key: 'essencial',
@@ -73,7 +73,7 @@ function createSupabase() {
       },
       {
         id: 'canceled-checkout-without-customer',
-        user_id: 'user-5',
+        user_id: 'user-2',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'essencial',
@@ -85,7 +85,7 @@ function createSupabase() {
       },
       {
         id: 'canceled-checkout-reservation',
-        user_id: 'user-6',
+        user_id: 'user-2',
         provider: 'asaas',
         provider_subscription_id: null,
         plan_key: 'essencial',
@@ -108,13 +108,27 @@ function createSupabase() {
         payment_date: '2026-12-01T13:00:00.000Z',
         created_at: '2026-12-01T12:00:00.000Z',
       },
+      {
+        id: 'payment-2',
+        user_id: 'user-2',
+        subscription_id: 'sub-old',
+        provider: 'asaas',
+        status: 'received',
+        value: 19.9,
+        net_value: 19.3,
+        payment_date: '2026-12-01T13:00:00.000Z',
+        created_at: '2026-12-01T12:00:00.000Z',
+      },
     ],
     billing_accounts: [
       { user_id: 'user-1', access_status: 'active', created_at: '2026-12-01T12:00:00.000Z' },
       { user_id: 'user-2', access_status: 'trial', created_at: '2026-11-01T12:00:00.000Z' },
     ],
     billing_customers: [
-      { user_id: 'user-1', customer_name: 'Cliente Teste', customer_email: 'cliente@example.com' },
+      { user_id: 'user-2', customer_name: 'Cliente Teste', customer_email: 'cliente@example.com' },
+    ],
+    admin_memberships: [
+      { user_id: 'user-1', role: 'owner', is_active: true },
     ],
   };
 
@@ -184,35 +198,35 @@ describe('GET /api/admin/saas-reports', () => {
       ok: true,
       source: 'supabase_server',
       summary: {
-        registeredClients: 2,
-        newAccounts: 1,
-        newSubscriptions: 2,
-        newSubscriptionValue: 39.8,
-        plans: { essencial: 2, profissional: 0, pro: 0 },
+        registeredClients: 1,
+        newAccounts: 0,
+        newSubscriptions: 1,
+        newSubscriptionValue: 19.9,
+        plans: { essencial: 1, profissional: 0, pro: 0 },
         reservations: 1,
         canceledCheckoutAttempts: 2,
-        activeSubscriptions: 2,
+        activeSubscriptions: 1,
         pendingSubscriptions: 1,
-        mrr: 59.8,
+        mrr: 39.9,
         paymentsReceivedCount: 1,
         paymentsReceivedGross: 19.9,
         paymentsReceivedNet: 19.3,
+        accountStatusCounts: { trial: 1, active: 0, expired: 0, past_due: 0, suspended: 0 },
       },
     });
-    expect(res.body.subscriptions).toHaveLength(2);
-    expect(res.body.subscriptions.map((item: any) => item.id)).toEqual([
-      'sub-pending-new',
-      'sub-new',
-    ]);
-    expect(res.body.subscriptions.find((item: any) => item.id === 'sub-new')).toMatchObject({
+    expect(res.body.subscriptions).toHaveLength(1);
+    expect(res.body.subscriptions.map((item: any) => item.id)).toEqual(['sub-pending-new']);
+    expect(res.body.subscriptions.some((item: any) => item.id === 'sub-new')).toBe(false);
+    expect(res.body.subscriptions[0]).toMatchObject({
       customerName: 'Cliente Teste',
       customerEmail: 'cliente@example.com',
       planName: 'Essencial',
-      providerSubscriptionId: 'asaas-sub-1',
-      latestPayment: { status: 'received', value: 19.9 },
+      providerSubscriptionId: 'asaas-sub-pending',
+      latestPayment: null,
     });
     expect(res.body.subscriptions.every((item: any) => Boolean(item.providerSubscriptionId))).toBe(true);
     expect(res.body.completeness.complete).toBe(true);
+    expect(res.body.completeness.counts.adminMemberships).toBe(1);
   });
 
   it('rejects an invalid reference date', async () => {

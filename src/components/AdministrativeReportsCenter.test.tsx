@@ -40,7 +40,7 @@ describe('AdministrativeReportsCenter', () => {
         ok: true,
         period: { type: 'mensal', referenceDate: '2026-12-01', start: '2026-12-01', end: '2026-12-31' },
         summary: {
-          registeredClients: 3,
+          registeredClients: 1,
           newAccounts: 1,
           newSubscriptions: 2,
           newSubscriptionValue: 49.8,
@@ -80,6 +80,7 @@ describe('AdministrativeReportsCenter', () => {
       expect(screen.getAllByText('R$ 49,80')).toHaveLength(2);
       expect(screen.getByText('01/12/2026 a 31/12/2026')).toBeInTheDocument();
       expect(screen.getByText('Tentativas de checkout canceladas')).toBeInTheDocument();
+      expect(screen.getByText('Contas vinculadas a usuários com acesso administrativo ativo não entram nas métricas de clientes.')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Relatórios financeiros' }));
