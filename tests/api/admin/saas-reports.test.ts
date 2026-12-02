@@ -116,7 +116,7 @@ describe('GET /api/admin/saas-reports', () => {
 
   it('rejects methods other than GET before admin or database access', async () => {
     const res = createResponse();
-    await handler({ method: 'POST', headers: {} } as any, res as any);
+    await handler({ method: 'DELETE', headers: {} } as any, res as any);
     expect(res.statusCode).toBe(405);
     expect(mockRequireAdmin).not.toHaveBeenCalled();
     expect(mockGetAdminSupabase).not.toHaveBeenCalled();
