@@ -240,13 +240,19 @@ describe('ModalsAndTools - 100% Cobertura Total', () => {
       />
     );
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Desconectar' })[0]);
+    expect(screen.getByRole('heading', { name: 'Simulação de maquininhas de cartão' })).toBeInTheDocument();
+    expect(screen.getByText(/Nenhuma adquirente está conectada a uma API nesta versão/i)).toBeInTheDocument();
+    expect(screen.getAllByText('Simulação ativa').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pausar simulação' })[0]);
     expect(onToggleMachine).toHaveBeenCalled();
 
     fireEvent.click(
-      screen.getAllByRole('button', { name: /Importar Lote Hoje/i })[0]
+      screen.getAllByRole('button', { name: /Gerar lote fictício \(R\$ 540\)/i })[0]
     );
     expect(onSimulateMachineSync).toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'Importar Lote Hoje' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Conectar Maquininha' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Concluído' }));
     expect(onClose).toHaveBeenCalled();

@@ -1002,7 +1002,7 @@ export default function App() {
           ? {
               ...m,
               connected: !m.connected,
-              lastSync: !m.connected ? 'Sincronizado agora' : 'Desconectada',
+              lastSync: !m.connected ? 'Simulação ativada' : 'Simulação pausada',
             }
           : m
       )
@@ -1025,8 +1025,8 @@ export default function App() {
     const saleRecord: FinancialRecord = {
       id: `rec-sync-sale-${Date.now()}`,
       type: 'vendas',
-      title: `Lote Sincronizado — ${machine.name}`,
-      entityName: `Operadora ${machine.brand}`,
+      title: `SIMULAÇÃO — Venda de cartão R$ 540 — ${machine.name}`,
+      entityName: `Simulação da operadora ${machine.brand}`,
       grossAmount: gross,
       feeAmount: fee,
       netAmount: net,
@@ -1036,13 +1036,14 @@ export default function App() {
       status: 'confirmado',
       machineId: machine.id,
       subcategory: `Maquininha ${machine.brand}`,
+      isDemo: true,
     };
 
     const receivableRecord: FinancialRecord = {
       id: `rec-sync-rec-${Date.now() + 1}`,
       type: 'receber',
-      title: `Repasse Automático D+${machine.settlementDays} — ${machine.name}`,
-      entityName: `${machine.brand} Pagamentos`,
+      title: `SIMULAÇÃO — Recebível estimado D+${machine.settlementDays} — ${machine.name}`,
+      entityName: `Simulação de repasse ${machine.brand}`,
       grossAmount: net,
       feeAmount: 0,
       netAmount: net,
@@ -1052,11 +1053,12 @@ export default function App() {
       status: 'pendente',
       machineId: machine.id,
       subcategory: 'Repasse de Maquininha',
+      isDemo: true,
     };
 
     void persistFinancialRecordsSnapshot(
       [saleRecord, receivableRecord, ...records],
-      `Lote de ${formatBRL(gross)} da ${machine.name} gravado em Vendas e A Receber.`,
+      `Lote fictício de ${formatBRL(gross)} da ${machine.name} gravado na nuvem como demonstração. Não veio da operadora.`,
       () => setIsMachinesModalOpen(false)
     );
   };

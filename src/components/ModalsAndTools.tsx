@@ -344,11 +344,10 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
         <div className="sticky top-0 z-10 bg-[#111a2e] flex items-center justify-between border-b border-[#1e2d4a] pb-3">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-white">
-              Gerenciar Maquininhas de Cartão Conectadas
+              Simulação de maquininhas de cartão
             </h3>
             <p className="text-xs text-slate-400">
-              As vendas das maquininhas ativas alimentam automaticamente os relatórios Diário,
-              Semanal e Mensal de Vendas e A Receber.
+              Nenhuma adquirente está conectada a uma API nesta versão. Os estados abaixo ativam apenas cenários de teste; não comprovam conexão com terminais nem importam transações reais.
             </p>
           </div>
           <button
@@ -383,7 +382,7 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
                     m.connected ? 'text-emerald-400' : 'text-slate-500'
                   }`}
                 >
-                  {m.connected ? 'Ativa' : 'Inativa'}
+                  {m.connected ? 'Simulação ativa' : 'Simulação pausada'}
                 </span>
               </div>
 
@@ -414,7 +413,7 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
                       : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
                   }`}
                 >
-                  {m.connected ? 'Desconectar' : 'Conectar Maquininha'}
+                  {m.connected ? 'Pausar simulação' : 'Ativar simulação'}
                 </button>
 
                 {m.connected && (
@@ -424,7 +423,7 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30 transition-colors cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
-                    Importar Lote Hoje
+                    Gerar lote fictício (R$ 540)
                   </button>
                 )}
               </div>

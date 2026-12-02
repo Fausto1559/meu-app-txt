@@ -467,7 +467,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     );
 
     const disconnectBtns = screen.getAllByRole('button', {
-      name: 'Desconectar',
+      name: 'Pausar simulação',
     });
     fireEvent.click(disconnectBtns[0]);
     fireEvent.click(disconnectBtns[1]);
@@ -476,7 +476,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     ).toBeInTheDocument();
 
     const connectBtns = screen.getAllByRole('button', {
-      name: 'Conectar Maquininha',
+      name: 'Ativar simulação',
     });
     fireEvent.click(connectBtns[0]);
     fireEvent.click(screen.getByRole('button', { name: 'Concluído' }));
@@ -485,11 +485,21 @@ describe('App.tsx - 100% Cobertura Total', () => {
       screen.getByRole('button', { name: /Conectar Maquininhas/i })
     );
     const simulateBtns = screen.getAllByRole('button', {
-      name: /Importar Lote Hoje/i,
+      name: /Gerar lote fictício \(R\$ 540\)/i,
     });
     fireEvent.click(screen.getByRole('button', { name: /Conclu/i }));
     fireEvent.click(screen.getByRole('button', { name: /Conectar Maquininhas/i }));
-    fireEvent.click(screen.getAllByRole('button', { name: /Importar Lote Hoje/i })[0]);
+    fireEvent.click(screen.getAllByRole('button', { name: /Gerar lote fictício \(R\$ 540\)/i })[0]);
+    await waitFor(() => {
+      const generatedSimulationRecords = mockCloudRecords.current.filter((record: any) =>
+        record.title.includes('SIMULAÇÃO —')
+      );
+      expect(generatedSimulationRecords).toHaveLength(2);
+      expect(generatedSimulationRecords.every((record: any) => record.isDemo === true)).toBe(true);
+      expect(generatedSimulationRecords.map((record: any) => record.type).sort()).toEqual(['receber', 'vendas']);
+    });
+    expect(screen.getByText(/DADOS DE DEMONSTRAÇÃO:/)).toBeInTheDocument();
+    expect(screen.getByText(/Não veio da operadora/)).toBeInTheDocument();
   }, 90000);
 
   it('6 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {

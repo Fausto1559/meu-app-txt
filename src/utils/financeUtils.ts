@@ -407,7 +407,7 @@ export const INITIAL_CARD_MACHINES: CardMachine[] = [
     pixRate: 0.0,
     settlementDays: 1,
     connected: true,
-    lastSync: 'Sincronizado há 5 min',
+    lastSync: 'Simulação ativa — dados fictícios',
   },
   {
     id: 'mac-mp',
@@ -419,7 +419,7 @@ export const INITIAL_CARD_MACHINES: CardMachine[] = [
     pixRate: 0.0,
     settlementDays: 0,
     connected: true,
-    lastSync: 'Sincronizado há 12 min',
+    lastSync: 'Simulação ativa — dados fictícios',
   },
   {
     id: 'mac-pagbank',
@@ -431,7 +431,7 @@ export const INITIAL_CARD_MACHINES: CardMachine[] = [
     pixRate: 0.0,
     settlementDays: 1,
     connected: false,
-    lastSync: 'Desconectada',
+    lastSync: 'Simulação pausada',
   },
   {
     id: 'mac-infinite',
@@ -443,7 +443,7 @@ export const INITIAL_CARD_MACHINES: CardMachine[] = [
     pixRate: 0.0,
     settlementDays: 1,
     connected: false,
-    lastSync: 'Desconectada',
+    lastSync: 'Simulação pausada',
   },
   {
     id: 'mac-getnet',
@@ -455,7 +455,7 @@ export const INITIAL_CARD_MACHINES: CardMachine[] = [
     pixRate: 0.0,
     settlementDays: 1,
     connected: false,
-    lastSync: 'Desconectada',
+    lastSync: 'Simulação pausada',
   },
   {
     id: 'mac-sumup',
@@ -467,7 +467,7 @@ export const INITIAL_CARD_MACHINES: CardMachine[] = [
     pixRate: 0.0,
     settlementDays: 1,
     connected: false,
-    lastSync: 'Desconectada',
+    lastSync: 'Simulação pausada',
   },
 ];
 
