@@ -858,6 +858,7 @@ export function generateInitialSeedRecords(todayISO: string): FinancialRecord[] 
 
   return raw.map((item) => ({
     ...item,
+    isDemo: true,
     netAmount: Number((item.grossAmount - item.feeAmount).toFixed(2)),
   }));
 }
