@@ -61,7 +61,7 @@ describe('AdministrativeReportsCenter', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Novas contratações')).toBeInTheDocument();
-      expect(screen.getByText('R$ 49,80')).toBeInTheDocument();
+      expect(screen.getAllByText('R$ 49,80')).toHaveLength(2);
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Relatórios financeiros' }));
