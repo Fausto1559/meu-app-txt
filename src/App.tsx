@@ -307,6 +307,12 @@ export default function App() {
     void trackSaasEvent('calculator_used');
   }, [activeNav, authUserId, lgpdAcceptedAt]);
 
+  // Somente estados financeiros confirmados pelo backend podem encerrar o teste gratuito.
+  // Falha de rede/autenticação nunca deve ser apresentada como 31º dia.
+  const isTrialExpiredDay31 =
+    billingAccessStatus === 'expired' ||
+    billingAccessStatus === 'past_due' ||
+    billingAccessStatus === 'suspended';
   useEffect(() => {
     if (!isTrialExpiredDay31 || !authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
     void trackSaasEvent('trial_paywall_viewed');
@@ -350,12 +356,6 @@ export default function App() {
   );
   const currentDayOfUsage = Math.max(1, elapsedDays + 1);
   const remainingTrialDays = Math.max(0, TRIAL_LIMIT_DAYS - elapsedDays);
-  // Somente estados financeiros confirmados pelo backend podem encerrar o teste gratuito.
-  // Falha de rede/autenticação nunca deve ser apresentada como 31º dia.
-  const isTrialExpiredDay31 =
-    billingAccessStatus === 'expired' ||
-    billingAccessStatus === 'past_due' ||
-    billingAccessStatus === 'suspended';
 
   const handleSelectPaidPlan = (planName: string) => {
     const normalized = planName.toLowerCase();
