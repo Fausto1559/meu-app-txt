@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -396,12 +396,17 @@ export default function App() {
       try {
         const parsed = JSON.parse(String(reader.result || '{}'));
         if (Array.isArray(parsed.records)) {
-          setRecords(parsed.records);
+          void persistFinancialRecordsSnapshot(
+            parsed.records as FinancialRecord[],
+            'Lançamentos do backup gravados e confirmados na nuvem.'
+          );
         }
         if (Array.isArray(parsed.machines)) {
           setMachines(parsed.machines);
         }
-        showNotification('Backup sincronizado e restaurado com sucesso neste dispositivo!');
+        if (!Array.isArray(parsed.records) && !Array.isArray(parsed.machines)) {
+          throw new Error('O backup não contém lançamentos nem maquininhas.');
+        }
       } catch {
         showNotification('Arquivo de backup inválido.');
       }
@@ -584,6 +589,9 @@ export default function App() {
 
   // Undo Backup State when the user clicks "X" to clear a field
   const [undoBackup, setUndoBackup] = useState<FinancialRecord[] | null>(null);
+  const [isFinancialRecordsSaving, setIsFinancialRecordsSaving] = useState(false);
+  const isFinancialRecordsSavingRef = useRef(false);
+  const pendingFinancialRecordsSnapshotRef = useRef<string | null>(null);
 
   // Card Machines State (Blindado contra JSON corrompido/tampering + Auto-merge de novas maquininhas Getnet/SumUp)
   const [machines, setMachines] = useState<CardMachine[]>(() => {
@@ -615,12 +623,32 @@ export default function App() {
 
   useEffect(() => {
     if (cloudReadyUserId !== authUserId || !authUserId) return;
-    localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(records));
+    const snapshot = JSON.stringify(records);
+    try {
+      localStorage.setItem(STORAGE_KEY_RECORDS, snapshot);
+    } catch (error) {
+      console.error('Não foi possível atualizar o cache local dos lançamentos:', error);
+    }
+
+    // Uma ação transacional já confirmou exatamente este snapshot no Supabase.
+    // Evita repetir a mesma gravação no efeito automático.
+    if (pendingFinancialRecordsSnapshotRef.current === snapshot) {
+      pendingFinancialRecordsSnapshotRef.current = null;
+      return;
+    }
+
     supabase
       .from('financial_records')
       .upsert({ user_id: authUserId, records, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
       .then(({ error }) => {
-        if (error) console.error('Falha ao sincronizar lançamentos financeiros:', error);
+        if (error) {
+          console.error('Falha ao sincronizar lançamentos financeiros:', error);
+          showNotification('Não foi possível sincronizar uma alteração financeira com a nuvem. Confira sua conexão e tente novamente.');
+        }
+      })
+      .catch((error) => {
+        console.error('Falha inesperada ao sincronizar lançamentos financeiros:', error);
+        showNotification('Não foi possível sincronizar uma alteração financeira com a nuvem. Confira sua conexão e tente novamente.');
       });
   }, [records, authUserId, cloudReadyUserId]);
 
@@ -683,6 +711,71 @@ export default function App() {
     setTimeout(() => {
       setToastBanner(null);
     }, 5000);
+  };
+
+  // Grava snapshots críticos antes de alterar a interface ou anunciar sucesso.
+  // Usado especialmente por Zerar Todos, Carregar Exemplos e Desfazer.
+  const persistFinancialRecordsSnapshot = async (
+    nextRecords: FinancialRecord[],
+    successMessage: string,
+    afterPersist?: () => void
+  ): Promise<boolean> => {
+    if (!authUserId || cloudReadyUserId !== authUserId || cloudLoadError) {
+      showNotification('Os dados financeiros ainda não terminaram de sincronizar. Nenhuma alteração foi executada.');
+      return false;
+    }
+
+    if (isFinancialRecordsSavingRef.current) {
+      showNotification('Já existe uma gravação financeira em andamento. Aguarde a conclusão.');
+      return false;
+    }
+
+    const targetUserId = authUserId;
+    isFinancialRecordsSavingRef.current = true;
+    setIsFinancialRecordsSaving(true);
+
+    try {
+      const { error } = await supabase
+        .from('financial_records')
+        .upsert(
+          {
+            user_id: targetUserId,
+            records: nextRecords,
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' }
+        );
+
+      if (error) throw error;
+
+      // Nunca aplicar na tela de uma sessão diferente da que iniciou a gravação.
+      if (authUserId !== targetUserId || cloudReadyUserId !== targetUserId) {
+        showNotification('A sessão mudou durante a gravação. Entre novamente para conferir os dados salvos.');
+        return false;
+      }
+
+      const snapshot = JSON.stringify(nextRecords);
+      pendingFinancialRecordsSnapshotRef.current = snapshot;
+      try {
+        localStorage.setItem(STORAGE_KEY_RECORDS, snapshot);
+      } catch (storageError) {
+        // O Supabase é a fonte de verdade; o cache local pode ser reconstruído após o login.
+        console.error('A gravação na nuvem foi confirmada, mas o cache local não pôde ser atualizado:', storageError);
+      }
+
+      afterPersist?.();
+      setRecords(nextRecords);
+      showNotification(successMessage);
+      return true;
+    } catch (error) {
+      pendingFinancialRecordsSnapshotRef.current = null;
+      console.error('Falha ao salvar os lançamentos financeiros:', error);
+      showNotification('Não foi possível confirmar a gravação no servidor. Os dados anteriores foram mantidos; tente novamente.');
+      return false;
+    } finally {
+      isFinancialRecordsSavingRef.current = false;
+      setIsFinancialRecordsSaving(false);
+    }
   };
 
   // KPI Summaries for the currently selected period (Diário, Semanal, or Mensal)
@@ -805,6 +898,10 @@ export default function App() {
 
   // Handlers
   const handleAddRecord = (newRec: Omit<FinancialRecord, 'id'>) => {
+    if (isFinancialRecordsSavingRef.current) {
+      showNotification('Aguarde a gravação financeira atual terminar.');
+      return;
+    }
     const created: FinancialRecord = {
       ...newRec,
       id: `rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -819,6 +916,10 @@ export default function App() {
   };
 
   const handleToggleStatus = (id: string) => {
+    if (isFinancialRecordsSavingRef.current) {
+      showNotification('Aguarde a gravação financeira atual terminar.');
+      return;
+    }
     setRecords((prev) =>
       prev.map((r) => {
         if (r.id !== id) return r;
@@ -830,6 +931,10 @@ export default function App() {
   };
 
   const handleDeleteRecord = (id: string) => {
+    if (isFinancialRecordsSavingRef.current) {
+      showNotification('Aguarde a gravação financeira atual terminar.');
+      return;
+    }
     setUndoBackup(records);
     setRecords((prev) => prev.filter((r) => r.id !== id));
     showNotification(
@@ -845,6 +950,10 @@ export default function App() {
     field: TransactionType | 'todos',
     period: ReportPeriod | 'todos'
   ) => {
+    if (isFinancialRecordsSavingRef.current) {
+      showNotification('Aguarde a gravação financeira atual terminar.');
+      return;
+    }
     setUndoBackup(records);
 
     if (period === 'todos') {
@@ -874,9 +983,33 @@ export default function App() {
   };
 
   const handleUndoClear = () => {
-    setRecords(undoBackup!);
-    setUndoBackup(null);
-    setToastBanner(null);
+    if (!undoBackup) return;
+    const backup = undoBackup;
+    void persistFinancialRecordsSnapshot(
+      backup,
+      'Os lançamentos anteriores foram restaurados e confirmados na nuvem.',
+      () => setUndoBackup(null)
+    );
+  };
+
+  const handleResetAllFinancialRecords = () => {
+    if (records.length === 0) return;
+    const backup = records;
+    void persistFinancialRecordsSnapshot(
+      [],
+      'Todos os lançamentos foram zerados e a gravação foi confirmada na nuvem.',
+      () => setUndoBackup(backup)
+    );
+  };
+
+  const handleLoadFinancialExamples = () => {
+    if (records.length > 0) return;
+    const examples = generateInitialSeedRecords(todayISO);
+    void persistFinancialRecordsSnapshot(
+      examples,
+      `${examples.length} lançamentos de demonstração foram carregados e confirmados na nuvem.`,
+      () => setUndoBackup(null)
+    );
   };
 
   const handleToggleMachine = (id: string) => {
@@ -894,6 +1027,10 @@ export default function App() {
   };
 
   const handleSimulateMachineSync = (machine: CardMachine) => {
+    if (isFinancialRecordsSavingRef.current) {
+      showNotification('Aguarde a gravação financeira atual terminar.');
+      return;
+    }
     const gross = 540.0;
     const fee = Number(((gross * machine.creditSightRate) / 100).toFixed(2));
     const net = Number((gross - fee).toFixed(2));
@@ -934,10 +1071,10 @@ export default function App() {
       subcategory: 'Repasse de Maquininha',
     };
 
-    setRecords((prev) => [saleRecord, receivableRecord, ...prev]);
-    setIsMachinesModalOpen(false);
-    showNotification(
-      `Lote de ${formatBRL(gross)} importado da ${machine.name} em Vendas e A Receber!`
+    void persistFinancialRecordsSnapshot(
+      [saleRecord, receivableRecord, ...records],
+      `Lote de ${formatBRL(gross)} da ${machine.name} gravado em Vendas e A Receber.`,
+      () => setIsMachinesModalOpen(false)
     );
   };
 
@@ -1910,25 +2047,26 @@ export default function App() {
             {records.length > 0 ? (
               <button
                 type="button"
-                onClick={() => handleClearFieldValue('todos', 'todos')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-300 hover:text-white bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                onClick={handleResetAllFinancialRecords}
+                disabled={!authUserId || cloudReadyUserId !== authUserId || Boolean(cloudLoadError) || isFinancialRecordsSaving}
+                aria-busy={isFinancialRecordsSaving}
+                title={!authUserId || cloudReadyUserId !== authUserId ? 'Aguarde a sincronização dos dados antes de zerar.' : 'Zerar os lançamentos financeiros desta conta.'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-300 hover:text-white bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <X className="w-3.5 h-3.5" />
-                Zerar Todos os Campos (R$ 0,00)
+                {isFinancialRecordsSaving ? 'Salvando...' : 'Zerar Todos os Campos (R$ 0,00)'}
               </button>
             ) : (
               <button
                 type="button"
-                onClick={() => {
-                  setRecords(generateInitialSeedRecords(todayISO));
-                  showNotification(
-                    'Dados de exemplo restaurados para os relatórios Diário, Semanal e Mensal!'
-                  );
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                onClick={handleLoadFinancialExamples}
+                disabled={!authUserId || cloudReadyUserId !== authUserId || Boolean(cloudLoadError) || isFinancialRecordsSaving}
+                aria-busy={isFinancialRecordsSaving}
+                title={!authUserId || cloudReadyUserId !== authUserId ? 'Aguarde a sincronização dos dados antes de carregar exemplos.' : 'Carregar registros fictícios identificados como demonstração.'}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-emerald-300 bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 rounded-lg transition-colors cursor-pointer whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                Carregar Dados de Exemplo
+                {isFinancialRecordsSaving ? 'Salvando...' : 'Carregar Dados de Exemplo'}
               </button>
             )}
 
@@ -2011,6 +2149,15 @@ export default function App() {
             )}
             {cloudReadyUserId === authUserId ? (
               <>
+            {records.some((record) => record.isDemo) && (
+              <div
+                role="status"
+                aria-label="Dados de demonstração carregados"
+                className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
+              >
+                <strong>DADOS DE DEMONSTRAÇÃO:</strong> existem lançamentos fictícios neste painel. Eles servem apenas para testar relatórios e não representam vendas, recebimentos ou despesas reais.
+              </div>
+            )}
             {/* MASTER PERIOD BAR FOR TOP KPI CARDS (DIÁRIO | SEMANAL | MENSAL) */}
             <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4 no-print">
               <div className="flex items-center gap-3">
