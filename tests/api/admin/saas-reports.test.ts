@@ -52,10 +52,47 @@ function createSupabase() {
         id: 'reservation',
         user_id: 'user-3',
         provider: 'asaas',
+        provider_subscription_id: null,
         plan_key: 'profissional',
         status: 'pending',
         value: 29.9,
         created_at: '2026-12-01T12:00:00.000Z',
+        metadata: { checkoutReservation: true },
+      },
+      {
+        id: 'sub-pending-new',
+        user_id: 'user-4',
+        provider: 'asaas',
+        provider_subscription_id: 'asaas-sub-pending',
+        plan_key: 'essencial',
+        status: 'pending',
+        value: 19.9,
+        billing_type: 'PIX',
+        created_at: '2026-12-02T12:00:00.000Z',
+        metadata: { checkoutReservation: false },
+      },
+      {
+        id: 'canceled-checkout-without-customer',
+        user_id: 'user-5',
+        provider: 'asaas',
+        provider_subscription_id: null,
+        plan_key: 'essencial',
+        status: 'canceled',
+        value: 19.9,
+        billing_type: 'PIX',
+        created_at: '2026-11-30T10:00:00.000Z',
+        metadata: { checkoutReservation: false, checkoutResult: 'customer_recovered_by_document_before_retry' },
+      },
+      {
+        id: 'canceled-checkout-reservation',
+        user_id: 'user-6',
+        provider: 'asaas',
+        provider_subscription_id: null,
+        plan_key: 'essencial',
+        status: 'canceled',
+        value: 19.9,
+        billing_type: 'PIX',
+        created_at: '2026-11-30T11:00:00.000Z',
         metadata: { checkoutReservation: true },
       },
     ],
@@ -128,7 +165,7 @@ describe('GET /api/admin/saas-reports', () => {
     await handler({
       method: 'GET',
       headers: {},
-      query: { period: 'mensal', referenceDate: '2026-12-01' },
+      query: { period: 'semanal', referenceDate: '2026-12-02' },
     } as any, res as any);
     expect(res.statusCode).toBe(403);
     expect(mockGetAdminSupabase).not.toHaveBeenCalled();
@@ -149,25 +186,32 @@ describe('GET /api/admin/saas-reports', () => {
       summary: {
         registeredClients: 2,
         newAccounts: 1,
-        newSubscriptions: 1,
-        newSubscriptionValue: 19.9,
-        plans: { essencial: 1, profissional: 0, pro: 0 },
+        newSubscriptions: 2,
+        newSubscriptionValue: 39.8,
+        plans: { essencial: 2, profissional: 0, pro: 0 },
         reservations: 1,
+        canceledCheckoutAttempts: 2,
         activeSubscriptions: 2,
+        pendingSubscriptions: 1,
         mrr: 59.8,
         paymentsReceivedCount: 1,
         paymentsReceivedGross: 19.9,
         paymentsReceivedNet: 19.3,
       },
     });
-    expect(res.body.subscriptions).toHaveLength(1);
-    expect(res.body.subscriptions[0]).toMatchObject({
-      id: 'sub-new',
+    expect(res.body.subscriptions).toHaveLength(2);
+    expect(res.body.subscriptions.map((item: any) => item.id)).toEqual([
+      'sub-pending-new',
+      'sub-new',
+    ]);
+    expect(res.body.subscriptions.find((item: any) => item.id === 'sub-new')).toMatchObject({
       customerName: 'Cliente Teste',
       customerEmail: 'cliente@example.com',
       planName: 'Essencial',
+      providerSubscriptionId: 'asaas-sub-1',
       latestPayment: { status: 'received', value: 19.9 },
     });
+    expect(res.body.subscriptions.every((item: any) => Boolean(item.providerSubscriptionId))).toBe(true);
     expect(res.body.completeness.complete).toBe(true);
   });
 

@@ -75,6 +75,18 @@ function isCheckoutReservation(item: any): boolean {
     item?.metadata?.checkoutReservation === 'true';
 }
 
+function hasAsaasSubscription(item: any): boolean {
+  return typeof item?.provider_subscription_id === 'string' &&
+    item.provider_subscription_id.trim().length > 0;
+}
+
+function isCanceledCheckoutAttempt(item: any): boolean {
+  return !hasAsaasSubscription(item) &&
+    ['canceled', 'expired', 'suspended'].includes(
+      String(item?.status || '').trim().toLowerCase(),
+    );
+}
+
 function normalizedPlanKey(value: unknown): 'essencial' | 'profissional' | 'pro' | 'outro' {
   const key = String(value || '').trim().toLowerCase();
   if (key === 'essencial') return 'essencial';
@@ -300,8 +312,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (customer?.user_id) customerByUserId.set(customer.user_id, customer);
     }
 
-    const actualSubscriptions = subscriptions.filter((item) => !isCheckoutReservation(item));
-    const reservations = subscriptions.filter((item) => isCheckoutReservation(item));
+    // Só existe contratação efetiva quando o Asaas forneceu um ID remoto de assinatura.
+    // Registros locais sem ID são tentativas/reservas e nunca entram em MRR, contratos ou CSV.
+    const actualSubscriptions = subscriptions.filter(hasAsaasSubscription);
+    const reservations = subscriptions.filter((item) =>
+      !hasAsaasSubscription(item) &&
+      isCheckoutReservation(item) &&
+      String(item?.status || '').trim().toLowerCase() === 'pending'
+    );
+    const canceledCheckoutAttempts = subscriptions.filter(isCanceledCheckoutAttempt).length;
     const periodSubscriptions = actualSubscriptions
       .filter((item) => isWithinPeriod(item.created_at, bounds.startAt, bounds.endAt))
       .sort((a, b) => Date.parse(b.created_at || '') - Date.parse(a.created_at || ''));
@@ -409,6 +428,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         newSubscriptionValue,
         plans,
         reservations: reservations.length,
+        canceledCheckoutAttempts,
         activeSubscriptions: activeSubscriptions.length,
         pendingSubscriptions: pendingSubscriptions.length,
         overdueSubscriptions: overdueSubscriptions.length,

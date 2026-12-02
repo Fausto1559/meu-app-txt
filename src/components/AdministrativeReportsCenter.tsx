@@ -49,6 +49,7 @@ interface CommercialReport {
     newSubscriptionValue: number;
     plans: Record<PlanKey, number>;
     reservations: number;
+    canceledCheckoutAttempts: number;
     activeSubscriptions: number;
     pendingSubscriptions: number;
     overdueSubscriptions: number;
@@ -622,8 +623,9 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
                     <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Em teste gratuito</div><strong className="mt-1 block text-lg text-white">{summary.accountStatusCounts.trial}</strong></div>
                     <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Acesso ativo</div><strong className="mt-1 block text-lg text-white">{summary.accountStatusCounts.active}</strong></div>
                     <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Expiradas</div><strong className="mt-1 block text-lg text-white">{summary.accountStatusCounts.expired}</strong></div>
-                    <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Reservas de checkout</div><strong className="mt-1 block text-lg text-white">{summary.reservations}</strong></div>
-                    <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Canceladas / suspensas</div><strong className="mt-1 block text-lg text-white">{summary.canceledSubscriptions}</strong></div>
+                    <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Reservas de checkout abertas</div><strong className="mt-1 block text-lg text-white">{summary.reservations}</strong></div>
+                    <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Canceladas / suspensas no Asaas</div><strong className="mt-1 block text-lg text-white">{summary.canceledSubscriptions}</strong></div>
+                    <div className="rounded-lg bg-[#0b1120] p-3"><div className="text-slate-400">Tentativas de checkout canceladas</div><strong className="mt-1 block text-lg text-white">{summary.canceledCheckoutAttempts}</strong></div>
                   </div>
                 </section>
               </div>
@@ -631,7 +633,7 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
               <section className="rounded-xl border border-[#1e2d4a] bg-[#111a2e] p-4 space-y-3">
                 <div>
                   <h2 className="text-sm font-bold text-white">Contratações registradas no período</h2>
-                  <p className="mt-1 text-xs text-slate-400">Fonte: assinaturas gravadas no Supabase. Reservas de checkout sem confirmação não são contabilizadas como contratação.</p>
+                  <p className="mt-1 text-xs text-slate-400">Fonte: assinaturas gravadas no Supabase. Uma contratação só é contabilizada quando existe ID real de assinatura no Asaas. Reservas abertas e tentativas canceladas ficam separadas.</p>
                 </div>
                 {report.subscriptions.length === 0 ? (
                   <p className="rounded-lg bg-[#0b1120] p-4 text-sm text-slate-400">Nenhuma contratação registrada neste período.</p>
