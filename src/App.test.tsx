@@ -526,10 +526,16 @@ describe('App.tsx - 100% Cobertura Total', () => {
   }, 90000);
 
   it('mantém a configuração anterior quando o Supabase rejeita a gravação de uma simulação', async () => {
-    mockMachineUpsertError.current = true;
     render(<App />);
     await waitForAppReady();
 
+    expect(mockCloudMachines.current).toHaveLength(6);
+    const persistedMachinesBefore = JSON.stringify(mockCloudMachines.current);
+    const localMachinesBefore = localStorage.getItem(STORAGE_KEY_MACHINES);
+    expect(localMachinesBefore).toBe(persistedMachinesBefore);
+
+    // A falha é ativada depois da inicialização padrão confirmada no Supabase.
+    mockMachineUpsertError.current = true;
     fireEvent.click(screen.getByRole('button', { name: /Conectar Maquininhas/i }));
     expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
     fireEvent.click(screen.getAllByRole('button', { name: 'Pausar simulação' })[0]);
@@ -537,9 +543,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await waitFor(() => {
       expect(screen.getByText(/Não foi possível confirmar a gravação das simulações no Supabase/i)).toBeInTheDocument();
     });
-    expect(mockCloudMachines.current).toHaveLength(0);
+    expect(JSON.stringify(mockCloudMachines.current)).toBe(persistedMachinesBefore);
+    expect(localStorage.getItem(STORAGE_KEY_MACHINES)).toBe(localMachinesBefore);
     expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
-    expect(localStorage.getItem(STORAGE_KEY_MACHINES)).toBeNull();
   }, 90000);
 
   it('6 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {
