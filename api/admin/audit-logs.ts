@@ -3,6 +3,7 @@ import { requireAdmin } from '../_lib/adminAuth.js';
 import { getAdminSupabase } from '../_lib/adminSupabase.js';
 
 type QueryValue = string | string[] | undefined;
+type VercelRequestWithQuery = VercelRequest & { query?: Record<string, QueryValue> };
 
 function queryValue(value: QueryValue): string | null {
   if (typeof value === 'string') return value;
@@ -37,7 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return jsonError(res, authorization.status, authorization.error);
   }
 
-  const query = req.query ?? {};
+  const query = (req as VercelRequestWithQuery).query ?? {};
   const limit = parseInteger(queryValue(query.limit), 50);
   const offset = parseInteger(queryValue(query.offset), 0);
 
