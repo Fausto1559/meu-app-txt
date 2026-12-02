@@ -7,12 +7,16 @@ const {
   mockCloudLoadError,
   mockCloudRecords,
   mockUpsertError,
+  mockCloudMachines,
+  mockMachineUpsertError,
   mockHoldCloudLoad,
   mockCloudLoadResolvers,
 } = vi.hoisted(() => {
   const cloudLoadError = { current: false };
   const cloudRecords = { current: [] as any[] };
   const upsertError = { current: false };
+  const cloudMachines = { current: [] as any[] };
+  const machineUpsertError = { current: false };
   const holdCloudLoad = { current: false };
   const cloudLoadResolvers = { current: [] as Array<() => void> };
   const session = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
@@ -42,6 +46,8 @@ const {
     mockCloudLoadError: cloudLoadError,
     mockCloudRecords: cloudRecords,
     mockUpsertError: upsertError,
+    mockCloudMachines: cloudMachines,
+    mockMachineUpsertError: machineUpsertError,
     mockHoldCloudLoad: holdCloudLoad,
     mockCloudLoadResolvers: cloudLoadResolvers,
   };
@@ -61,7 +67,7 @@ vi.mock('./supabaseClient', () => {
               return {
                 data: table === 'financial_records'
                   ? { records: mockCloudRecords.current }
-                  : { machines: [] },
+                  : { machines: mockCloudMachines.current },
                 error: mockCloudLoadError.current ? { message: 'database unavailable' } : null,
               };
             }),
@@ -73,6 +79,12 @@ vi.mock('./supabaseClient', () => {
               return { error: { message: 'database write unavailable' } };
             }
             mockCloudRecords.current = payload.records;
+          }
+          if (table === 'card_machines') {
+            if (mockMachineUpsertError.current) {
+              return { error: { message: 'machine database write unavailable' } };
+            }
+            mockCloudMachines.current = payload.machines;
           }
           return { error: null };
         }),
@@ -102,6 +114,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
   beforeEach(() => {
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
+    mockCloudMachines.current = [];
+    mockMachineUpsertError.current = false;
     mockHoldCloudLoad.current = false;
     mockCloudLoadResolvers.current = [];
     const today = new Date().toISOString().slice(0, 10);
@@ -473,15 +487,25 @@ describe('App.tsx - 100% Cobertura Total', () => {
       name: 'Pausar simulação',
     });
     fireEvent.click(disconnectBtns[0]);
-    fireEvent.click(disconnectBtns[1]);
-    expect(
-      screen.getByText('Nenhuma maquininha conectada')
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockCloudMachines.current.filter((machine: any) => machine.connected)).toHaveLength(1);
+      expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(1);
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pausar simulação' })[0]);
+    await waitFor(() => {
+      expect(mockCloudMachines.current.every((machine: any) => !machine.connected)).toBe(true);
+      expect(screen.getByText('Nenhuma maquininha conectada')).toBeInTheDocument();
+    });
 
     const connectBtns = screen.getAllByRole('button', {
       name: 'Ativar simulação',
     });
     fireEvent.click(connectBtns[0]);
+    await waitFor(() => {
+      expect(mockCloudMachines.current.some((machine: any) => machine.connected)).toBe(true);
+      expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(1);
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Concluído' }));
 
     fireEvent.click(
@@ -499,6 +523,23 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
     expect(screen.getByText(/DADOS DE DEMONSTRAÇÃO:/)).toBeInTheDocument();
     expect(screen.getByText(/Não veio da operadora/)).toBeInTheDocument();
+  }, 90000);
+
+  it('mantém a configuração anterior quando o Supabase rejeita a gravação de uma simulação', async () => {
+    mockMachineUpsertError.current = true;
+    render(<App />);
+    await waitForAppReady();
+
+    fireEvent.click(screen.getByRole('button', { name: /Conectar Maquininhas/i }));
+    expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Pausar simulação' })[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Não foi possível confirmar a gravação das simulações no Supabase/i)).toBeInTheDocument();
+    });
+    expect(mockCloudMachines.current).toHaveLength(0);
+    expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
+    expect(localStorage.getItem(STORAGE_KEY_MACHINES)).toBeNull();
   }, 90000);
 
   it('6 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {

@@ -324,6 +324,7 @@ export const NewTransactionModal: React.FC<NewTransactionModalProps> = ({
 interface CardMachinesModalProps {
   isOpen: boolean;
   machines: CardMachine[];
+  isSaving?: boolean;
   onClose: () => void;
   onToggleMachine: (id: string) => void;
   onSimulateMachineSync: (machine: CardMachine) => void;
@@ -332,6 +333,7 @@ interface CardMachinesModalProps {
 export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
   isOpen,
   machines,
+  isSaving = false,
   onClose,
   onToggleMachine,
   onSimulateMachineSync,
@@ -407,7 +409,8 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onToggleMachine(m.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  disabled={isSaving}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                     m.connected
                       ? 'bg-slate-800 text-slate-300 hover:bg-slate-700'
                       : 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
@@ -420,7 +423,8 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
                   <button
                     type="button"
                     onClick={() => onSimulateMachineSync(m)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30 transition-colors cursor-pointer"
+                    disabled={isSaving}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 border border-amber-500/30 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     Gerar lote fictício (R$ 540)
@@ -431,11 +435,17 @@ export const CardMachinesModal: React.FC<CardMachinesModalProps> = ({
           ))}
         </div>
 
-        <div className="flex justify-end pt-2 border-t border-[#1e2d4a]">
+        <div className="flex justify-between items-center pt-2 border-t border-[#1e2d4a]">
+          {isSaving ? (
+            <span role="status" className="text-xs text-amber-300">Confirmando gravação no Supabase…</span>
+          ) : (
+            <span className="text-xs text-slate-500">Configuração salva após confirmação do servidor.</span>
+          )}
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg cursor-pointer"
+            disabled={isSaving}
+            className="px-5 py-2 text-xs font-semibold text-slate-950 bg-amber-500 hover:bg-amber-400 rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             Concluído
           </button>

@@ -409,7 +409,10 @@ export default function App() {
           );
         }
         if (Array.isArray(parsed.machines)) {
-          setMachines(parsed.machines);
+          void persistCardMachinesSnapshot(
+            parsed.machines as CardMachine[],
+            'Configuração das simulações do backup gravada e confirmada na nuvem.'
+          );
         }
         if (!Array.isArray(parsed.records) && !Array.isArray(parsed.machines)) {
           throw new Error('O backup não contém lançamentos nem maquininhas.');
@@ -625,6 +628,8 @@ export default function App() {
   const [newModalDefaultType, setNewModalDefaultType] =
     useState<TransactionType>('vendas');
   const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
+  const [isMachinesSaving, setIsMachinesSaving] = useState(false);
+  const isMachinesSavingRef = useRef(false);
   const [toastBanner, setToastBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -635,17 +640,6 @@ export default function App() {
       console.error('Não foi possível atualizar o cache local dos lançamentos:', error);
     }
   }, [records, authUserId, cloudReadyUserId]);
-
-  useEffect(() => {
-    if (cloudReadyUserId !== authUserId || !authUserId) return;
-    localStorage.setItem(STORAGE_KEY_MACHINES, JSON.stringify(machines));
-    supabase
-      .from('card_machines')
-      .upsert({ user_id: authUserId, machines, updated_at: new Date().toISOString() }, { onConflict: 'user_id' })
-      .then(({ error }) => {
-        if (error) console.error('Falha ao sincronizar maquininhas:', error);
-      });
-  }, [machines, authUserId, cloudReadyUserId]);
 
   useEffect(() => {
     if (!authUserId) {
@@ -695,6 +689,56 @@ export default function App() {
     setTimeout(() => {
       setToastBanner(null);
     }, 5000);
+  };
+
+  // Confirma a configuração das maquininhas antes de alterar a tela ou o cache local.
+  const persistCardMachinesSnapshot = async (
+    nextMachines: CardMachine[],
+    successMessage: string
+  ): Promise<boolean> => {
+    if (!authUserId || cloudReadyUserId !== authUserId || cloudLoadError) {
+      showNotification('A nuvem ainda não terminou de carregar. A configuração das simulações não foi alterada.');
+      return false;
+    }
+    if (isMachinesSavingRef.current) {
+      showNotification('Já existe uma gravação das simulações em andamento. Aguarde a conclusão.');
+      return false;
+    }
+
+    const targetUserId = authUserId;
+    isMachinesSavingRef.current = true;
+    setIsMachinesSaving(true);
+    try {
+      const { error } = await supabase
+        .from('card_machines')
+        .upsert({
+          user_id: targetUserId,
+          machines: nextMachines,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' });
+      if (error) throw error;
+
+      if (authUserId !== targetUserId || cloudReadyUserId !== targetUserId) {
+        showNotification('A sessão mudou durante a gravação. Entre novamente para conferir as simulações salvas.');
+        return false;
+      }
+
+      try {
+        localStorage.setItem(STORAGE_KEY_MACHINES, JSON.stringify(nextMachines));
+      } catch (storageError) {
+        console.error('A gravação na nuvem foi confirmada, mas o cache local das simulações não pôde ser atualizado:', storageError);
+      }
+      setMachines(nextMachines);
+      showNotification(successMessage);
+      return true;
+    } catch (error) {
+      console.error('Falha ao salvar a configuração de maquininhas:', error);
+      showNotification('Não foi possível confirmar a gravação das simulações no Supabase. A configuração anterior foi mantida.');
+      return false;
+    } finally {
+      isMachinesSavingRef.current = false;
+      setIsMachinesSaving(false);
+    }
   };
 
   // Grava snapshots críticos antes de alterar a interface ou anunciar sucesso.
@@ -996,16 +1040,26 @@ export default function App() {
   };
 
   const handleToggleMachine = (id: string) => {
-    setMachines((prev) =>
-      prev.map((m) =>
-        m.id === id
-          ? {
-              ...m,
-              connected: !m.connected,
-              lastSync: !m.connected ? 'Simulação ativada' : 'Simulação pausada',
-            }
-          : m
-      )
+    if (isMachinesSavingRef.current) {
+      showNotification('Aguarde a gravação da simulação atual terminar.');
+      return;
+    }
+    const nextMachines = machines.map((machine) =>
+      machine.id === id
+        ? {
+            ...machine,
+            connected: !machine.connected,
+            lastSync: !machine.connected ? 'Simulação ativada' : 'Simulação pausada',
+          }
+        : machine
+    );
+    if (nextMachines.every((machine, index) => machine === machines[index])) return;
+    const targetMachine = nextMachines.find((machine) => machine.id === id);
+    void persistCardMachinesSnapshot(
+      nextMachines,
+      targetMachine?.connected
+        ? 'Simulação ativada e configuração confirmada no Supabase.'
+        : 'Simulação pausada e configuração confirmada no Supabase.'
     );
   };
 
@@ -3123,6 +3177,7 @@ export default function App() {
         <CardMachinesModal
           isOpen={isMachinesModalOpen}
           machines={machines}
+          isSaving={isMachinesSaving}
           onClose={() => setIsMachinesModalOpen(false)}
           onToggleMachine={handleToggleMachine}
           onSimulateMachineSync={handleSimulateMachineSync}
