@@ -161,6 +161,7 @@ export default async function handler(req: any, res: any) {
     return res.status(503).json({ ok: false, error: 'Configuração do banco do webhook indisponível.' });
   }
 
+  let databaseStarted = false;
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body;
     if (!isObject(body)) {
@@ -195,6 +196,7 @@ export default async function handler(req: any, res: any) {
       return res.status(400).json({ ok: false, error: 'Tipo de evento não compatível com o recurso recebido.' });
     }
 
+    databaseStarted = true;
     const { error: insertError } = await supabase.from('webhook_events').insert({
       provider: 'asaas',
       provider_event_id: eventId,
@@ -277,6 +279,13 @@ export default async function handler(req: any, res: any) {
     );
   } catch (error: any) {
     console.error('Erro no recebimento do webhook Asaas:', error?.message || error);
+    if (databaseStarted) {
+      return res.status(500).json({
+        ok: false,
+        error: 'Falha temporária no processamento do webhook.',
+        retryable: true,
+      });
+    }
     return res.status(400).json({ ok: false, error: 'Requisição inválida.' });
   }
 }
