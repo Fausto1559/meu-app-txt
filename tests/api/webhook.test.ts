@@ -292,4 +292,33 @@ describe('POST /api/webhook', () => {
     ]);
   });
 
+  it('returns retryable 500 when event persistence fails after database processing starts', async () => {
+    const supabase = {
+      from: vi.fn(() => ({
+        insert: vi.fn(() => ({
+          then(resolve: (value: unknown) => unknown) {
+            return Promise.resolve({
+              error: { code: '08006', message: 'temporary database connection failure' },
+            }).then(resolve);
+          },
+        })),
+      })),
+    };
+    mockGetAdminSupabase.mockReturnValue(supabase);
+
+    const res = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'asaas-access-token': '0123456789abcdef0123456789abcdef' },
+      body: {
+        id: 'evt-db-unavailable',
+        event: 'PAYMENT_CREATED',
+        payment: { id: 'pay-db-unavailable' },
+      },
+    } as any, res);
+
+    expect(res.statusCode).toBe(500);
+    expect(res.body).toMatchObject({ ok: false, retryable: true });
+  });
+
 });
