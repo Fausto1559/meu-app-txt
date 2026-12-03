@@ -101,7 +101,14 @@ export async function requireAdmin(
       };
     }
 
-    await writeAdminAuditLog(req, { adminUserId: authData.user.id, action: 'admin_access_granted', resource: 'admin_memberships', resourceId: authData.user.id, result: 'success' });
+    const auditRecorded = await writeAdminAuditLog(req, { adminUserId: authData.user.id, action: 'admin_access_granted', resource: 'admin_memberships', resourceId: authData.user.id, result: 'success' });
+    if (!auditRecorded) {
+      return {
+        ok: false,
+        status: 503,
+        error: 'Não foi possível registrar a auditoria administrativa. O acesso foi bloqueado.',
+      };
+    }
     return {
       ok: true,
       userId: authData.user.id,

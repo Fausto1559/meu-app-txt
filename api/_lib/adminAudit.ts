@@ -18,7 +18,7 @@ export async function writeAdminAuditLog(
     resourceId?: string | null;
     result: AuditResult;
   },
-): Promise<void> {
+): Promise<boolean> {
   try {
     const supabase = getAdminSupabase();
     const { error } = await supabase.from('admin_audit_logs').insert({
@@ -31,11 +31,14 @@ export async function writeAdminAuditLog(
     });
     if (error) {
       console.error('Falha ao registrar auditoria administrativa:', error.message);
+      return false;
     }
+    return true;
   } catch (error) {
     console.error(
       'Serviço de auditoria administrativa indisponível:',
       error instanceof Error ? error.message : 'erro desconhecido',
     );
+    return false;
   }
 }

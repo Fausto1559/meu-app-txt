@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetAdminSupabase } = vi.hoisted(() => ({
+const { mockGetAdminSupabase, mockWriteAdminAuditLog } = vi.hoisted(() => ({
   mockGetAdminSupabase: vi.fn(),
+  mockWriteAdminAuditLog: vi.fn(),
 }));
 
 vi.mock('../../../api/_lib/adminSupabase', () => ({
   getAdminSupabase: mockGetAdminSupabase,
+}));
+
+vi.mock('../../../api/_lib/adminAudit.js', () => ({
+  writeAdminAuditLog: mockWriteAdminAuditLog,
 }));
 
 import { requireAdmin } from '../../../api/_lib/adminAuth';
@@ -39,6 +44,7 @@ function setupSupabase({
 describe('requireAdmin — autorização administrativa no servidor', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockWriteAdminAuditLog.mockResolvedValue(true);
   });
 
   it('nega requisição sem token Bearer antes de acessar o Supabase', async () => {
@@ -131,6 +137,32 @@ describe('requireAdmin — autorização administrativa no servidor', () => {
     expect(getUser).toHaveBeenCalledWith('token-valido');
     expect(from).toHaveBeenCalledWith('admin_memberships');
     expect(eq).toHaveBeenCalledWith('user_id', 'user-uuid-123');
+  });
+
+  it('bloqueia a autorizacao quando nao consegue persistir admin_access_granted', async () => {
+    setupSupabase({ membership: { role: 'owner', is_active: true } });
+    mockWriteAdminAuditLog.mockResolvedValueOnce(false);
+    const request = {
+      headers: {
+        authorization: 'Bearer token-valido',
+        'x-vercel-id': 'request-audit-failure',
+      },
+    } as any;
+
+    const result = await requireAdmin(request);
+
+    expect(result).toEqual({
+      ok: false,
+      status: 503,
+      error: 'Não foi possível registrar a auditoria administrativa. O acesso foi bloqueado.',
+    });
+    expect(mockWriteAdminAuditLog).toHaveBeenCalledWith(request, expect.objectContaining({
+      adminUserId: 'user-uuid-123',
+      action: 'admin_access_granted',
+      resource: 'admin_memberships',
+      resourceId: 'user-uuid-123',
+      result: 'success',
+    }));
   });
 
   it('respeita a lista de papéis permitidos pelo endpoint', async () => {

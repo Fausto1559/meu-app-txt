@@ -191,6 +191,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
     });
     expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Escala & Uso \(Admin\)/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
+    expect(screen.getByRole('button', {
+      name: /Relatórios Diário, Semanal e Mensal de Quem Usa o App \(Escala\)/i,
+    })).toBeInTheDocument();
   });
 
   it('mantém o acesso administrativo do owner quando a assinatura está expirada, sem liberar o estado pago', async () => {
@@ -269,8 +274,136 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Escala & Uso \(Admin\)/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
+    expect(screen.queryByRole('button', {
+      name: /Relatórios Diário, Semanal e Mensal de Quem Usa o App \(Escala\)/i,
+    })).not.toBeInTheDocument();
   });
 
+  it.each(['support', 'analyst'] as const)(
+    'integra o papel %s ao App sem liberar operacoes privilegiadas',
+    async (role) => {
+      const fetchMock = vi.fn(async (url: string) => {
+        if (url === '/api/admin/me') {
+          return {
+            ok: true,
+            json: async () => ({
+              ok: true,
+              admin: {
+                userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596',
+                role,
+              },
+            }),
+          };
+        }
+
+        if (url === '/api/billing/status') {
+          return {
+            ok: true,
+            json: async () => ({
+              ok: true,
+              account: {
+                accessStatus: 'trial',
+                trialStartedAt: new Date().toISOString(),
+                planName: null,
+              },
+            }),
+          };
+        }
+
+        return {
+          ok: false,
+          json: async () => ({ ok: false }),
+        };
+      });
+
+      vi.stubGlobal('fetch', fetchMock);
+
+      render(<App />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
+
+      const panelButton = await screen.findByRole('button', {
+        name: /Acessar Versão Administrador \(Webhooks SaaS\)/i,
+      });
+
+      expect(
+        screen.queryByRole('button', { name: /Escala & Uso \(Admin\)/i }),
+      ).not.toBeInTheDocument();
+
+      fireEvent.click(panelButton);
+
+      await screen.findByRole('heading', {
+        name: /Recebimento e processamento de eventos Asaas/i,
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent(
+        /restrito aos perfis owner e admin/i,
+      );
+
+      expect(screen.queryByText('PAYMENT_CONFIRMED')).not.toBeInTheDocument();
+
+      const privilegedRoutes = [
+        '/api/admin/webhook-events',
+        '/api/admin/billing-reconciliation',
+        '/api/admin/billing-health?diagnostic=3',
+        '/api/admin/asaas-readonly-audit',
+      ];
+
+      for (const route of privilegedRoutes) {
+        expect(
+          fetchMock.mock.calls.some(([url]) => url === route),
+        ).toBe(false);
+      }
+    },
+  );
+
+  it('limpa imediatamente o painel e as permissoes no evento SIGNED_OUT', async () => {
+    render(<App />);
+
+    await waitForAppReady();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /Acessar Versão Administrador \(Webhooks SaaS\)/i,
+      }),
+    );
+
+    await screen.findByRole('heading', {
+      name: /Recebimento e processamento de eventos Asaas/i,
+    });
+
+    await act(async () => {
+      await mockSupabaseAuth.signOut();
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', {
+          name: /Acessar Versão Administrador \(Webhooks SaaS\)/i,
+        }),
+      ).not.toBeInTheDocument();
+
+      expect(
+        screen.queryByRole('heading', {
+          name: /Recebimento e processamento de eventos Asaas/i,
+        }),
+      ).not.toBeInTheDocument();
+
+      expect(
+        screen.queryByRole('button', {
+          name: /Escala & Uso \(Admin\)/i,
+        }),
+      ).not.toBeInTheDocument();
+    });
+  });
   it('não exibe nenhum acesso administrativo na landing page pública', async () => {
     mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       callback('INITIAL_SESSION', null);

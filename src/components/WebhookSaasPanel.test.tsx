@@ -81,7 +81,7 @@ describe('WebhookSaasPanel', () => {
 
   it('shows only Asaas as integrated and distinguishes webhook processing states accurately', async () => {
     render(
-      <WebhookSaasPanel
+      <WebhookSaasPanel adminRole="owner"
         todayISO="2026-12-02"
         onAddRecord={vi.fn()}
         onNotify={vi.fn()}

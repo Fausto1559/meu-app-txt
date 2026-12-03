@@ -32,16 +32,20 @@ export const STORAGE_KEY_WEBHOOK_EVENTS = 'copiloto_webhook_events_v1';
 const INITIAL_WEBHOOK_EVENTS: SaaSWebhookEvent[] = [];
 
 interface WebhookSaasPanelProps {
+  adminRole: 'owner' | 'admin' | 'support' | 'analyst' | null;
   todayISO: string;
   onAddRecord: (rec: Omit<FinancialRecord, 'id'>) => void;
   onNotify: (msg: string) => void;
 }
 
 export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
+  adminRole,
   todayISO,
   onAddRecord,
   onNotify,
 }) => {
+  const canManageEvents = adminRole === 'owner' || adminRole === 'admin';
+  const canManageBilling = adminRole === 'owner';
   const [healthResult, setHealthResult] = useState<{
     ok: boolean;
     diagnosticVersion?: number;
@@ -65,6 +69,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   });
 
   const loadEvents = async () => {
+    if (!canManageEvents) return;
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -104,6 +109,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   };
 
   const loadBillingReservations = async () => {
+    if (!canManageBilling) return;
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -123,6 +129,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   };
 
   const runAsaasReadOnlyAudit = async () => {
+    if (!canManageBilling) return;
     setAsaasAuditLoading(true);
     setAsaasAuditError(null);
     setAsaasAuditResult(null);
@@ -151,6 +158,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   };
 
   const reconcileBillingReservation = async (reservationId: string) => {
+    if (!canManageBilling) return;
     setReconcilingReservationId(reservationId);
     try {
       const { data } = await supabase.auth.getSession();
@@ -178,9 +186,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   };
 
   useEffect(() => {
-    void loadEvents();
-    void loadBillingReservations();
-  }, []);
+    if (canManageEvents) void loadEvents();
+    if (canManageBilling) void loadBillingReservations();
+  }, [canManageEvents, canManageBilling]);
 
   const webhookUrl = typeof window !== 'undefined'
     ? new URL('/api/webhook', window.location.origin).toString()
@@ -194,6 +202,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   };
 
   const handleCheckHealth = async () => {
+    if (!canManageBilling) return;
     setHealthLoading(true);
     try {
       const { data } = await supabase.auth.getSession();
@@ -249,7 +258,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   };
 
   const reprocessEvents = async (eventIds: string[]) => {
-    if (!eventIds.length) return;
+    if (!canManageEvents || !eventIds.length) return;
     try {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
@@ -305,21 +314,27 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => void handleCheckHealth()} disabled={healthLoading} className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs font-semibold text-slate-200 disabled:opacity-60">
-            {healthLoading ? 'Verificando…' : 'Testar conexões'}
-          </button>
-          <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
-            <span className="text-slate-400">Eventos processados: </span>
-            <strong className="text-emerald-400">{processedCount}</strong>
-          </div>
-          <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
-            <span className="text-slate-400">Falhas na Fila: </span>
-            <strong className="text-rose-400">{failedCount}</strong>
-          </div>
+          {canManageBilling && (
+            <button type="button" onClick={() => void handleCheckHealth()} disabled={healthLoading} className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs font-semibold text-slate-200 disabled:opacity-60">
+              {healthLoading ? 'Verificando…' : 'Testar conexões'}
+            </button>
+          )}
+          {canManageEvents && (
+            <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
+              <span className="text-slate-400">Eventos processados: </span>
+              <strong className="text-emerald-400">{processedCount}</strong>
+            </div>
+          )}
+          {canManageEvents && (
+            <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
+              <span className="text-slate-400">Falhas na Fila: </span>
+              <strong className="text-rose-400">{failedCount}</strong>
+            </div>
+          )}
         </div>
       </div>
 
-      {healthResult && (
+      {canManageBilling && healthResult && (
         <div className={`rounded-xl border p-3 space-y-2 text-xs ${healthResult.ok ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-amber-500/30 bg-amber-500/10'}`}>
           <strong className={healthResult.ok ? 'text-emerald-300' : 'text-amber-300'}>
             {healthResult.ok ? 'Conexões validadas' : 'Há conexões pendentes'}
@@ -343,14 +358,16 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
       )}
 
-      {billingReservations.length > 0 && (
+      {canManageBilling && (
         <section className="rounded-xl border border-amber-500/30 bg-[#0b1120] p-4 space-y-3">
           <div>
             <h3 className="text-sm font-bold text-amber-300">Reservas de cobrança que exigem conciliação</h3>
             <p className="text-xs text-slate-400">Consulta somente registros pendentes e confere referências exatas no Asaas. Nenhuma cobrança ou assinatura nova é criada por esta ação.</p>
           </div>
           <div className="space-y-2">
-            {billingReservations.map((reservation) => (
+            {billingReservations.length === 0 ? (
+              <p className="text-xs text-slate-400">Nenhuma reserva pendente.</p>
+            ) : billingReservations.map((reservation) => (
               <div key={reservation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#243659] p-3">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-white">{reservation.planKey} · {formatBRL(Number(reservation.value))} · {reservation.billingType}</div>
@@ -511,6 +528,12 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
       </div>
 
+      {!canManageEvents && (
+        <div role="status" className="rounded-xl border border-slate-500/30 bg-slate-500/10 p-3 text-xs text-slate-300">
+          Acesso operacional aos eventos do webhook restrito aos perfis owner e admin.
+        </div>
+      )}
+
       {/* Grid dos 5 Passos */}
       <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
         {[
@@ -620,14 +643,17 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
 
           <div className="pt-3 border-t border-[#1e2d4a] flex items-center justify-between gap-3">
             <p className="text-xs text-slate-400">Eventos reais recebidos e persistidos pelo webhook autenticado do Asaas.</p>
-            <button type="button" onClick={() => void loadEvents()} className="px-3 py-2 rounded-lg bg-[#17233d] border border-[#293d66] text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5">
-              <RefreshCw className="w-3.5 h-3.5" /> Atualizar
-            </button>
+            {canManageEvents && (
+              <button type="button" onClick={() => void loadEvents()} className="px-3 py-2 rounded-lg bg-[#17233d] border border-[#293d66] text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5">
+                <RefreshCw className="w-3.5 h-3.5" /> Atualizar
+              </button>
+            )}
           </div>
         </div>
       </div>
 
       {/* Passo 3, 4 e 5: Tabela de Eventos Guardados no Banco & Reprocessamento */}
+      {canManageEvents && (
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -733,6 +759,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
           </table>
         </div>
       </div>
+      )}
     </div>
   );
 };

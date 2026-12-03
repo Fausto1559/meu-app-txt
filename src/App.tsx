@@ -92,12 +92,10 @@ export default function App() {
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(false);
   const [isAdminOwner, setIsAdminOwner] = useState<boolean>(false);
-  // A isenção de avaliação do proprietário não concede permissões às APIs.
-  // A entrada da Central depende exclusivamente da confirmação do papel owner no servidor.
-  const canRenderOwnerReportsEntry =
-    isAdminOwner ||
-    authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596' ||
-    userEmail?.trim().toLowerCase() === 'faustoefiscal@gmail.com';
+  const [adminRole, setAdminRole] = useState<'owner' | 'admin' | 'support' | 'analyst' | null>(null);
+  const [adminValidationVersion, setAdminValidationVersion] = useState(0);
+  // A exceção de cobrança depende exclusivamente do papel owner validado pelo servidor.
+  const canRenderOwnerReportsEntry = isAdminOwner;
   const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
@@ -129,6 +127,16 @@ export default function App() {
       if (!mounted) return;
       setUserEmail(session?.user?.email ?? null);
       setAuthUserId(session?.user?.id ?? null);
+
+      // Nenhuma permissao administrativa atravessa uma nova autenticacao.
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
+        setIsAdminAuthorized(false);
+        setIsAdminOwner(false);
+        setAdminRole(null);
+        setIsAdminPanelOpen(false);
+        setAdminValidationVersion((version) => version + 1);
+      }
+
       setIsAuthLoading(false);
       if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
         const loginUrl = new URL(window.location.href);
@@ -170,6 +178,7 @@ export default function App() {
     const validateAdminAccess = async () => {
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
+      setAdminRole(null);
       if (!authUserId) return;
 
       try {
@@ -192,18 +201,20 @@ export default function App() {
         if (!cancelled) {
           setIsAdminAuthorized(validAdmin);
           setIsAdminOwner(validAdmin && payload?.admin?.role === 'owner');
+          setAdminRole(validAdmin ? payload.admin.role : null);
         }
       } catch {
         if (!cancelled) {
           setIsAdminAuthorized(false);
           setIsAdminOwner(false);
+          setAdminRole(null);
         }
       }
     };
 
     void validateAdminAccess();
     return () => { cancelled = true; };
-  }, [authUserId]);
+  }, [authUserId, adminValidationVersion]);
 
   // Controle de 30 Dias Grátis + Trava Automática ao iniciar o 31º Dia
   const [trialStartMs, setTrialStartMs] = useState<number>(() => {
@@ -568,6 +579,10 @@ export default function App() {
       }
       setUserEmail(null);
       setAuthUserId(null);
+      setIsAdminAuthorized(false);
+      setIsAdminOwner(false);
+      setAdminRole(null);
+      setIsAdminPanelOpen(false);
       setCloudReadyUserId(null);
       setLoginPassword('');
       setIsSignUpMode(false);
@@ -2049,7 +2064,7 @@ export default function App() {
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Open Finance', icon: Cpu },
-              ...(isAdminAuthorized
+              ...(isAdminOwner
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
@@ -2784,7 +2799,7 @@ export default function App() {
         )}
 
         {/* v8 ignore start */}
-        {activeNav === 'escala' && (
+        {activeNav === 'escala' && isAdminOwner && (
           <ScaleAnalyticsCommandCenter
             todayISO={todayISO}
             currentUserEmail={userEmail}
@@ -3026,14 +3041,16 @@ export default function App() {
               {/* v8 ignore start */}
               {isAdminAuthorized && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => setActiveNav('escala')}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold bg-amber-500 text-slate-950 rounded-lg shadow-md hover:bg-amber-400 cursor-pointer"
-                  >
-                    <Crown className="w-4 h-4" />
-                    📊 Relatórios Diário, Semanal e Mensal de Quem Usa o App (Escala)
-                  </button>
+                  {isAdminOwner && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav('escala')}
+                      className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold bg-amber-500 text-slate-950 rounded-lg shadow-md hover:bg-amber-400 cursor-pointer"
+                    >
+                      <Crown className="w-4 h-4" />
+                      📊 Relatórios Diário, Semanal e Mensal de Quem Usa o App (Escala)
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={toggleSupportModal}
@@ -3065,6 +3082,7 @@ export default function App() {
               isAdminAuthorized && (
                 <div className="pt-4 border-t border-[#1e2d4a]">
                   <WebhookSaasPanel
+                    adminRole={adminRole}
                     todayISO={todayISO}
                     onAddRecord={handleAddRecord}
                     onNotify={showNotification}
