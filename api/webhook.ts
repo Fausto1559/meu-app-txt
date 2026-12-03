@@ -260,7 +260,7 @@ export default async function handler(req: any, res: any) {
 
     if (insertError) {
       console.error('Falha ao persistir evento Asaas:', insertError.message);
-      return res.status(500).json({ ok: false, error: 'Falha ao persistir evento.' });
+      return res.status(500).json({ ok: false, error: 'Falha ao persistir evento.', retryable: true });
     }
 
     const processingStartedAt = await claimEvent(supabase, eventId, ['received'], attempts);
