@@ -1,5 +1,6 @@
 import type { VercelRequest } from '@vercel/node';
 import { getAdminSupabase } from './adminSupabase.js';
+import { enforceUserApiRateLimit } from './userRateLimit.js';
 
 export class SupabaseServerConfigurationError extends Error {
   readonly status = 503;
@@ -56,5 +57,6 @@ export async function getAuthenticatedUser(req: Pick<VercelRequest, 'headers'>) 
   }
 
   if (!result.data.user?.id) return null;
+  await enforceUserApiRateLimit(supabase, result.data.user.id);
   return { supabase, user: result.data.user };
 }

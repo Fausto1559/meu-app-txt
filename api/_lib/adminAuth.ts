@@ -1,13 +1,14 @@
 import type { VercelRequest } from '@vercel/node';
 import { getAdminSupabase } from './adminSupabase.js';
 import { writeAdminAuditLog } from './adminAudit.js';
+import { enforceUserApiRateLimit, UserRateLimitExceededError } from './userRateLimit.js';
 
 export const ADMIN_ROLES = ['owner', 'admin', 'support', 'analyst'] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
 export type AdminAuthResult =
   | { ok: true; userId: string; role: AdminRole }
-  | { ok: false; status: 401 | 403 | 503; error: string };
+  | { ok: false; status: 401 | 403 | 429 | 503; error: string };
 
 function getBearerToken(req: Pick<VercelRequest, 'headers'>): string | null {
   const authorization = req.headers?.authorization;
@@ -63,6 +64,15 @@ export async function requireAdmin(
           ? 'Sessão inválida ou expirada.'
           : 'Não foi possível validar a sessão.',
       };
+    }
+
+    try {
+      await enforceUserApiRateLimit(supabase, authData.user.id);
+    } catch (error) {
+      if (error instanceof UserRateLimitExceededError) {
+        return { ok: false, status: 429, error: error.message };
+      }
+      throw error;
     }
 
     const { data: membership, error: membershipError } = await supabase

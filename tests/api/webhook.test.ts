@@ -114,6 +114,65 @@ function createWebhookDatabaseMock(finalizationLost = false) {
   return { client, operations };
 }
 
+function createDuplicateWebhookDatabaseMock(existingEvent: Record<string, unknown>) {
+  let maybeSingleCalls = 0;
+  const operations: Array<{
+    operation: string;
+    payload?: Record<string, unknown>;
+    filters: Array<[string, unknown]>;
+  }> = [];
+
+  const client = {
+    from() {
+      let operation = 'select';
+      let payload: Record<string, unknown> | undefined;
+      const filters: Array<[string, unknown]> = [];
+      const query: any = {
+        insert(value: Record<string, unknown>) {
+          operation = 'insert';
+          payload = value;
+          return query;
+        },
+        update(value: Record<string, unknown>) {
+          operation = 'update';
+          payload = value;
+          return query;
+        },
+        eq(column: string, value: unknown) {
+          filters.push([column, value]);
+          return query;
+        },
+        in(column: string, value: unknown) {
+          filters.push([column, value]);
+          return query;
+        },
+        is(column: string, value: unknown) {
+          filters.push([column, value]);
+          return query;
+        },
+        select() {
+          return query;
+        },
+        maybeSingle: vi.fn(async () => {
+          operations.push({ operation, payload, filters: [...filters] });
+          maybeSingleCalls += 1;
+          if (operation === 'select') return { data: existingEvent, error: null };
+          return { data: { id: 'webhook-row-duplicate-1' }, error: null };
+        }),
+        then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+          operations.push({ operation, payload, filters: [...filters] });
+          return Promise.resolve({
+            error: { code: '23505', message: 'duplicate event key' },
+          }).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+
+  return { client, operations, maybeSingleCalls: () => maybeSingleCalls };
+}
+
 describe('POST /api/webhook', () => {
   beforeEach(() => {
     vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '0123456789abcdef0123456789abcdef');
@@ -321,4 +380,126 @@ describe('POST /api/webhook', () => {
     expect(res.body).toMatchObject({ ok: false, retryable: true });
   });
 
+});
+
+describe('POST /api/webhook duplicate idempotency', () => {
+  beforeEach(() => {
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '0123456789abcdef0123456789abcdef');
+    vi.stubEnv('SUPABASE_URL', 'https://eerqeimqzkgdpvutjfhm.supabase.co');
+    vi.stubEnv('SUPABASE_SECRET_KEY', 'sb_secret_test_only_not_a_real_key');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    mockGetAdminSupabase.mockReset();
+    mockProcessAsaasEvent.mockReset();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  const payload = {
+    id: 'evt-duplicate-test',
+    event: 'PAYMENT_CREATED',
+    payment: { id: 'pay-duplicate-test' },
+    dateCreated: '2026-12-03T12:00:00.000Z',
+  };
+
+  function request() {
+    return {
+      method: 'POST',
+      headers: { 'asaas-access-token': '0123456789abcdef0123456789abcdef' },
+      body: payload,
+    } as any;
+  }
+
+  it('acknowledges an already processed event without processing it again', async () => {
+    const { client } = createDuplicateWebhookDatabaseMock({
+      payload,
+      processing_status: 'processed',
+      attempts: 1,
+      processing_started_at: null,
+      received_at: '2026-12-03T11:59:00.000Z',
+    });
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    const res = createResponse();
+    await handler(request(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, duplicate: true, processed: true, id: payload.id });
+    expect(mockProcessAsaasEvent).not.toHaveBeenCalled();
+  });
+
+  it('returns 202 for a duplicate whose processing lease is still active', async () => {
+    const { client, operations } = createDuplicateWebhookDatabaseMock({
+      payload,
+      processing_status: 'processing',
+      attempts: 1,
+      processing_started_at: new Date(Date.now() - 30_000).toISOString(),
+      received_at: new Date(Date.now() - 31_000).toISOString(),
+    });
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    const res = createResponse();
+    await handler(request(), res);
+
+    expect(res.statusCode).toBe(202);
+    expect(res.body).toMatchObject({ ok: true, duplicate: true, processing: true, id: payload.id });
+    expect(operations.filter((item) => item.operation === 'update')).toHaveLength(0);
+    expect(mockProcessAsaasEvent).not.toHaveBeenCalled();
+  });
+
+  it('reclaims a stale duplicate lease and processes the stored payload once', async () => {
+    const previousLease = new Date(Date.now() - 16 * 60_000).toISOString();
+    const { client, operations } = createDuplicateWebhookDatabaseMock({
+      payload,
+      processing_status: 'processing',
+      attempts: 4,
+      processing_started_at: previousLease,
+      received_at: previousLease,
+    });
+    mockGetAdminSupabase.mockReturnValue(client);
+    mockProcessAsaasEvent.mockResolvedValue(undefined);
+
+    const res = createResponse();
+    await handler(request(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      received: false,
+      duplicate: true,
+      persisted: true,
+      processed: true,
+      id: payload.id,
+    });
+    expect(mockProcessAsaasEvent).toHaveBeenCalledOnce();
+    expect(mockProcessAsaasEvent).toHaveBeenCalledWith(payload);
+    const updates = operations.filter((item) => item.operation === 'update');
+    expect(updates).toHaveLength(2);
+    expect(updates[0].filters).toContainEqual(['processing_started_at', previousLease]);
+    expect(updates[1].filters).toContainEqual(['processing_started_at', updates[0].payload?.processing_started_at]);
+    expect(updates[0].payload?.attempts).toBe(5);
+  });
+
+  it('retries a previously failed duplicate while preserving attempt history', async () => {
+    const { client, operations } = createDuplicateWebhookDatabaseMock({
+      payload,
+      processing_status: 'failed',
+      attempts: 2,
+      processing_started_at: null,
+      received_at: '2026-12-03T11:59:00.000Z',
+    });
+    mockGetAdminSupabase.mockReturnValue(client);
+    mockProcessAsaasEvent.mockResolvedValue(undefined);
+
+    const res = createResponse();
+    await handler(request(), res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ duplicate: true, processed: true });
+    expect(mockProcessAsaasEvent).toHaveBeenCalledOnce();
+    const claim = operations.find((item) => item.operation === 'update');
+    expect(claim?.payload?.attempts).toBe(3);
+    expect(claim?.filters).toContainEqual(['processing_status', 'failed']);
+  });
 });

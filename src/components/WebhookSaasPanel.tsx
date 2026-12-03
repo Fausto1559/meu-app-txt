@@ -484,10 +484,10 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             <span>Controles de segurança verificados — homologação</span>
           </div>
           <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-200 border border-amber-500/30">
-            4 controles ativos · 1 pendência
+            5 controles ativos · 1 pendência
           </span>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
           {[
             {
               num: '1. Credenciais privilegiadas no backend',
@@ -507,7 +507,11 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             },
             {
               num: '5. Limitação de requisições',
-              desc: 'PENDENTE: não existe limitador global de 100 requisições/minuto por usuário. Não considerar esta proteção ativa.',
+              desc: 'ATIVO: limite de 100 requisições por minuto por UUID autenticado, aplicado no servidor com contador atômico e resposta HTTP 429.',
+            },
+            {
+              num: '6. Política de Segurança de Conteúdo (CSP)',
+              desc: 'EM VALIDAÇÃO: CSP em modo Report-Only. Não bloqueia recursos; falta conferir as violações do navegador antes de ativar o bloqueio.',
             },
           ].map((sec) => (
             <div
@@ -515,7 +519,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               className="bg-[#111a2e] border border-[#1e2d4a] rounded-lg p-3 space-y-1"
             >
               <div className="font-bold text-white flex items-center gap-1.5">
-                {sec.num.startsWith('5.')
+                {sec.num.startsWith('6.')
                   ? <XCircle className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                   : <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />}
                 <span>{sec.num}</span>

@@ -187,6 +187,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       },
     });
   } catch (error) {
+    if (typeof error === 'object' && error !== null && 'status' in error && Number((error as { status?: number }).status) === 429) {
+      const retryAfter = 'retryAfterSeconds' in error ? Number((error as { retryAfterSeconds?: number }).retryAfterSeconds) : 60;
+      res.setHeader('Retry-After', String(Math.max(1, Math.min(60, retryAfter || 60))));
+      return jsonError(res, 429, error instanceof Error ? error.message : 'Limite de requisições atingido.');
+    }
     console.error('Erro ao consultar status de cobrança:', error instanceof Error ? error.message : 'erro desconhecido');
     return jsonError(res, 503, 'Serviço de cobrança temporariamente indisponível.');
   }

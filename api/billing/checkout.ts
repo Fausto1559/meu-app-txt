@@ -707,6 +707,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const status = typeof error === 'object' && error !== null && 'status' in error
       ? Number((error as { status?: number }).status) || 502
       : 502;
+    if (status === 429) {
+      const retryAfter = typeof error === 'object' && error !== null && 'retryAfterSeconds' in error
+        ? Number((error as { retryAfterSeconds?: number }).retryAfterSeconds)
+        : 60;
+      res.setHeader('Retry-After', String(Math.max(1, Math.min(60, retryAfter || 60))));
+    }
     console.error('Erro ao criar assinatura:', error instanceof Error ? error.message : 'erro desconhecido');
     return sendError(res, status >= 400 && status < 600 ? status : 502, error instanceof Error ? error.message : 'Não foi possível criar a assinatura.');
   }
