@@ -32,13 +32,15 @@ function setupSupabase({
   const eq = vi.fn(() => ({ maybeSingle }));
   const select = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ select }));
+  const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
 
   mockGetAdminSupabase.mockReturnValue({
     auth: { getUser },
     from,
+    rpc,
   });
 
-  return { getUser, from, select, eq, maybeSingle };
+  return { getUser, from, select, eq, maybeSingle, rpc };
 }
 
 describe('requireAdmin — autorização administrativa no servidor', () => {
@@ -121,7 +123,7 @@ describe('requireAdmin — autorização administrativa no servidor', () => {
   });
 
   it('autoriza somente membership ativa com papel reconhecido', async () => {
-    const { getUser, from, eq } = setupSupabase({
+    const { getUser, from, eq, rpc } = setupSupabase({
       membership: { role: 'admin', is_active: true },
     });
 
@@ -135,6 +137,9 @@ describe('requireAdmin — autorização administrativa no servidor', () => {
       role: 'admin',
     });
     expect(getUser).toHaveBeenCalledWith('token-valido');
+    expect(rpc).toHaveBeenCalledWith('consume_user_api_rate_limit', {
+      p_user_id: 'user-uuid-123',
+    });
     expect(from).toHaveBeenCalledWith('admin_memberships');
     expect(eq).toHaveBeenCalledWith('user_id', 'user-uuid-123');
   });
