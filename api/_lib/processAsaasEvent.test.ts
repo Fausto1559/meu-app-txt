@@ -217,6 +217,28 @@ describe('processAsaasEvent — validação e persistência de pagamentos', () =
     );
   });
 
+  it('registra PAYMENT_CONFIRMED sem conceder acesso fora da regra transacional', async () => {
+    const { client, calls } = createSupabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({
+      ...paymentEvent(),
+      event: 'PAYMENT_CONFIRMED',
+      id: 'evt-confirmed',
+      dateCreated: '2026-11-24T12:01:00.000Z',
+    });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.method).toBe('apply_asaas_payment_event');
+    expect(transaction?.value).toMatchObject({
+      p_payment_status: 'confirmed',
+      p_payment: { status: 'confirmed' },
+      p_event_name: 'PAYMENT_CONFIRMED',
+    });
+    expect(calls.some((call) => call.method === 'update')).toBe(false);
+    expect(calls.some((call) => call.method === 'upsert')).toBe(false);
+  });
+
   it('persiste um pagamento válido com conflito idempotente por provedor e ID', async () => {
     const { client, calls } = createSupabaseMock();
     mockGetAdminSupabase.mockReturnValue(client);
