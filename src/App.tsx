@@ -78,7 +78,6 @@ type NavTab =
 
 export const STORAGE_KEY_RECORDS = 'copiloto_financeiro_records_v1';
 export const STORAGE_KEY_MACHINES = 'copiloto_financeiro_machines_v1';
-export const STORAGE_KEY_AUTH = 'copiloto_financeiro_auth_v3';
 export const STORAGE_KEY_TRIAL_START = 'copiloto_financeiro_trial_start_v1';
 export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
@@ -92,12 +91,10 @@ export default function App() {
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [isAdminAuthorized, setIsAdminAuthorized] = useState<boolean>(false);
   const [isAdminOwner, setIsAdminOwner] = useState<boolean>(false);
+  const [authSessionVersion, setAuthSessionVersion] = useState(0);
   // A isenção de avaliação do proprietário não concede permissões às APIs.
   // A entrada da Central depende exclusivamente da confirmação do papel owner no servidor.
-  const canRenderOwnerReportsEntry =
-    isAdminOwner ||
-    authUserId === '0d995f92-6d8f-4111-b8a6-a0c92e1eb596' ||
-    userEmail?.trim().toLowerCase() === 'faustoefiscal@gmail.com';
+  const canRenderOwnerReportsEntry = isAdminOwner;
   const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
@@ -118,18 +115,33 @@ export default function App() {
     new URLSearchParams(window.location.search).get('login') === '1'
   );
   const [recoveryPassword, setRecoveryPassword] = useState<string>('');
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' &&
-    window.location.search.includes('admin=1')
-  );
+  // A URL nunca abre nem concede acesso a ferramentas administrativas.
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
   useEffect(() => {
     let mounted = true;
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+
+      // A identidade da interface vem exclusivamente da sessão entregue pelo Supabase.
+      // Qualquer evento de auth invalida temporariamente a autorização anterior;
+      // o backend será consultado novamente com o token corrente.
       setUserEmail(session?.user?.email ?? null);
       setAuthUserId(session?.user?.id ?? null);
+      setIsAdminAuthorized(false);
+      setIsAdminOwner(false);
+      setAuthSessionVersion((version) => version + 1);
       setIsAuthLoading(false);
+
+      if (!session) {
+        setCloudReadyUserId(null);
+        setCloudLoadError(null);
+        setIsAdminPanelOpen(false);
+        setActiveNav((current) =>
+          ['escala', 'relatorios-saas', 'webhooks'].includes(current) ? 'painel' : current
+        );
+      }
+
       if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
         const loginUrl = new URL(window.location.href);
         loginUrl.searchParams.delete('login');
@@ -146,18 +158,6 @@ export default function App() {
       }
     });
 
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return;
-      if (error) setAuthError('Não foi possível validar sua sessão. Tente novamente.');
-      setUserEmail(data.session?.user?.email ?? null);
-      setAuthUserId(data.session?.user?.id ?? null);
-      setIsAuthLoading(false);
-    }).catch(() => {
-      if (!mounted) return;
-      setAuthError('Não foi possível conectar ao serviço de autenticação.');
-      setIsAuthLoading(false);
-    });
-
     return () => {
       mounted = false;
       authListener.subscription.unsubscribe();
@@ -167,19 +167,32 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
 
+    const returnToSafeTab = () => {
+      setIsAdminPanelOpen(false);
+      setActiveNav((current) =>
+        ['escala', 'relatorios-saas'].includes(current) ? 'painel' : current
+      );
+    };
+
     const validateAdminAccess = async () => {
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
-      if (!authUserId) return;
+
+      if (!authUserId) {
+        returnToSafeTab();
+        return;
+      }
 
       try {
-        const { data } = await supabase.auth.getSession();
-        const accessToken = data.session?.access_token;
-        if (!accessToken) return;
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        const session = data.session;
+        if (sessionError || !session || session.user.id !== authUserId || !session.access_token) {
+          throw new Error('Sessão ausente, alterada ou expirada.');
+        }
 
         const response = await fetch('/api/admin/me', {
           method: 'GET',
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: { Authorization: `Bearer ${session.access_token}` },
           cache: 'no-store',
         });
         const payload = await response.json().catch(() => null);
@@ -188,22 +201,29 @@ export default function App() {
           payload?.ok === true &&
           payload?.admin?.userId === authUserId &&
           ['owner', 'admin', 'support', 'analyst'].includes(payload?.admin?.role);
+        const validOwner = validAdmin && payload?.admin?.role === 'owner';
 
         if (!cancelled) {
           setIsAdminAuthorized(validAdmin);
-          setIsAdminOwner(validAdmin && payload?.admin?.role === 'owner');
+          setIsAdminOwner(validOwner);
+          if (!validAdmin) {
+            returnToSafeTab();
+          } else if (!validOwner) {
+            setActiveNav((current) => current === 'escala' || current === 'relatorios-saas' ? 'painel' : current);
+          }
         }
       } catch {
         if (!cancelled) {
           setIsAdminAuthorized(false);
           setIsAdminOwner(false);
+          returnToSafeTab();
         }
       }
     };
 
     void validateAdminAccess();
     return () => { cancelled = true; };
-  }, [authUserId]);
+  }, [authUserId, authSessionVersion]);
 
   // Controle de 30 Dias Grátis + Trava Automática ao iniciar o 31º Dia
   const [trialStartMs, setTrialStartMs] = useState<number>(() => {
@@ -1968,7 +1988,7 @@ export default function App() {
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Open Finance', icon: Cpu },
-              ...(isAdminAuthorized
+              ...(isAdminOwner
                 ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
@@ -2703,7 +2723,7 @@ export default function App() {
         )}
 
         {/* v8 ignore start */}
-        {activeNav === 'escala' && (
+        {activeNav === 'escala' && isAdminOwner && (
           <ScaleAnalyticsCommandCenter
             todayISO={todayISO}
             currentUserEmail={userEmail}
@@ -3286,7 +3306,6 @@ export default function App() {
         <OrganicGrowthHubModal
           isOpen={isGrowthHubOpen}
           onClose={() => setIsGrowthHubOpen(false)}
-          isAdminMode={isAdminAuthorized}
           onNavigateTab={(tab) => setActiveNav(tab)}
         />
         {/* v8 ignore stop */}
