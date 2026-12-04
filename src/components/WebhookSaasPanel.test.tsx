@@ -99,6 +99,8 @@ describe('WebhookSaasPanel', () => {
     expect(screen.getByText('Asaas Sandbox · Homologação')).toBeInTheDocument();
     expect(screen.getByText(/PAYMENT_\* e SUBSCRIPTION_\*/)).toBeInTheDocument();
     expect(screen.getByText('asaas-pay-failed')).toBeInTheDocument();
+    expect(screen.getByText('Nenhuma reserva pendente.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/ })).toBeInTheDocument();
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pagamento Aprovado|Pagamento Recusado|Pagamento Estornado/ })).not.toBeInTheDocument();
 
