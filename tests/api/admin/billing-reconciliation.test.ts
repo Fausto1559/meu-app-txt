@@ -159,7 +159,7 @@ describe('POST /api/admin/billing-reconciliation', () => {
       reason: 'customer_not_found',
       matches: 0,
     });
-    expect(mockAsaasRequest).toHaveBeenCalledTimes(1);
+    expect(mockAsaasRequest).toHaveBeenCalledTimes(2);
   });
 
   it('lists pending Asaas subscriptions already linked to the provider even when the reservation flag is false', async () => {
