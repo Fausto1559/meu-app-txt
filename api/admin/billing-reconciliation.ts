@@ -244,18 +244,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let latestMatchingPayment: AsaasPayment | null = null;
     let paidEventName: 'PAYMENT_CONFIRMED' | 'PAYMENT_RECEIVED' | null = null;
     if (remoteStatus === 'pending') {
-      const paymentsResult = await asaasRequest<AsaasList<AsaasPayment>>(
-        `/subscriptions/${encodeURIComponent(remoteSubscription.id as string)}/payments?limit=100&offset=0`,
-      );
-      if (Number(paymentsResult?.totalCount || 0) > 100) {
-        return jsonError(res, 409, 'A assinatura possui mais de 100 cobranças. A conciliação automática foi bloqueada para evitar escolher uma cobrança incorreta.');
+      const [subscriptionPaymentsResult, referencedPaymentsResult] = await Promise.all([
+        asaasRequest<AsaasList<AsaasPayment>>(
+          `/subscriptions/${encodeURIComponent(remoteSubscription.id as string)}/payments?limit=100&offset=0`,
+        ),
+        asaasRequest<AsaasList<AsaasPayment>>(
+          `/payments?externalReference=${encodeURIComponent(externalReference)}&limit=100&offset=0`,
+        ),
+      ]);
+      if (
+        Number(subscriptionPaymentsResult?.totalCount || 0) > 100 ||
+        Number(referencedPaymentsResult?.totalCount || 0) > 100
+      ) {
+        return jsonError(res, 409, 'A reserva possui mais de 100 cobranças correspondentes. A conciliação automática foi bloqueada para evitar escolher uma cobrança incorreta.');
       }
 
-      const subscriptionPayments = (paymentsResult?.data || []).filter((item) =>
-        item.id &&
-        item.customer === customerId &&
-        (!item.subscription || item.subscription === remoteSubscription.id),
-      );
+      const allCandidatePayments = [
+        ...(subscriptionPaymentsResult?.data || []),
+        ...(referencedPaymentsResult?.data || []),
+      ];
+      const uniquePayments = new Map<string, AsaasPayment>();
+      for (const item of allCandidatePayments) {
+        if (
+          item.id &&
+          item.customer === customerId &&
+          (!item.subscription || item.subscription === remoteSubscription.id) &&
+          item.externalReference === externalReference &&
+          typeof item.value === 'number' &&
+          Math.abs(item.value - expectedValue) <= 0.001
+        ) {
+          uniquePayments.set(item.id, item);
+        }
+      }
+      const subscriptionPayments = [...uniquePayments.values()];
       const paymentTimestamp = (item: AsaasPayment) => {
         const raw = item.dateCreated || item.dueDate || item.paymentDate || item.confirmedDate || '';
         const parsed = Date.parse(raw);
@@ -273,13 +294,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
         if (orderedPayments.length > 1 && paymentTimestamp(orderedPayments[1]) === newestTimestamp) {
           return jsonError(res, 409, 'Há cobranças com a mesma data de referência. A conciliação automática foi bloqueada para evitar selecionar a cobrança errada.');
-        }
-        if (
-          newestPayment.externalReference !== externalReference ||
-          typeof newestPayment.value !== 'number' ||
-          Math.abs(newestPayment.value - expectedValue) > 0.001
-        ) {
-          return jsonError(res, 409, 'A cobrança mais recente não corresponde exatamente à referência e ao valor da reserva. Nenhuma alteração foi feita.');
         }
 
         latestMatchingPayment = newestPayment;
