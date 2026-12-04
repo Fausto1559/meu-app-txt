@@ -102,7 +102,10 @@ describe('WebhookSaasPanel', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Pagamento Aprovado|Pagamento Recusado|Pagamento Estornado/ })).not.toBeInTheDocument();
 
-    expect(screen.getByText('4 controles ativos · 1 pendência')).toBeInTheDocument();
-    expect(screen.getByText(/PENDENTE: não existe limitador global de 100 requisições/i)).toBeInTheDocument();
+    expect(screen.getByText('5 controles ativos · 1 pendência')).toBeInTheDocument();
+    expect(screen.getByText(/EM VALIDAÇÃO: CSP em modo Report-Only/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', {
+      name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/,
+    })).toBeInTheDocument();
   });
 });
