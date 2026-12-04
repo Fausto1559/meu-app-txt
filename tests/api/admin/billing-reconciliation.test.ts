@@ -154,6 +154,51 @@ describe('POST /api/admin/billing-reconciliation', () => {
     expect(mockAsaasRequest).toHaveBeenCalledTimes(1);
   });
 
+  it('reconciles an existing RECEIVED subscription payment and confirms the atomic processor ran', async () => {
+    const { supabase } = createSupabase();
+    mockGetAdminSupabase.mockReturnValue(supabase);
+    const paidPayment = {
+      id: 'pay-existing',
+      customer: 'cus-1',
+      subscription: 'sub-1',
+      externalReference: 'copiloto:user-1:essencial',
+      status: 'RECEIVED',
+      value: 19.9,
+      billingType: 'PIX',
+      dateCreated: '2026-12-04T18:00:00.000Z',
+      paymentDate: '2026-12-04',
+    };
+    mockAsaasRequest
+      .mockResolvedValueOnce({
+        data: [{ id: 'cus-1', externalReference: 'user-1', name: 'Cliente', email: 'cliente@example.com' }],
+      })
+      .mockResolvedValueOnce({
+        data: [{
+          id: 'sub-1',
+          customer: 'cus-1',
+          externalReference: 'copiloto:user-1:essencial',
+          status: 'ACTIVE',
+          value: 19.9,
+          billingType: 'PIX',
+        }],
+      })
+      .mockResolvedValueOnce({ data: [paidPayment], totalCount: 1 });
+
+    const res = createResponse();
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { reservationId: 'reservation-1' },
+    } as any, res as any);
+
+    expect(res.statusCode).toBe(503);
+    expect(mockProcessAsaasEvent).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'PAYMENT_RECEIVED',
+      subscription: { id: 'sub-1', customer: 'cus-1' },
+      payment: expect.objectContaining({ id: 'pay-existing', value: 19.9 }),
+    }));
+  });
+
   it('links an ACTIVE Asaas subscription without activating paid access before payment confirmation', async () => {
     const { supabase, writes } = createSupabase();
     mockGetAdminSupabase.mockReturnValue(supabase);
