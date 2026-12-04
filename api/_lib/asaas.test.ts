@@ -85,6 +85,38 @@ describe('Asaas server integration — environment, credentials and validation',
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('accepts a legacy key without a new environment prefix and keeps it on the selected Sandbox URL', async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ id: 'acc_legacy_sandbox' }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    vi.stubGlobal('fetch', mockFetch);
+    vi.stubEnv('ASAAS_API_KEY', 'legacy_sandbox_api_key');
+    vi.stubEnv('ASAAS_ENVIRONMENT', 'sandbox');
+
+    const result = await asaasRequest<{ id: string }>('/myAccount/status/');
+
+    expect(result.id).toBe('acc_legacy_sandbox');
+    expect(mockFetch).toHaveBeenCalledWith(
+      'https://api-sandbox.asaas.com/v3/myAccount/status/',
+      expect.objectContaining({
+        headers: expect.objectContaining({ access_token: 'legacy_sandbox_api_key' }),
+      }),
+    );
+  });
+
+  it('still rejects an explicit Production prefix in Sandbox before network access', async () => {
+    const mockFetch = vi.fn();
+    vi.stubGlobal('fetch', mockFetch);
+    vi.stubEnv('ASAAS_API_KEY', '$aact_prod_wrong_environment');
+    vi.stubEnv('ASAAS_ENVIRONMENT', 'sandbox');
+
+    await expect(asaasRequest('/myAccount/status/')).rejects.toThrow(/não corresponde ao ambiente sandbox/i);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('preserves the provider HTTP status without leaking the API key', async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ errors: [{ description: 'Invalid credentials' }] }), {
