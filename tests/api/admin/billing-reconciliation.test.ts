@@ -74,6 +74,24 @@ describe('POST /api/admin/billing-reconciliation', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
 
+  it('blocks reconciliation outside Asaas Sandbox before querying or writing', async () => {
+    mockGetAsaasEnvironment.mockReturnValue('production');
+    const { supabase, writes } = createSupabase();
+    mockGetAdminSupabase.mockReturnValue(supabase);
+    const res = createResponse();
+
+    await handler({
+      method: 'POST',
+      headers: {},
+      body: { reservationId: 'reservation-1' },
+    } as any, res as any);
+
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ ok: false });
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+    expect(writes).toEqual([]);
+  });
+
   it('rejects malformed reservation IDs before querying Asaas', async () => {
     const res = createResponse();
     await handler({
