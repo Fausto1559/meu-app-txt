@@ -267,7 +267,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       callback('INITIAL_SESSION', null);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     });
-    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    mockSupabaseAuth.getSession.mockResolvedValue({ data: { session: null }, error: null });
     render(<App />);
     await waitFor(() => {
       expect(screen.getByText('Entrar no Copiloto Financeiro')).toBeInTheDocument();
@@ -281,7 +281,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       callback('INITIAL_SESSION', null);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     });
-    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    mockSupabaseAuth.getSession.mockResolvedValue({ data: { session: null }, error: null });
     window.history.pushState({}, '', '/?admin=1');
     localStorage.setItem('copiloto_financeiro_auth_v1', 'faustoefiscal@gmail.com');
     localStorage.setItem('copiloto_financeiro_auth_v2', 'faustoefiscal@gmail.com');
