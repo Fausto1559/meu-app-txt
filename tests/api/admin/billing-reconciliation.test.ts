@@ -38,8 +38,11 @@ function createResponse() {
   };
 }
 
-function createSupabase() {
+function createSupabase(
+  maybeSingleResults: Record<string, Array<{ data: any; error: any }>> = {},
+) {
   const writes: string[] = [];
+  const readCounts: Record<string, number> = {};
   const supabase = {
     from(table: string) {
       const query: any = {
@@ -49,7 +52,11 @@ function createSupabase() {
         limit() { return query; },
         update() { writes.push(table + '.update'); return query; },
         upsert() { writes.push(table + '.upsert'); return query; },
-        maybeSingle: vi.fn(async () => ({ data: reservation, error: null })),
+        maybeSingle: vi.fn(async () => {
+          const index = readCounts[table] || 0;
+          readCounts[table] = index + 1;
+          return maybeSingleResults[table]?.[index] || { data: reservation, error: null };
+        }),
         then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
           return Promise.resolve({ data: [], error: null }).then(resolve, reject);
         },
@@ -155,7 +162,20 @@ describe('POST /api/admin/billing-reconciliation', () => {
   });
 
   it('reconciles an existing RECEIVED subscription payment and confirms the atomic processor ran', async () => {
-    const { supabase } = createSupabase();
+    const { supabase } = createSupabase({
+      subscriptions: [
+        { data: reservation, error: null },
+        { data: { id: 'reservation-1' }, error: null },
+        { data: { id: 'reservation-1', status: 'active' }, error: null },
+      ],
+      billing_accounts: [
+        { data: { user_id: 'user-1' }, error: null },
+        { data: { access_status: 'active', current_subscription_id: 'reservation-1' }, error: null },
+      ],
+      payments: [
+        { data: { provider_payment_id: 'pay-existing', status: 'received' }, error: null },
+      ],
+    });
     mockGetAdminSupabase.mockReturnValue(supabase);
     const paidPayment = {
       id: 'pay-existing',
@@ -191,7 +211,8 @@ describe('POST /api/admin/billing-reconciliation', () => {
       body: { reservationId: 'reservation-1' },
     } as any, res as any);
 
-    expect(res.statusCode).toBe(503);
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, paymentReconciled: true, accessActivated: true });
     expect(mockProcessAsaasEvent).toHaveBeenCalledWith(expect.objectContaining({
       event: 'PAYMENT_RECEIVED',
       subscription: { id: 'sub-1', customer: 'cus-1' },
