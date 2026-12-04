@@ -1,14 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockRequireAdmin, mockGetAdminSupabase, mockAsaasRequest } = vi.hoisted(() => ({
+const { mockRequireAdmin, mockGetAdminSupabase, mockAsaasRequest, mockGetAsaasEnvironment } = vi.hoisted(() => ({
   mockRequireAdmin: vi.fn(),
   mockGetAdminSupabase: vi.fn(),
   mockAsaasRequest: vi.fn(),
+  mockGetAsaasEnvironment: vi.fn(),
 }));
 
 vi.mock('../../../api/_lib/adminAuth.js', () => ({ requireAdmin: mockRequireAdmin }));
 vi.mock('../../../api/_lib/adminSupabase.js', () => ({ getAdminSupabase: mockGetAdminSupabase }));
-vi.mock('../../../api/_lib/asaas.js', () => ({ asaasRequest: mockAsaasRequest }));
+vi.mock('../../../api/_lib/asaas.js', () => ({ asaasRequest: mockAsaasRequest, getAsaasEnvironment: mockGetAsaasEnvironment }));
 
 import handler from '../../../api/admin/billing-reconciliation';
 
@@ -61,6 +62,7 @@ describe('POST /api/admin/billing-reconciliation', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireAdmin.mockResolvedValue({ user: { id: 'owner-1' }, role: 'owner' });
+    mockGetAsaasEnvironment.mockReturnValue('sandbox');
     const { supabase } = createSupabase();
     mockGetAdminSupabase.mockReturnValue(supabase);
   });
