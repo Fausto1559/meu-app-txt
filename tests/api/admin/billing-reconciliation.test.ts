@@ -40,6 +40,7 @@ function createResponse() {
 
 function createSupabase(
   maybeSingleResults: Record<string, Array<{ data: any; error: any }>> = {},
+  listResults: Record<string, any[]> = {},
 ) {
   const writes: string[] = [];
   const readCounts: Record<string, number> = {};
@@ -58,7 +59,7 @@ function createSupabase(
           return maybeSingleResults[table]?.[index] || { data: reservation, error: null };
         }),
         then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
-          return Promise.resolve({ data: [], error: null }).then(resolve, reject);
+          return Promise.resolve({ data: listResults[table] || [], error: null }).then(resolve, reject);
         },
       };
       return query;
@@ -161,10 +162,36 @@ describe('POST /api/admin/billing-reconciliation', () => {
     expect(mockAsaasRequest).toHaveBeenCalledTimes(1);
   });
 
-  it('reconciles an existing RECEIVED subscription payment and confirms the atomic processor ran', async () => {
+  it('lists pending Asaas subscriptions already linked to the provider even when the reservation flag is false', async () => {
+    const linkedReservation = {
+      ...reservation,
+      provider_customer_id: 'cus-1',
+      provider_subscription_id: 'sub-1',
+      metadata: { checkoutReservation: false },
+    };
+    const { supabase } = createSupabase({}, { subscriptions: [linkedReservation] });
+    mockGetAdminSupabase.mockReturnValue(supabase);
+
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      reservations: [{ id: 'reservation-1', planKey: 'essencial', providerSubscriptionLinked: true }],
+    });
+  });
+
+  it('reconciles an existing RECEIVED subscription payment through the locally linked customer ID when the external customer search has no exact match', async () => {
+    const linkedReservation = {
+      ...reservation,
+      provider_customer_id: 'cus-1',
+      provider_subscription_id: 'sub-1',
+      metadata: { checkoutReservation: false },
+    };
     const { supabase } = createSupabase({
       subscriptions: [
-        { data: reservation, error: null },
+        { data: linkedReservation, error: null },
         { data: { id: 'reservation-1' }, error: null },
         { data: { id: 'reservation-1', status: 'active' }, error: null },
       ],
@@ -189,9 +216,7 @@ describe('POST /api/admin/billing-reconciliation', () => {
       paymentDate: '2026-12-04',
     };
     mockAsaasRequest
-      .mockResolvedValueOnce({
-        data: [{ id: 'cus-1', externalReference: 'user-1', name: 'Cliente', email: 'cliente@example.com' }],
-      })
+      .mockResolvedValueOnce({ data: [] })
       .mockResolvedValueOnce({
         data: [{
           id: 'sub-1',
@@ -201,6 +226,11 @@ describe('POST /api/admin/billing-reconciliation', () => {
           value: 19.9,
           billingType: 'PIX',
         }],
+      })
+      .mockResolvedValueOnce({
+        id: 'cus-1',
+        name: 'Cliente',
+        email: 'cliente@example.com',
       })
       .mockResolvedValueOnce({ data: [paidPayment], totalCount: 1 })
       .mockResolvedValueOnce({ data: [paidPayment], totalCount: 1 });

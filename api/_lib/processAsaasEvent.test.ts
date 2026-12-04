@@ -239,6 +239,27 @@ describe('processAsaasEvent — validação e persistência de pagamentos', () =
     expect(calls.some((call) => call.method === 'upsert')).toBe(false);
   });
 
+  it('usa o próximo vencimento sincronizado como fim do período quando o pagamento é antecipado', async () => {
+    const subscription = { ...localSubscription, next_due_date: '2027-01-19' };
+    const { client, calls } = createSupabaseMock(subscription);
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({
+      ...paymentEvent({
+        dueDate: '2026-12-19',
+        paymentDate: '2026-12-04',
+      }),
+      event: 'PAYMENT_RECEIVED',
+    });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.method).toBe('apply_asaas_payment_event');
+    expect(transaction?.value).toMatchObject({
+      p_period_start: '2026-12-04T00:00:00.000Z',
+      p_period_end: '2027-01-19T00:00:00.000Z',
+    });
+  });
+
   it('persiste um pagamento válido com conflito idempotente por provedor e ID', async () => {
     const { client, calls } = createSupabaseMock();
     mockGetAdminSupabase.mockReturnValue(client);

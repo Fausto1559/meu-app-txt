@@ -68,7 +68,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .select('id,user_id,provider_customer_id,provider_subscription_id,plan_key,status,value,billing_type,created_at,metadata')
       .eq('provider', 'asaas')
       .eq('status', 'pending')
-      .eq('metadata->>checkoutReservation', 'true')
       .order('created_at', { ascending: true })
       .limit(100);
 
@@ -79,7 +78,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(200).json({
       ok: true,
-      reservations: (data || []).map((item: any) => ({
+      reservations: (data || [])
+        .filter((item: any) => item.metadata?.checkoutReservation === true || Boolean(item.provider_subscription_id))
+        .map((item: any) => ({
         id: item.id,
         userId: item.user_id,
         planKey: item.plan_key,
@@ -112,7 +113,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     .eq('id', reservationId)
     .eq('provider', 'asaas')
     .eq('status', 'pending')
-    .eq('metadata->>checkoutReservation', 'true')
     .maybeSingle();
 
   if (reservationError) {
@@ -120,6 +120,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return jsonError(res, 503, 'Não foi possível consultar a reserva.');
   }
   if (!reservation) return jsonError(res, 404, 'Reserva pendente não encontrada ou já conciliada.');
+  if (reservation.metadata?.checkoutReservation !== true && !reservation.provider_subscription_id) {
+    return jsonError(res, 404, 'Reserva pendente não está marcada para conciliação e não possui assinatura Asaas vinculada.');
+  }
 
   const expectedValue = PLAN_VALUES[reservation.plan_key];
   if (!expectedValue || Math.abs(Number(reservation.value) - expectedValue) > 0.001) {
@@ -131,37 +134,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const subscriptionReference = encodeURIComponent(externalReference);
 
   try {
-    const customerResult = await asaasRequest<AsaasList<AsaasCustomer>>(
-      `/customers?externalReference=${customerReference}&limit=100&offset=0`,
-    );
-    const customers = (customerResult?.data || []).filter(
+    const [customerResult, subscriptionResult] = await Promise.all([
+      asaasRequest<AsaasList<AsaasCustomer>>(
+        `/customers?externalReference=${customerReference}&limit=100&offset=0`,
+      ),
+      asaasRequest<AsaasList<AsaasSubscription>>(
+        `/subscriptions?externalReference=${subscriptionReference}&limit=100&offset=0&includeDeleted=true`,
+      ),
+    ]);
+    const referenceCustomers = (customerResult?.data || []).filter(
       (item) => item.id && item.externalReference === reservation.user_id,
     );
-
-    if (customers.length !== 1) {
+    if (referenceCustomers.length > 1) {
       return res.status(200).json({
         ok: true,
         reconciled: false,
-        reason: customers.length === 0 ? 'customer_not_found' : 'multiple_customers_found',
-        matches: customers.length,
-        message: customers.length === 0
-          ? 'Nenhum cliente com a referência exata foi encontrado. A reserva foi preservada; não será criado outro cliente automaticamente.'
-          : 'Mais de um cliente corresponde à referência. A reserva foi preservada para análise manual.',
+        reason: 'multiple_customers_found',
+        matches: referenceCustomers.length,
+        message: 'Mais de um cliente corresponde à referência exata. A reserva foi preservada para análise manual.',
       });
     }
 
-    const customerId = customers[0].id as string;
-    if (reservation.provider_customer_id && reservation.provider_customer_id !== customerId) {
-      return jsonError(res, 409, 'O cliente encontrado diverge do vínculo já salvo. Nenhuma alteração foi feita.');
-    }
-
-    const subscriptionResult = await asaasRequest<AsaasList<AsaasSubscription>>(
-      `/subscriptions?externalReference=${subscriptionReference}&limit=100&offset=0&includeDeleted=true`,
-    );
     const subscriptions = (subscriptionResult?.data || []).filter(
       (item) => item.id && item.externalReference === externalReference,
     );
-
     if (subscriptions.length > 1) {
       return res.status(200).json({
         ok: true,
@@ -172,7 +168,45 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    if (!customers[0].name || !customers[0].email) {
+    const remoteSubscription = subscriptions[0] || null;
+    const linkedCustomerId = reservation.provider_customer_id || null;
+    const subscriptionCustomerId = remoteSubscription?.customer || null;
+    if (linkedCustomerId && subscriptionCustomerId && linkedCustomerId !== subscriptionCustomerId) {
+      return jsonError(res, 409, 'O cliente da assinatura Asaas diverge do vínculo local existente. Nenhuma alteração foi feita.');
+    }
+    if (
+      referenceCustomers[0]?.id &&
+      linkedCustomerId &&
+      referenceCustomers[0].id !== linkedCustomerId
+    ) {
+      return jsonError(res, 409, 'O cliente encontrado pela referência diverge do vínculo local existente. Nenhuma alteração foi feita.');
+    }
+
+    const customerId = referenceCustomers[0]?.id || linkedCustomerId || subscriptionCustomerId;
+    if (!customerId) {
+      return res.status(200).json({
+        ok: true,
+        reconciled: false,
+        reason: 'customer_not_found',
+        matches: 0,
+        message: 'Nenhum cliente com referência exata ou vínculo local verificável foi encontrado. A reserva foi preservada; nenhum cliente foi criado.',
+      });
+    }
+    if (remoteSubscription && remoteSubscription.customer !== customerId) {
+      return jsonError(res, 409, 'A assinatura encontrada pertence a outro cliente Asaas. Nenhuma alteração foi feita.');
+    }
+
+    let customer = referenceCustomers[0] || null;
+    if (!customer?.name || !customer.email) {
+      const customerById = await asaasRequest<AsaasCustomer>(
+        `/customers/${encodeURIComponent(customerId)}`,
+      );
+      if (!customerById?.id || customerById.id !== customerId) {
+        return jsonError(res, 409, 'O ID do cliente vinculado não foi confirmado pelo Asaas. Nenhuma alteração foi feita.');
+      }
+      customer = customerById;
+    }
+    if (!customer.name || !customer.email) {
       return jsonError(res, 409, 'O Asaas não retornou nome e e-mail do cliente. Nenhuma alteração foi feita.');
     }
 
@@ -182,8 +216,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         user_id: reservation.user_id,
         provider: 'asaas',
         provider_customer_id: customerId,
-        customer_name: customers[0].name,
-        customer_email: customers[0].email,
+        customer_name: customer.name,
+        customer_email: customer.email,
         updated_at: new Date().toISOString(),
       }, { onConflict: 'user_id' });
 
@@ -217,9 +251,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    const remoteSubscription = subscriptions[0];
-    if (remoteSubscription.customer !== customerId) {
-      return jsonError(res, 409, 'A assinatura encontrada pertence a outro cliente Asaas. Nenhuma alteração foi feita.');
+    if (!remoteSubscription) {
+      return jsonError(res, 409, 'A assinatura Asaas não foi confirmada. Nenhuma alteração foi feita.');
     }
     if (typeof remoteSubscription.value !== 'number' || Math.abs(remoteSubscription.value - expectedValue) > 0.001) {
       return jsonError(res, 409, 'O valor da assinatura encontrada diverge do plano reservado. Nenhuma alteração foi feita.');

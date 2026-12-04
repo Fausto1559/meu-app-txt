@@ -98,7 +98,7 @@ export async function processAsaasEvent(input: unknown): Promise<void> {
   const { data: localSubscription, error: subscriptionLookupError } = subscriptionId
     ? await supabase
         .from('subscriptions')
-        .select('id,user_id,plan_key,provider_customer_id')
+        .select('id,user_id,plan_key,provider_customer_id,next_due_date')
         .eq('provider', 'asaas')
         .eq('provider_subscription_id', subscriptionId)
         .maybeSingle()
@@ -148,7 +148,14 @@ export async function processAsaasEvent(input: unknown): Promise<void> {
   };
 
   const periodStart = paymentDate ? new Date(paymentDate) : new Date();
-  const periodEnd = addOneCalendarMonth(periodStart);
+  const nextDueDate = typeof localSubscription.next_due_date === 'string'
+    ? new Date(`${localSubscription.next_due_date}T00:00:00.000Z`)
+    : null;
+  const periodEnd = nextDueDate &&
+      Number.isFinite(nextDueDate.getTime()) &&
+      nextDueDate.getTime() > periodStart.getTime()
+    ? nextDueDate
+    : addOneCalendarMonth(periodStart);
   const { data: transactionResult, error: transactionError } = await supabase.rpc(
     'apply_asaas_payment_event',
     {
