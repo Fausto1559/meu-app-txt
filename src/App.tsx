@@ -78,7 +78,6 @@ type NavTab =
 
 export const STORAGE_KEY_RECORDS = 'copiloto_financeiro_records_v1';
 export const STORAGE_KEY_MACHINES = 'copiloto_financeiro_machines_v1';
-export const STORAGE_KEY_AUTH = 'copiloto_financeiro_auth_v3';
 export const STORAGE_KEY_TRIAL_START = 'copiloto_financeiro_trial_start_v1';
 export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
@@ -116,25 +115,30 @@ export default function App() {
     new URLSearchParams(window.location.search).get('login') === '1'
   );
   const [recoveryPassword, setRecoveryPassword] = useState<string>('');
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' &&
-    window.location.search.includes('admin=1')
-  );
+  // A URL jamais abre ou concede acesso a ferramentas administrativas.
+  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
   useEffect(() => {
     let mounted = true;
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
       if (!mounted) return;
+
+      // Toda mudança de sessão invalida o grant visual anterior.
+      // TOKEN_REFRESHED e USER_UPDATED também forçam nova validação no backend.
       setUserEmail(session?.user?.email ?? null);
       setAuthUserId(session?.user?.id ?? null);
+      setIsAdminAuthorized(false);
+      setIsAdminOwner(false);
+      setAdminRole(null);
+      setIsAdminPanelOpen(false);
+      setAdminValidationVersion((version) => version + 1);
 
-      // Nenhuma permissao administrativa atravessa uma nova autenticacao.
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT') {
-        setIsAdminAuthorized(false);
-        setIsAdminOwner(false);
-        setAdminRole(null);
-        setIsAdminPanelOpen(false);
-        setAdminValidationVersion((version) => version + 1);
+      if (!session) {
+        setCloudReadyUserId(null);
+        setCloudLoadError(null);
+        setActiveNav((current) =>
+          ['escala', 'relatorios-saas', 'webhooks'].includes(current) ? 'painel' : current
+        );
       }
 
       setIsAuthLoading(false);
@@ -154,18 +158,6 @@ export default function App() {
       }
     });
 
-    supabase.auth.getSession().then(({ data, error }) => {
-      if (!mounted) return;
-      if (error) setAuthError('Não foi possível validar sua sessão. Tente novamente.');
-      setUserEmail(data.session?.user?.email ?? null);
-      setAuthUserId(data.session?.user?.id ?? null);
-      setIsAuthLoading(false);
-    }).catch(() => {
-      if (!mounted) return;
-      setAuthError('Não foi possível conectar ao serviço de autenticação.');
-      setIsAuthLoading(false);
-    });
-
     return () => {
       mounted = false;
       authListener.subscription.unsubscribe();
@@ -175,20 +167,41 @@ export default function App() {
   useEffect(() => {
     let cancelled = false;
 
+    const resetAdminNavigation = (includeWebhookTab = true) => {
+      setIsAdminPanelOpen(false);
+      setActiveNav((current) => {
+        const protectedTabs = includeWebhookTab
+          ? ['escala', 'relatorios-saas', 'webhooks']
+          : ['escala', 'relatorios-saas'];
+        return protectedTabs.includes(current) ? 'painel' : current;
+      });
+    };
+
     const validateAdminAccess = async () => {
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
       setAdminRole(null);
-      if (!authUserId) return;
+
+      if (!authUserId) {
+        resetAdminNavigation();
+        return;
+      }
 
       try {
-        const { data } = await supabase.auth.getSession();
-        const accessToken = data.session?.access_token;
-        if (!accessToken) return;
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        const session = data.session;
+        if (
+          sessionError ||
+          !session ||
+          session.user.id !== authUserId ||
+          !session.access_token
+        ) {
+          throw new Error('Sessão ausente, alterada ou expirada.');
+        }
 
         const response = await fetch('/api/admin/me', {
           method: 'GET',
-          headers: { Authorization: `Bearer ${accessToken}` },
+          headers: { Authorization: `Bearer ${session.access_token}` },
           cache: 'no-store',
         });
         const payload = await response.json().catch(() => null);
@@ -197,17 +210,26 @@ export default function App() {
           payload?.ok === true &&
           payload?.admin?.userId === authUserId &&
           ['owner', 'admin', 'support', 'analyst'].includes(payload?.admin?.role);
+        const validOwner = validAdmin && payload?.admin?.role === 'owner';
 
         if (!cancelled) {
           setIsAdminAuthorized(validAdmin);
-          setIsAdminOwner(validAdmin && payload?.admin?.role === 'owner');
+          setIsAdminOwner(validOwner);
           setAdminRole(validAdmin ? payload.admin.role : null);
+
+          if (!validAdmin) {
+            resetAdminNavigation();
+          } else if (!validOwner) {
+            // Admin/support may retain the webhook panel, never owner-only reporting.
+            resetAdminNavigation(false);
+          }
         }
       } catch {
         if (!cancelled) {
           setIsAdminAuthorized(false);
           setIsAdminOwner(false);
           setAdminRole(null);
+          resetAdminNavigation();
         }
       }
     };
@@ -2759,7 +2781,7 @@ export default function App() {
           <AccountantHubView records={records} referenceDate={referenceDate} />
         )}
 
-        {activeNav === 'relatorios-saas' && (
+        {activeNav === 'relatorios-saas' && isAdminOwner && (
           <AdministrativeReportsCenter
             todayISO={todayISO}
             financeReports={cloudReadyUserId === authUserId ? (
