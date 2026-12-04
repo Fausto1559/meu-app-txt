@@ -343,14 +343,15 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
       )}
 
-      {billingReservations.length > 0 && (
-        <section className="rounded-xl border border-amber-500/30 bg-[#0b1120] p-4 space-y-3">
+      <section className="rounded-xl border border-amber-500/30 bg-[#0b1120] p-4 space-y-3">
           <div>
             <h3 className="text-sm font-bold text-amber-300">Reservas de cobrança que exigem conciliação</h3>
             <p className="text-xs text-slate-400">Consulta somente registros pendentes e confere referências exatas no Asaas. Nenhuma cobrança ou assinatura nova é criada por esta ação.</p>
           </div>
           <div className="space-y-2">
-            {billingReservations.map((reservation) => (
+            {billingReservations.length === 0 ? (
+              <p className="text-xs text-slate-400">Nenhuma reserva pendente.</p>
+            ) : billingReservations.map((reservation) => (
               <div key={reservation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#243659] p-3">
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-white">{reservation.planKey} · {formatBRL(Number(reservation.value))} · {reservation.billingType}</div>
@@ -457,7 +458,6 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             </div>
           )}
         </section>
-      )}
 
       {/* Controles de segurança refletidos no código e nas políticas verificadas. */}
       <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-4 space-y-3">
