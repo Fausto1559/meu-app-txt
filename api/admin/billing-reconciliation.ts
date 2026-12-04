@@ -295,7 +295,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const reconciliationAt = new Date().toISOString();
-    const keepReservationOpen = remoteStatus === 'pending' && !paidEventName;
+    // Keep the reservation discoverable until paid state is transactionally applied and verified.
+    const keepReservationOpen = remoteStatus === 'pending';
     const { data: linked, error: linkError } = await supabase
       .from('subscriptions')
       .update({
