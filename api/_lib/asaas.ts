@@ -51,10 +51,21 @@ export async function asaasRequest<T>(
     throw new AsaasApiError('ASAAS_API_KEY contém espaços extras no início ou no fim.', 503);
   }
 
-  const requiredPrefix = environment === 'sandbox' ? '$aact_hmlg_' : '$aact_prod_';
-  if (!apiKey.startsWith(requiredPrefix)) {
+  const sandboxPrefix = '$aact_hmlg_';
+  const productionPrefix = '$aact_prod_';
+  const keyHasKnownEnvironmentPrefix =
+    apiKey.startsWith(sandboxPrefix) || apiKey.startsWith(productionPrefix);
+  const keyBelongsToOtherEnvironment =
+    environment === 'sandbox'
+      ? apiKey.startsWith(productionPrefix)
+      : apiKey.startsWith(sandboxPrefix);
+
+  // New-format keys are checked before network access. Legacy keys generated
+  // before the 2025 prefix rollout remain compatible and are validated by
+  // Asaas against the exact base URL selected above; they never switch URL.
+  if (keyHasKnownEnvironmentPrefix && keyBelongsToOtherEnvironment) {
     throw new AsaasApiError(
-      `ASAAS_API_KEY não corresponde ao ambiente ${environment}. Use uma chave ${environment === 'sandbox' ? 'Sandbox iniciada por $aact_hmlg_' : 'Production iniciada por $aact_prod_'}.`,
+      `ASAAS_API_KEY não corresponde ao ambiente ${environment}. A requisição foi bloqueada antes de chegar ao Asaas.`,
       503,
     );
   }
