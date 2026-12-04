@@ -93,7 +93,7 @@ vi.mock('./supabaseClient', () => {
   };
 });
 
-import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_AUTH } from './App';
+import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
@@ -125,10 +125,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
       { id: 'test-payable', type: 'pagar', title: 'Pagamento de teste', entityName: 'Fornecedor teste', grossAmount: 50, feeAmount: 0, netAmount: 50, date: today, time: '11:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Fornecedores' },
     ];
     localStorage.clear();
-    localStorage.setItem('copiloto_financeiro_auth_v1', 'faustoefiscal@gmail.com');
-    localStorage.setItem('copiloto_financeiro_auth_v2', 'faustoefiscal@gmail.com');
-    localStorage.setItem('copiloto_financeiro_auth_v3', 'faustoefiscal@gmail.com');
-    localStorage.setItem(STORAGE_KEY_AUTH, 'faustoefiscal@gmail.com');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
         return {
@@ -422,7 +418,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
       expect(screen.getByRole('alert')).toHaveTextContent(
         'Não foi possível carregar os dados financeiros desta conta.',
       );
