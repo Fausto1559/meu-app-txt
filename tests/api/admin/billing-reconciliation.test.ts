@@ -202,6 +202,7 @@ describe('POST /api/admin/billing-reconciliation', () => {
           billingType: 'PIX',
         }],
       })
+      .mockResolvedValueOnce({ data: [paidPayment], totalCount: 1 })
       .mockResolvedValueOnce({ data: [paidPayment], totalCount: 1 });
 
     const res = createResponse();
