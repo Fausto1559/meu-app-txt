@@ -2683,7 +2683,7 @@ export default function App() {
           <AccountantHubView records={records} referenceDate={referenceDate} />
         )}
 
-        {activeNav === 'relatorios-saas' && (
+        {activeNav === 'relatorios-saas' && isAdminOwner && (
           <AdministrativeReportsCenter
             todayISO={todayISO}
             financeReports={cloudReadyUserId === authUserId ? (
