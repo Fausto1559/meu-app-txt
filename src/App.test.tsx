@@ -81,7 +81,7 @@ vi.mock('./supabaseClient', () => {
   };
 });
 
-import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_AUTH } from './App';
+import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
@@ -111,10 +111,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
       { id: 'test-payable', type: 'pagar', title: 'Pagamento de teste', entityName: 'Fornecedor teste', grossAmount: 50, feeAmount: 0, netAmount: 50, date: today, time: '11:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Fornecedores' },
     ];
     localStorage.clear();
-    localStorage.setItem('copiloto_financeiro_auth_v1', 'faustoefiscal@gmail.com');
-    localStorage.setItem('copiloto_financeiro_auth_v2', 'faustoefiscal@gmail.com');
-    localStorage.setItem('copiloto_financeiro_auth_v3', 'faustoefiscal@gmail.com');
-    localStorage.setItem(STORAGE_KEY_AUTH, 'faustoefiscal@gmail.com');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
         return {
@@ -268,6 +264,29 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByText('Entrar no Copiloto Financeiro')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
     });
+  });
+
+
+  it('ignora ?admin=1 e dados locais quando não existe sessão Supabase', async () => {
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    window.history.pushState({}, '', '/?admin=1');
+    localStorage.setItem('copiloto_financeiro_auth_v1', 'faustoefiscal@gmail.com');
+    localStorage.setItem('copiloto_financeiro_auth_v2', 'faustoefiscal@gmail.com');
+    localStorage.setItem('copiloto_financeiro_auth_v3', 'faustoefiscal@gmail.com');
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Acessar Versão Administrador/i)).not.toBeInTheDocument();
+    expect(fetch).not.toHaveBeenCalledWith('/api/admin/me', expect.anything());
+    window.history.replaceState({}, '', '/');
   });
 
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
