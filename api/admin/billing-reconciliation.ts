@@ -1,7 +1,8 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAdmin } from '../_lib/adminAuth.js';
 import { getAdminSupabase } from '../_lib/adminSupabase.js';
-import { asaasRequest } from '../_lib/asaas.js';
+import { asaasRequest, getAsaasEnvironment } from '../_lib/asaas.js';
+import { processAsaasEvent } from '../_lib/processAsaasEvent.js';
 
 type AsaasList<T> = { data?: T[]; totalCount?: number };
 type AsaasCustomer = { id?: string; externalReference?: string; name?: string; email?: string };
@@ -13,6 +14,22 @@ type AsaasSubscription = {
   nextDueDate?: string;
   value?: number;
   billingType?: string;
+};
+type AsaasPayment = {
+  id?: string;
+  customer?: string;
+  subscription?: string;
+  externalReference?: string;
+  status?: string;
+  value?: number;
+  billingType?: string;
+  dueDate?: string;
+  paymentDate?: string;
+  clientPaymentDate?: string;
+  confirmedDate?: string;
+  dateCreated?: string;
+  netValue?: number;
+  invoiceUrl?: string;
 };
 
 const PLAN_VALUES: Record<string, number> = {
@@ -37,6 +54,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const authorization = await requireAdmin(req, ['owner']);
   if ('status' in authorization) {
     return jsonError(res, authorization.status, authorization.error);
+  }
+
+  if (getAsaasEnvironment() !== 'sandbox') {
+    return jsonError(res, 409, 'Conciliação bloqueada: esta rota aceita exclusivamente Asaas Sandbox.');
   }
 
   const supabase = getAdminSupabase();
@@ -203,6 +224,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (typeof remoteSubscription.value !== 'number' || Math.abs(remoteSubscription.value - expectedValue) > 0.001) {
       return jsonError(res, 409, 'O valor da assinatura encontrada diverge do plano reservado. Nenhuma alteração foi feita.');
     }
+    if (reservation.provider_subscription_id && reservation.provider_subscription_id !== remoteSubscription.id) {
+      return jsonError(res, 409, 'A assinatura encontrada diverge do vínculo local existente. Nenhuma alteração foi feita.');
+    }
 
     const remoteStatus = remoteSubscription.status === 'ACTIVE'
       ? 'pending'
@@ -215,15 +239,63 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return jsonError(res, 409, 'Status remoto não reconhecido. A reserva foi preservada sem vincular a assinatura.');
     }
 
-    // An ACTIVE Asaas subscription is not proof of a paid invoice.
-    // Entitlement is activated only by apply_asaas_payment_event after
-    // PAYMENT_CONFIRMED or PAYMENT_RECEIVED.
+    // A consulta é somente GET. Busca uma cobrança já existente da assinatura;
+    // nenhuma cobrança, cliente ou assinatura é criada nesta conciliação.
+    let latestMatchingPayment: AsaasPayment | null = null;
+    let paidEventName: 'PAYMENT_CONFIRMED' | 'PAYMENT_RECEIVED' | null = null;
+    if (remoteStatus === 'pending') {
+      const paymentsResult = await asaasRequest<AsaasList<AsaasPayment>>(
+        `/subscriptions/${encodeURIComponent(remoteSubscription.id as string)}/payments?limit=100&offset=0`,
+      );
+      if (Number(paymentsResult?.totalCount || 0) > 100) {
+        return jsonError(res, 409, 'A assinatura possui mais de 100 cobranças. A conciliação automática foi bloqueada para evitar escolher uma cobrança incorreta.');
+      }
+
+      const subscriptionPayments = (paymentsResult?.data || []).filter((item) =>
+        item.id &&
+        item.customer === customerId &&
+        (!item.subscription || item.subscription === remoteSubscription.id),
+      );
+      const paymentTimestamp = (item: AsaasPayment) => {
+        const raw = item.dateCreated || item.dueDate || item.paymentDate || item.confirmedDate || '';
+        const parsed = Date.parse(raw);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+      const orderedPayments = [...subscriptionPayments].sort(
+        (a, b) => (paymentTimestamp(b) ?? -1) - (paymentTimestamp(a) ?? -1),
+      );
+
+      if (orderedPayments.length > 0) {
+        const newestPayment = orderedPayments[0];
+        const newestTimestamp = paymentTimestamp(newestPayment);
+        if (newestTimestamp === null) {
+          return jsonError(res, 409, 'O Asaas não retornou uma data confiável para ordenar as cobranças. Nenhuma alteração foi feita.');
+        }
+        if (orderedPayments.length > 1 && paymentTimestamp(orderedPayments[1]) === newestTimestamp) {
+          return jsonError(res, 409, 'Há cobranças com a mesma data de referência. A conciliação automática foi bloqueada para evitar selecionar a cobrança errada.');
+        }
+        if (
+          newestPayment.externalReference !== externalReference ||
+          typeof newestPayment.value !== 'number' ||
+          Math.abs(newestPayment.value - expectedValue) > 0.001
+        ) {
+          return jsonError(res, 409, 'A cobrança mais recente não corresponde exatamente à referência e ao valor da reserva. Nenhuma alteração foi feita.');
+        }
+
+        latestMatchingPayment = newestPayment;
+        if (newestPayment.status === 'CONFIRMED') paidEventName = 'PAYMENT_CONFIRMED';
+        if (newestPayment.status === 'RECEIVED') paidEventName = 'PAYMENT_RECEIVED';
+      }
+    }
+
     const { error: customerSaveError } = await saveCustomerLink();
     if (customerSaveError) {
       console.error('Falha ao salvar cliente conciliado:', customerSaveError.message);
       return jsonError(res, 503, 'Cliente encontrado no Asaas, mas não foi possível salvar o vínculo local.');
     }
 
+    const reconciliationAt = new Date().toISOString();
+    const keepReservationOpen = remoteStatus === 'pending' && !paidEventName;
     const { data: linked, error: linkError } = await supabase
       .from('subscriptions')
       .update({
@@ -231,8 +303,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         provider_subscription_id: remoteSubscription.id,
         status: remoteStatus,
         next_due_date: remoteSubscription.nextDueDate || null,
-        metadata: { ...reservation.metadata, checkoutReservation: false, checkoutResult: 'reconciled', reconciledAt: new Date().toISOString() },
-        updated_at: new Date().toISOString(),
+        metadata: {
+          ...reservation.metadata,
+          checkoutReservation: keepReservationOpen,
+          checkoutResult: keepReservationOpen ? 'subscription_reconciled_waiting_payment' : 'reconciled',
+          reconciledAt: reconciliationAt,
+        },
+        updated_at: reconciliationAt,
       })
       .eq('id', reservation.id)
       .eq('status', 'pending')
@@ -248,7 +325,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('billing_accounts')
       .update({
         current_subscription_id: reservation.id,
-        updated_at: new Date().toISOString(),
+        updated_at: reconciliationAt,
       })
       .eq('user_id', reservation.user_id)
       .select('user_id')
@@ -259,14 +336,125 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return jsonError(res, 503, 'Assinatura conciliada, mas falta atualizar o vínculo da conta.');
     }
 
+    if (!latestMatchingPayment || !paidEventName) {
+      return res.status(200).json({
+        ok: true,
+        reconciled: true,
+        customerLinked: true,
+        subscriptionLinked: true,
+        subscriptionStatus: remoteStatus,
+        paymentReconciled: false,
+        accessActivated: false,
+        reason: latestMatchingPayment ? 'latest_payment_not_paid' : 'payment_not_found',
+        message: latestMatchingPayment
+          ? `Cliente e assinatura vinculados. A cobrança mais recente está com status ${latestMatchingPayment.status || 'desconhecido'}; a reserva permanece aberta para nova conferência. Nenhum acesso pago foi liberado.`
+          : 'Cliente e assinatura vinculados. Nenhuma cobrança correspondente foi localizada; a reserva permanece aberta para nova conferência. Nenhum acesso pago foi liberado.',
+      });
+    }
+
+    // O Asaas confirmou/recebeu a cobrança em sua consulta GET. Converte esse
+    // estado remoto em um evento interno de conciliação e reutiliza a mesma
+    // transação idempotente que o webhook usa para gravar pagamento e acesso.
+    const reconciliationEvent = {
+      id: `admin-reconciliation:${latestMatchingPayment.id}:${latestMatchingPayment.status}`,
+      event: paidEventName,
+      dateCreated: reconciliationAt,
+      subscription: { id: remoteSubscription.id, customer: customerId },
+      payment: {
+        ...latestMatchingPayment,
+        subscription: remoteSubscription.id,
+        customer: customerId,
+      },
+    };
+
+    try {
+      await processAsaasEvent(reconciliationEvent);
+    } catch (error) {
+      console.error('Falha ao aplicar pagamento confirmado na conciliação:', error instanceof Error ? error.message : 'erro desconhecido');
+      return jsonError(res, 503, 'O pagamento foi confirmado no Asaas, mas a aplicação local não foi concluída. A reserva foi preservada para nova tentativa.');
+    }
+
+    const [
+      appliedSubscriptionResult,
+      appliedAccountResult,
+      appliedPaymentResult,
+    ] = await Promise.all([
+      supabase.from('subscriptions')
+        .select('id,status')
+        .eq('id', reservation.id)
+        .eq('user_id', reservation.user_id)
+        .maybeSingle(),
+      supabase.from('billing_accounts')
+        .select('access_status,current_subscription_id')
+        .eq('user_id', reservation.user_id)
+        .maybeSingle(),
+      supabase.from('payments')
+        .select('provider_payment_id,status')
+        .eq('provider', 'asaas')
+        .eq('provider_payment_id', latestMatchingPayment.id)
+        .maybeSingle(),
+    ]);
+
+    if (
+      appliedSubscriptionResult.error ||
+      appliedAccountResult.error ||
+      appliedPaymentResult.error
+    ) {
+      console.error('Falha ao verificar o resultado da conciliação de pagamento.');
+      return jsonError(res, 503, 'A aplicação foi solicitada, mas não foi possível verificar o resultado local. Consulte novamente antes de repetir.');
+    }
+
+    const expectedPaidStatus = paidEventName === 'PAYMENT_RECEIVED' ? 'received' : 'confirmed';
+    const accessActivated =
+      appliedSubscriptionResult.data?.status === 'active' &&
+      appliedAccountResult.data?.access_status === 'active' &&
+      appliedAccountResult.data?.current_subscription_id === reservation.id &&
+      appliedPaymentResult.data?.provider_payment_id === latestMatchingPayment.id &&
+      appliedPaymentResult.data?.status === expectedPaidStatus;
+
+    if (!accessActivated) {
+      return res.status(409).json({
+        ok: false,
+        reconciled: true,
+        paymentReconciled: false,
+        accessActivated: false,
+        reason: 'payment_not_applied',
+        message: 'A cobrança paga foi localizada, mas a regra transacional não confirmou a liberação do acesso. A reserva não foi encerrada; nenhuma liberação manual foi feita.',
+      });
+    }
+
+    const { error: finalizeError } = await supabase
+      .from('subscriptions')
+      .update({
+        metadata: {
+          ...reservation.metadata,
+          checkoutReservation: false,
+          checkoutResult: 'payment_reconciled',
+          reconciledAt: reconciliationAt,
+          reconciledPaymentId: latestMatchingPayment.id,
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', reservation.id)
+      .eq('user_id', reservation.user_id)
+      .eq('status', 'active');
+
+    if (finalizeError) {
+      console.error('Falha ao concluir metadados da conciliação:', finalizeError.message);
+      return jsonError(res, 503, 'O acesso foi validado, mas não foi possível finalizar os metadados da reserva.');
+    }
+
     return res.status(200).json({
       ok: true,
       reconciled: true,
       customerLinked: true,
       subscriptionLinked: true,
-      subscriptionStatus: remoteStatus,
-      accessActivated: false,
-      message: 'Cliente e assinatura foram vinculados. O acesso pago continuará bloqueado até a confirmação do pagamento pelo webhook.',
+      paymentReconciled: true,
+      paymentId: latestMatchingPayment.id,
+      paymentStatus: latestMatchingPayment.status,
+      subscriptionStatus: 'active',
+      accessActivated: true,
+      message: 'Pagamento confirmado no Asaas, cobrança registrada localmente e acesso pago validado pela transação do banco.',
     });
   } catch (error) {
     console.error('Falha na conciliação Asaas:', error instanceof Error ? error.message : 'erro desconhecido');
