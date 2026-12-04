@@ -100,6 +100,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   };
   beforeEach(() => {
+    mockSupabaseAuth.getSession.mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'test-access-token',
+          user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
+        },
+      },
+      error: null,
+    });
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
     mockHoldCloudLoad.current = false;
