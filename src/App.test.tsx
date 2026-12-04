@@ -427,7 +427,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     mockCloudLoadError.current = false;
     fireEvent.click(screen.getByRole('button', { name: /Tentar sincronizar novamente/i }));
 
-    await waitForAppReady();
     await waitFor(() => {
       expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
     });
