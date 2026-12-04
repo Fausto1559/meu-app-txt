@@ -134,14 +134,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const subscriptionReference = encodeURIComponent(externalReference);
 
   try {
-    const [customerResult, subscriptionResult] = await Promise.all([
-      asaasRequest<AsaasList<AsaasCustomer>>(
-        `/customers?externalReference=${customerReference}&limit=100&offset=0`,
-      ),
-      asaasRequest<AsaasList<AsaasSubscription>>(
-        `/subscriptions?externalReference=${subscriptionReference}&limit=100&offset=0&includeDeleted=true`,
-      ),
-    ]);
+    const customerResult = await asaasRequest<AsaasList<AsaasCustomer>>(
+      `/customers?externalReference=${customerReference}&limit=100&offset=0`,
+    );
     const referenceCustomers = (customerResult?.data || []).filter(
       (item) => item.id && item.externalReference === reservation.user_id,
     );
@@ -155,6 +150,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    const subscriptionResult = await asaasRequest<AsaasList<AsaasSubscription>>(
+      `/subscriptions?externalReference=${subscriptionReference}&limit=100&offset=0&includeDeleted=true`,
+    );
     const subscriptions = (subscriptionResult?.data || []).filter(
       (item) => item.id && item.externalReference === externalReference,
     );
