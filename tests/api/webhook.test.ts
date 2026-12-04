@@ -500,6 +500,6 @@ describe('POST /api/webhook duplicate idempotency', () => {
     expect(mockProcessAsaasEvent).toHaveBeenCalledOnce();
     const claim = operations.find((item) => item.operation === 'update');
     expect(claim?.payload?.attempts).toBe(3);
-    expect(claim?.filters).toContainEqual(['processing_status', 'failed']);
+    expect(claim?.filters).toContainEqual(['processing_status', ['failed']]);
   });
 });
