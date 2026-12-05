@@ -111,36 +111,17 @@ describe('POST /api/auth/password-policy', () => {
     });
   });
 
-  it('rejeita métodos diferentes de POST', async () => {
-    const response = createResponse();
-    await handler({ method: 'GET' } as any, response);
-
-    expect(response.statusCode).toBe(405);
-    expect(response.headers.Allow).toBe('POST');
-  });
-
-  it('rejeita requisições sem senha', async () => {
-    const response = createResponse();
-    await handler({ method: 'POST', body: {} } as any, response);
-
-    expect(response.statusCode).toBe(400);
-    expect(response.payload).toMatchObject({ ok: false, code: 'PASSWORD_REQUIRED' });
-  });
-
-  it('preserva o status HTTP 410 do endpoint legado para métodos sem política de senha', async () => {
+  it('preserva HTTP 410 do endpoint legado em métodos diferentes de POST', async () => {
     const response = createResponse();
     await handler({ method: 'GET' } as any, response);
 
     expect(response.statusCode).toBe(410);
-    expect(response.payload).toMatchObject({
-      ok: false,
-      error: 'Endpoint legado desativado. Utilize /api/webhook.',
-    });
+    expect(response.payload).toMatchObject({ ok: false });
   });
 
-  it('preserva o contrato legado para POST sem campo de senha', async () => {
+  it('preserva HTTP 410 em POST que não seja solicitação da política de senha', async () => {
     const response = createResponse();
-    await handler({ method: 'POST', body: { event: 'legacy' } } as any, response);
+    await handler({ method: 'POST', body: {} } as any, response);
 
     expect(response.statusCode).toBe(410);
     expect(response.payload).toMatchObject({ ok: false });

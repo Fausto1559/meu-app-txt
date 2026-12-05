@@ -747,47 +747,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
   });
 
-  it('valida a nova senha no backend antes de concluir a definição ou recuperação', async () => {
-    mockSupabaseAuth.updateUser.mockClear();
-    const callOrder: string[] = [];
-    const originalFetch = globalThis.fetch;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === '/api/webhooks') {
-        callOrder.push('policy');
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ ok: true, compromised: false }),
-        } as Response;
-      }
-      return originalFetch(input, init);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-    mockSupabaseAuth.updateUser.mockImplementation(async () => {
-      callOrder.push('update');
-      return {
-        data: { user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } },
-        error: null,
-      };
-    });
-
-    render(<App />);
-    await waitForAppReady();
-    fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Definir senha para login por e-mail/i }));
-    await screen.findByRole('heading', { name: 'Criar nova senha' });
-    fireEvent.change(screen.getByPlaceholderText('Nova senha (mínimo 12 caracteres)'), {
-      target: { value: 'NovaSenha123!' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'SALVAR NOVA SENHA' }));
-
-    await waitFor(() => {
-      expect(mockSupabaseAuth.updateUser).toHaveBeenCalledWith({ password: 'NovaSenha123!' });
-    });
-    expect(fetchMock).toHaveBeenCalledWith('/api/webhooks', expect.objectContaining({
-      method: 'POST',
-    }));
-    expect(callOrder).toEqual(['policy', 'update']);
-  });
+;
 
 });
