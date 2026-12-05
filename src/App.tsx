@@ -44,6 +44,7 @@ import { WebhookSaasPanel } from './components/WebhookSaasPanel';
 import AdministrativeReportsCenter from './components/AdministrativeReportsCenter';
 import { BillingCheckoutModal } from './components/BillingCheckoutModal';
 import { supabase } from './supabaseClient';
+import { enforcePasswordPolicy } from './utils/passwordSecurity';
 import { setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
   CardMachine,
@@ -520,12 +521,13 @@ export default function App() {
     setAuthError(null);
     setAuthNotice(null);
     const email = loginEmail.trim().toLowerCase();
-    if (!email || loginPassword.length < 8) {
-      setAuthError('Informe um e-mail válido e uma senha com pelo menos 8 caracteres.');
+    if (!email || loginPassword.length < 12) {
+      setAuthError('Informe um e-mail válido e uma senha com pelo menos 12 caracteres.');
       return;
     }
     setIsAuthBusy(true);
     try {
+      await enforcePasswordPolicy(loginPassword);
       const { data, error } = await supabase.auth.signUp({
         email,
         password: loginPassword,
@@ -571,12 +573,13 @@ export default function App() {
     e.preventDefault();
     setAuthError(null);
     setAuthNotice(null);
-    if (recoveryPassword.length < 8) {
-      setAuthError('A nova senha deve ter pelo menos 8 caracteres.');
+    if (recoveryPassword.length < 12) {
+      setAuthError('A nova senha deve ter pelo menos 12 caracteres.');
       return;
     }
     setIsAuthBusy(true);
     try {
+      await enforcePasswordPolicy(recoveryPassword);
       const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
       if (error) throw error;
       setIsRecoveryMode(false);
@@ -1229,7 +1232,8 @@ export default function App() {
         <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 space-y-4">
           <h1 className="text-xl font-extrabold">Criar nova senha</h1>
           <p className="text-sm text-slate-300">Digite uma nova senha para sua conta.</p>
-          <input type="password" required minLength={8} autoComplete="new-password" value={recoveryPassword} onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="Nova senha (mínimo 8 caracteres)" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white" />
+          <input type="password" required minLength={12} autoComplete="new-password" value={recoveryPassword} onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="Nova senha (mínimo 12 caracteres)" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white" />
+          <p className="text-xs text-slate-400">Use 12 ou mais caracteres, com letra maiúscula, minúscula, número e símbolo. A senha também será verificada contra vazamentos conhecidos.</p>
           {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
           {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
           <button type="submit" disabled={isAuthBusy} className="w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-extrabold disabled:opacity-50">{isAuthBusy ? 'SALVANDO...' : 'SALVAR NOVA SENHA'}</button>
@@ -1403,11 +1407,12 @@ export default function App() {
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
                       <div className="relative">
-                        <input type={isPasswordVisible ? 'text' : 'password'} required minLength={isSignUpMode ? 8 : undefined} autoComplete={isSignUpMode ? 'new-password' : 'current-password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder={isSignUpMode ? 'Crie uma senha (mínimo 8 caracteres)' : 'Digite sua senha'} className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                        <input type={isPasswordVisible ? 'text' : 'password'} required minLength={isSignUpMode ? 12 : undefined} autoComplete={isSignUpMode ? 'new-password' : 'current-password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder={isSignUpMode ? 'Crie uma senha (mínimo 12 caracteres)' : 'Digite sua senha'} className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
                         <button type="button" onClick={() => setIsPasswordVisible((visible) => !visible)} aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={isPasswordVisible} className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white" tabIndex={0}>
                           {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                         </button>
                       </div>
+                      {isSignUpMode && <p className="mt-2 text-[11px] text-slate-400">Use 12 ou mais caracteres, com letra maiúscula, minúscula, número e símbolo. A senha também será verificada contra vazamentos conhecidos.</p>}
                     </div>
                     {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
                     {authNotice && <p role="status" className="text-xs text-emerald-300">{authNotice}</p>}
