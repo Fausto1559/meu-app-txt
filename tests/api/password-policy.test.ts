@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import handler from '../../api/auth/password-policy';
+import handler from '../../api/webhooks';
 
 function createResponse() {
   const response: any = {
@@ -126,4 +126,24 @@ describe('POST /api/auth/password-policy', () => {
     expect(response.statusCode).toBe(400);
     expect(response.payload).toMatchObject({ ok: false, code: 'PASSWORD_REQUIRED' });
   });
+
+  it('preserva o status HTTP 410 do endpoint legado para métodos sem política de senha', async () => {
+    const response = createResponse();
+    await handler({ method: 'GET' } as any, response);
+
+    expect(response.statusCode).toBe(410);
+    expect(response.payload).toMatchObject({
+      ok: false,
+      error: 'Endpoint legado desativado. Utilize /api/webhook.',
+    });
+  });
+
+  it('preserva o contrato legado para POST sem campo de senha', async () => {
+    const response = createResponse();
+    await handler({ method: 'POST', body: { event: 'legacy' } } as any, response);
+
+    expect(response.statusCode).toBe(410);
+    expect(response.payload).toMatchObject({ ok: false });
+  });
+
 });

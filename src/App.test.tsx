@@ -714,7 +714,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     const originalFetch = globalThis.fetch;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === '/api/auth/password-policy') {
+      if (String(input) === '/api/webhooks') {
         return {
           ok: false,
           status: 409,
@@ -741,7 +741,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: 'CRIAR MINHA CONTA' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(/vazamentos conhecidos/i);
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/password-policy', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('/api/webhooks', expect.objectContaining({
       method: 'POST',
     }));
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
@@ -752,7 +752,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     const callOrder: string[] = [];
     const originalFetch = globalThis.fetch;
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === '/api/auth/password-policy') {
+      if (String(input) === '/api/webhooks') {
         callOrder.push('policy');
         return {
           ok: true,
@@ -784,7 +784,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await waitFor(() => {
       expect(mockSupabaseAuth.updateUser).toHaveBeenCalledWith({ password: 'NovaSenha123!' });
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/password-policy', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('/api/webhooks', expect.objectContaining({
       method: 'POST',
     }));
     expect(callOrder).toEqual(['policy', 'update']);

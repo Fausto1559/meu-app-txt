@@ -1,4 +1,4 @@
-const PASSWORD_POLICY_ENDPOINT = '/api/auth/password-policy';
+const PASSWORD_POLICY_ENDPOINT = '/api/webhooks';
 
 type PasswordPolicyResponse = {
   ok?: boolean;

@@ -16,7 +16,7 @@ describe('enforcePasswordPolicy', () => {
 
     await expect(enforcePasswordPolicy('SenhaForte123!')).resolves.toBeUndefined();
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/auth/password-policy', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('/api/webhooks', expect.objectContaining({
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',
