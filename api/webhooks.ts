@@ -1,4 +1,8 @@
-import { createHash } from 'node:crypto';
+import * as nodeCrypto from 'node:crypto';
+
+const createHash = (nodeCrypto as unknown as {
+  createHash: (algorithm: string) => { update(value: string, encoding: string): { digest(encoding: string): string } };
+}).createHash;
 
 const HIBP_RANGE_ENDPOINT = 'https://api.pwnedpasswords.com/range/';
 const HIBP_TIMEOUT_MS = 8_000;
