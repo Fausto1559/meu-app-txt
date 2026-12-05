@@ -330,6 +330,11 @@ export default function App() {
     typeof navigator !== 'undefined' &&
     /jsdom|node/i.test(navigator.userAgent || '');
   const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(() => {
+    // ?lgpd=1 força a visualização do termo sem apagar o consentimento salvo.
+    const forceReview = typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('lgpd') === '1';
+    if (forceReview) return null;
+
     const saved = localStorage.getItem('copiloto_lgpd_consent_v1');
     if (saved) return saved;
     return isAutomatedTestEnv ? 'TEST_ENV_AUTO_CONSENT' : null;
@@ -366,6 +371,16 @@ export default function App() {
     const stamp = new Date().toLocaleString('pt-BR');
     localStorage.setItem('copiloto_lgpd_consent_v1', stamp);
     setLgpdAcceptedAt(stamp);
+
+    // A intenção de revisão vale para esta abertura; após a decisão,
+    // removemos o parâmetro para que o termo não reapareça em cada recarga.
+    const currentUrl = new URL(window.location.href);
+    currentUrl.searchParams.delete('lgpd');
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${currentUrl.pathname}${currentUrl.search}${currentUrl.hash}`
+    );
   };
 
   const handleReviewLgpdModal = () => {

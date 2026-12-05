@@ -749,4 +749,24 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
 ;
 
+
+  it('abre o termo LGPD por ?lgpd=1 mesmo quando existe consentimento salvo', async () => {
+    localStorage.setItem('copiloto_lgpd_consent_v1', 'CONSENTIMENTO_ANTERIOR');
+    window.history.replaceState({}, '', '/?lgpd=1');
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \(LGPD\)/i,
+      }),
+    ).toBeInTheDocument();
+
+    // Apenas revisar o termo não revoga nem substitui o registro anterior.
+    expect(localStorage.getItem('copiloto_lgpd_consent_v1')).toBe('CONSENTIMENTO_ANTERIOR');
+    expect(new URLSearchParams(window.location.search).get('lgpd')).toBe('1');
+
+    window.history.replaceState({}, '', '/');
+  });
+
 });
