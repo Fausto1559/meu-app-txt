@@ -861,7 +861,7 @@ export default function App() {
                   {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
                   <button type="submit" disabled={isAuthBusy}
                     className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                    {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'ENVIAR LINK DE CONFIRMAÇÃO' : 'ENTRAR'}
+                    {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'CRIAR CONTA' : 'ENTRAR'}
                   </button>
                   <div className="flex flex-wrap justify-center gap-3 text-xs">
                     <button type="button" onClick={() => { setIsSignUpMode((v) => !v); setAuthError(null); setAuthNotice(null); }}
