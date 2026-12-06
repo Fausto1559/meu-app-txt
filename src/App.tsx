@@ -87,7 +87,9 @@ export default function App() {
   const [isAuthBusy, setIsAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [isSignUpMode, setIsSignUpMode] = useState(true);
+  const [isSignUpMode, setIsSignUpMode] = useState<boolean>(() =>
+    typeof window === 'undefined' || new URLSearchParams(window.location.search).get('login') !== '1'
+  );
   const [isRecoveryMode, setIsRecoveryMode] = useState(false);
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [loginEmail, setLoginEmail] = useState<string>('');

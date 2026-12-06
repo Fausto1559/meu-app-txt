@@ -233,6 +233,25 @@ describe('App.tsx - 100% Cobertura Total', () => {
   }, 30000);
 
 
+  it('6 - abre diretamente o modo de login ao acessar ?login=1', async () => {
+    vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    }) as any);
+    window.history.replaceState({}, '', '/?login=1');
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Digite sua senha/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^ENTRAR$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Esqueci minha senha/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /CRIAR CONTA E ENVIAR LINK/i })).not.toBeInTheDocument();
+
+    window.history.replaceState({}, '', '/');
+  }, 30000);
+
   it('6 - bloqueia sessão do Supabase quando o e-mail ainda não foi confirmado', async () => {
     vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
       callback('INITIAL_SESSION', {
