@@ -218,7 +218,20 @@ export default function App() {
 
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      setUserEmail(session?.user?.email ?? null);
+      const authUser = session?.user;
+      const emailConfirmed = Boolean(authUser?.email_confirmed_at || authUser?.confirmed_at);
+
+      if (authUser?.email && !emailConfirmed) {
+        setUserEmail(null);
+        setAuthNotice('Seu e-mail ainda não foi confirmado. Abra o link enviado para sua caixa de entrada antes de acessar o painel.');
+        // Evita manter uma sessão autenticada sem confirmação de e-mail.
+        if (session) {
+          void Promise.resolve().then(() => supabase.auth.signOut());
+        }
+      } else {
+        setUserEmail(authUser?.email ?? null);
+      }
+
       setIsAuthLoading(false);
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecoveryMode(true);
@@ -258,7 +271,10 @@ export default function App() {
       const { error } = await supabase.auth.signInWithPassword({ email, password: loginPassword });
       if (error) throw error;
     } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.');
+      const message = error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.';
+      setAuthError(/email not confirmed/i.test(message)
+        ? 'Seu e-mail ainda não foi confirmado. Abra o link enviado para sua caixa de entrada antes de entrar.'
+        : message);
     } finally {
       setIsAuthBusy(false);
     }
