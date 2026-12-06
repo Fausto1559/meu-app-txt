@@ -1,0 +1,76 @@
+name: HIBP Preview integration smoke test
+
+on:
+  push:
+    branches:
+      - integracao/hibrida-hibp-supabase-free-2026-12-06
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hibp-preview-smoke
+  cancel-in-progress: false
+
+jobs:
+  preview-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wait for the branch Preview and verify public login assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app"
+          ready=0
+          for attempt in $(seq 1 36); do
+            status="$(curl --silent --show-error --output /tmp/login.html --write-out '%{http_code}' "$BASE/?login=1" || true)"
+            if [ "$status" = "200" ]; then ready=1; break; fi
+            sleep 5
+          done
+          test "$ready" = "1"
+          asset="$(grep -oE '/assets/[^"]+\.js' /tmp/login.html | head -n 1)"
+          test -n "$asset"
+          curl --fail --silent --show-error "$BASE$asset" -o /tmp/app.js
+          grep -q 'eerqeimqzkgdpvutjfhm\.supabase\.co' /tmp/app.js
+          grep -q 'Entrar no Copiloto Financeiro' /tmp/app.js
+          echo "Preview login page and homologation Supabase URL are present."
+
+      - name: Verify password-policy route method contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app"
+          status="$(curl --silent --show-error --output /tmp/get.json --dump-header /tmp/get.headers --write-out '%{http_code}' "$BASE/api/password-policy")"
+          test "$status" = "405"
+          grep -qi '^allow: POST' /tmp/get.headers
+          grep -q 'METHOD_NOT_ALLOWED' /tmp/get.json
+          echo "Password-policy route is deployed and accepts POST only."
+
+      - name: Verify weak passwords are rejected before HIBP lookup
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app"
+          status="$(curl --silent --show-error --output /tmp/weak.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' --data '{"password":"weak"}' "$BASE/api/password-policy")"
+          test "$status" = "400"
+          grep -q 'WEAK_PASSWORD' /tmp/weak.json
+          echo "Weak password rejected."
+
+      - name: Verify HIBP range lookup accepts a strong unique password
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app"
+          password="Aa1!$(openssl rand -hex 24)"
+          payload="$(jq -n --arg password "$password" '{password: $password}')"
+          status="$(curl --silent --show-error --max-time 20 --output /tmp/hibp.json --write-out '%{http_code}' \
+            -H 'Content-Type: application/json' --data "$payload" "$BASE/api/password-policy" || true)"
+          unset password payload
+          if [ "$status" != "200" ] || ! jq -e '.ok == true and .compromised == false' /tmp/hibp.json >/dev/null; then
+            echo "HIBP integration did not return a successful safe-password decision."
+            jq -c '{ok,code,message}' /tmp/hibp.json 2>/dev/null || true
+            exit 1
+          fi
+          echo "Live HIBP range lookup passed for a generated, non-user password. Secret omitted from logs."
