@@ -235,7 +235,26 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   }, 30000);
 
-  it('6 - bloqueia sessão do Supabase quando o e-mail ainda não foi confirmado', async () => {
+  it('6 - abre diretamente a tela de login ao acessar ?login=1', async () => {
+    vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    }) as any);
+    window.history.replaceState({}, '', '/?login=1');
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByTestId('email-login-card')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Seu e-mail/i)).toHaveAttribute('type', 'email');
+    expect(screen.getByRole('button', { name: /ENTRAR COM LINK DE E-MAIL/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Vídeo \(15s\)/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/senha/i)).not.toBeInTheDocument();
+
+    window.history.replaceState({}, '', '/');
+  }, 30000);
+
+  it('7 - bloqueia sessão do Supabase quando o e-mail ainda não foi confirmado', async () => {
     vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
       callback('INITIAL_SESSION', {
         user: { id: 'pending-user', email: 'pendente@example.com' },
