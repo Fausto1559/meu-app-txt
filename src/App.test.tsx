@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const {
   mockSupabaseAuth,
+  mockSetAuthSession,
   mockCloudLoadError,
   mockCloudRecords,
   mockUpsertError,
@@ -43,6 +44,9 @@ const {
   };
   return {
     mockSupabaseAuth: auth,
+    mockSetAuthSession: (event: string, nextSession: { user: { id: string; email: string } } | null) => {
+      authListener?.(event, nextSession);
+    },
     mockCloudLoadError: cloudLoadError,
     mockCloudRecords: cloudRecords,
     mockUpsertError: upsertError,
@@ -126,6 +130,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
     ];
     localStorage.clear();
     sessionStorage.clear();
+    localStorage.setItem(
+      'copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596',
+      'TEST_ENV_AUTO_CONSENT',
+    );
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
         return {
@@ -808,6 +816,59 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(localStorage.getItem('copiloto_lgpd_consent_v1')).toBe('CONSENTIMENTO_ANTERIOR');
     expect(sessionStorage.getItem('copiloto_force_lgpd_review_v1')).toBe('1');
+  });
+
+
+  it('não reutiliza o aceite de uma conta para outra conta no mesmo navegador', async () => {
+    localStorage.setItem('copiloto_lgpd_consent_v1', 'ACEITE_GLOBAL_ANTIGO');
+
+    render(<App />);
+    await waitForAppReady();
+
+    act(() => {
+      mockSetAuthSession('SIGNED_IN', {
+        user: { id: 'new-google-account-0002', email: 'nova-conta@example.com' },
+      });
+    });
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \(LGPD\)/i,
+      }),
+    ).toBeInTheDocument();
+
+    expect(
+      localStorage.getItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596'),
+    ).toBe('TEST_ENV_AUTO_CONSENT');
+    expect(localStorage.getItem('copiloto_lgpd_consent_v1:new-google-account-0002')).toBeNull();
+  });
+
+  it('grava o aceite somente para a conta autenticada e remove a chave global antiga', async () => {
+    localStorage.setItem('copiloto_lgpd_consent_v1', 'ACEITE_GLOBAL_ANTIGO');
+    window.history.replaceState({}, '', '/?lgpd=1');
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \(LGPD\)/i,
+      }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', {
+      name: /Li e Concordo com a Proteção de Dados \(LGPD\)/i,
+    }));
+
+    await waitFor(() => {
+      expect(
+        localStorage.getItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596'),
+      ).not.toBeNull();
+    });
+    expect(localStorage.getItem('copiloto_lgpd_consent_v1')).toBeNull();
+    expect(localStorage.getItem('copiloto_force_lgpd_review_v1')).toBeNull();
+    expect(sessionStorage.getItem('copiloto_force_lgpd_review_v1')).toBeNull();
+
+    window.history.replaceState({}, '', '/');
   });
 
 });

@@ -83,6 +83,38 @@ export const STORAGE_KEY_TRIAL_START = 'copiloto_financeiro_trial_start_v1';
 export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
 
+const LGPD_CONSENT_STORAGE_KEY_PREFIX = 'copiloto_lgpd_consent_v1:';
+const LEGACY_LGPD_CONSENT_STORAGE_KEY = 'copiloto_lgpd_consent_v1';
+const LGPD_FORCE_REVIEW_STORAGE_KEY = 'copiloto_force_lgpd_review_v1';
+
+function getUserLgpdConsentStorageKey(userId: string): string {
+  return LGPD_CONSENT_STORAGE_KEY_PREFIX + userId;
+}
+
+/** Preserve the explicit LGPD review request across Google's full-page OAuth redirect. */
+function hasPendingLgpdReviewRequest(): boolean {
+  if (typeof window === 'undefined') return false;
+  const requestedByUrl = new URLSearchParams(window.location.search).get('lgpd') === '1';
+  let requestedByLocalStorage = false;
+  let requestedBySessionStorage = false;
+
+  try {
+    if (requestedByUrl) window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+    requestedByLocalStorage = window.localStorage.getItem(LGPD_FORCE_REVIEW_STORAGE_KEY) === '1';
+  } catch {
+    // Fall back to sessionStorage and the URL.
+  }
+
+  try {
+    if (requestedByUrl) window.sessionStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+    requestedBySessionStorage = window.sessionStorage.getItem(LGPD_FORCE_REVIEW_STORAGE_KEY) === '1';
+  } catch {
+    // Storage may be disabled by the browser.
+  }
+
+  return requestedByUrl || requestedByLocalStorage || requestedBySessionStorage;
+}
+
 export default function App() {
   const todayISO = useMemo(() => toISODate(new Date()), []);
   const [referenceDate, setReferenceDate] = useState<string>(todayISO);
@@ -127,7 +159,22 @@ export default function App() {
       // Toda mudança de sessão invalida o grant visual anterior.
       // TOKEN_REFRESHED e USER_UPDATED também forçam nova validação no backend.
       setUserEmail(session?.user?.email ?? null);
-      setAuthUserId(session?.user?.id ?? null);
+      const sessionUserId = session?.user?.id ?? null;
+      setAuthUserId(sessionUserId);
+
+      if (!sessionUserId || hasPendingLgpdReviewRequest()) {
+        setLgpdAcceptedAt(null);
+      } else {
+        try {
+          setLgpdAcceptedAt(
+            window.localStorage.getItem(getUserLgpdConsentStorageKey(sessionUserId))
+          );
+        } catch {
+          // Fail closed: without a readable account-specific record, show the term.
+          setLgpdAcceptedAt(null);
+        }
+      }
+
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
       setAdminRole(null);
@@ -329,27 +376,8 @@ export default function App() {
   const isAutomatedTestEnv =
     typeof navigator !== 'undefined' &&
     /jsdom|node/i.test(navigator.userAgent || '');
-  const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(() => {
-    // ?lgpd=1 força a revisão e preserva essa intenção durante o redirecionamento OAuth.
-    let forceReview = false;
-    if (typeof window !== 'undefined') {
-      forceReview = new URLSearchParams(window.location.search).get('lgpd') === '1';
-      try {
-        if (forceReview) {
-          window.sessionStorage.setItem('copiloto_force_lgpd_review_v1', '1');
-        } else {
-          forceReview = window.sessionStorage.getItem('copiloto_force_lgpd_review_v1') === '1';
-        }
-      } catch {
-        // O redirectTo também carrega ?lgpd=1 para cobrir navegadores sem sessionStorage.
-      }
-    }
-    if (forceReview) return null;
-
-    const saved = localStorage.getItem('copiloto_lgpd_consent_v1');
-    if (saved) return saved;
-    return isAutomatedTestEnv ? 'TEST_ENV_AUTO_CONSENT' : null;
-  });
+  // Consentimento é carregado no evento de autenticação, sempre por ID de usuário.
+  const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(null);
   const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(() =>
     localStorage.getItem('copiloto_saas_analytics_optin_v1') === 'true'
   );
@@ -376,17 +404,25 @@ export default function App() {
   }, [isTrialExpiredDay31, authUserId, lgpdAcceptedAt]);
 
   const handleAcceptLgpd = async () => {
+    if (!authUserId) {
+      setAuthError('Entre na sua conta antes de registrar o aceite do termo LGPD.');
+      return;
+    }
     if (!isAutomatedTestEnv) {
       await setSaasTelemetryConsent(analyticsConsent);
     }
     const stamp = new Date().toLocaleString('pt-BR');
-    localStorage.setItem('copiloto_lgpd_consent_v1', stamp);
-    setLgpdAcceptedAt(stamp);
     try {
-      window.sessionStorage.removeItem('copiloto_force_lgpd_review_v1');
+      localStorage.setItem(getUserLgpdConsentStorageKey(authUserId), stamp);
+      // A antiga chave global nunca pode autorizar outra conta no mesmo navegador.
+      localStorage.removeItem(LEGACY_LGPD_CONSENT_STORAGE_KEY);
+      localStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY);
+      sessionStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY);
     } catch {
-      // A aceitação também é registrada em localStorage.
+      setAuthError('Não foi possível salvar seu aceite neste navegador. Verifique o armazenamento e tente novamente.');
+      return;
     }
+    setLgpdAcceptedAt(stamp);
 
     // A intenção de revisão vale para esta abertura; após a decisão,
     // removemos o parâmetro para que o termo não reapareça em cada recarga.
@@ -400,6 +436,12 @@ export default function App() {
   };
 
   const handleReviewLgpdModal = () => {
+    try {
+      localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+      sessionStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+    } catch {
+      // O gate em memória continua abrindo nesta visita.
+    }
     setLgpdAcceptedAt(null);
   };
 
@@ -513,6 +555,8 @@ export default function App() {
       const oauthRedirect = new URL(window.location.origin);
       if (new URLSearchParams(window.location.search).get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
+        window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+        window.sessionStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
       }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
