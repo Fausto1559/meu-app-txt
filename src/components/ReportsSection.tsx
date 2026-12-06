@@ -79,6 +79,7 @@ type SubscriptionReportStatus =
   | 'unavailable';
 
 interface ReportsSectionProps {
+  userId?: string | null;
   subscription: SubscriptionReportDetails | null;
   subscriptionStatus: SubscriptionReportStatus;
   subscriptionError: string | null;
@@ -169,6 +170,7 @@ const MATRIX_CONFIG: {
 ];
 
 export const ReportsSection: React.FC<ReportsSectionProps> = ({
+  userId = null,
   subscription,
   subscriptionStatus,
   subscriptionError,
@@ -536,6 +538,7 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
                           </div>
                         </div>
                         <FieldVoiceAndClearBar
+                          userId={userId}
                           field={f}
                           period={p}
                           currentValue={s.totalGross}
@@ -801,6 +804,7 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
                           {formatBRL(matrixSummaries[f][activePeriod].totalGross)}
                         </span>
                         <FieldVoiceAndClearBar
+                          userId={userId}
                           field={f}
                           period={activePeriod}
                           currentValue={matrixSummaries[f][activePeriod].totalGross}
