@@ -32,6 +32,12 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      - name: Remove unused server SDKs and update Vitest security patches
+        shell: bash
+        run: |
+          npm uninstall @vercel/node firebase firebase-admin --no-fund
+          npm install --save-dev vitest@^5.0.5 @vitest/coverage-v8@^5.0.5 --no-fund
+
       - name: Apply non-breaking npm security fixes
         shell: bash
         run: |
@@ -92,6 +98,21 @@ jobs:
           git fetch origin "integracao/hibrida-hibp-supabase-free-2026-12-06"
           git rebase "origin/integracao/hibrida-hibp-supabase-free-2026-12-06"
           git push origin "HEAD:integracao/hibrida-hibp-supabase-free-2026-12-06"
+
+      - name: Enforce zero-vulnerability release gate
+        if: always()
+        shell: bash
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const report = JSON.parse(fs.readFileSync('npm-audit-after.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('FINAL_NPM_AUDIT:', JSON.stringify(counts));
+          if ((counts.total ?? 0) > 0) {
+            console.error('Security gate blocked: unresolved npm advisories remain.');
+            process.exit(1);
+          }
+          NODE
 
       - name: Preserve failed test gate
         if: steps.tests.outcome == 'failure'
