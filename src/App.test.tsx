@@ -232,4 +232,20 @@ describe('App.tsx - 100% Cobertura Total', () => {
     }));
   }, 30000);
 
+
+  it('6 - bloqueia sessão do Supabase quando o e-mail ainda não foi confirmado', async () => {
+    vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
+      callback('INITIAL_SESSION', {
+        user: { id: 'pending-user', email: 'pendente@example.com' },
+      });
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    }) as any);
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { name: /Criar acesso ao Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toHaveTextContent(/Seu e-mail ainda não foi confirmado/i);
+    await vi.waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled());
+  }, 30000);
+
 });
