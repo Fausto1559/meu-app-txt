@@ -245,7 +245,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /Criar acesso ao Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Acesse o Copiloto Financeiro/i })).toBeInTheDocument();
     expect(await screen.findByRole('status')).toHaveTextContent(/Seu e-mail ainda não foi confirmado/i);
     await vi.waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled());
   }, 30000);
