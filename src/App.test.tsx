@@ -203,7 +203,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByPlaceholderText(/voce@exemplo\.com/i)).toBeInTheDocument();
   }, 90000);
 
-  it('5 - apresenta somente e-mail e envia link mágico sem exigir senha', async () => {
+  it('5 - mantém o login por e-mail e link mágico, sem exigir senha', async () => {
     vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
       callback('INITIAL_SESSION', null);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
@@ -211,7 +211,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /Acesse o Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
     expect(screen.getByText(/Não é necessário criar senha/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Seu e-mail/i)).toHaveAttribute('type', 'email');
     expect(screen.queryByLabelText(/senha/i)).not.toBeInTheDocument();
@@ -223,7 +223,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.change(screen.getByLabelText(/Seu e-mail/i), {
       target: { value: 'novo-usuario@example.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /ENVIAR LINK DE ACESSO/i }));
+    fireEvent.click(screen.getByRole('button', { name: /ENTRAR COM LINK DE E-MAIL/i }));
 
     expect(await screen.findByRole('status')).toHaveTextContent(/Solicitação enviada para novo-usuario@example.com/i);
     expect(supabase.auth.signInWithOtp).toHaveBeenCalledWith({
@@ -245,7 +245,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /Acesse o Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
     expect(await screen.findByRole('status')).toHaveTextContent(/Seu e-mail ainda não foi confirmado/i);
     await vi.waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled());
   }, 30000);
