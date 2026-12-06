@@ -734,10 +734,10 @@ export default function App() {
                     🎁 Teste Grátis por 30 Dias · Sem Fidelidade
                   </div>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                    Acesse o Copiloto Financeiro
+                    Entrar no Copiloto Financeiro
                   </h2>
                   <p className="text-xs text-slate-300">
-                    Digite seu e-mail. Enviaremos um link para confirmar o endereço e acessar o painel. Não é necessário criar senha.
+                    Informe seu e-mail e enviaremos um link para entrar. No primeiro acesso, o link também confirma seu endereço. Não é necessário criar senha.
                   </p>
                 </div>
 
@@ -762,7 +762,7 @@ export default function App() {
                     disabled={isAuthBusy}
                     className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
                   >
-                    {isAuthBusy ? 'ENVIANDO LINK...' : 'ENVIAR LINK DE ACESSO'}
+                    {isAuthBusy ? 'ENVIANDO LINK...' : 'ENTRAR COM LINK DE E-MAIL'}
                   </button>
                 </form>
               </div>
