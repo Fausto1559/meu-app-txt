@@ -45,7 +45,7 @@ import AdministrativeReportsCenter from './components/AdministrativeReportsCente
 import { BillingCheckoutModal } from './components/BillingCheckoutModal';
 import { supabase } from './supabaseClient';
 import { enforcePasswordPolicy } from './utils/passwordSecurity';
-import { setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
+import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
   CardMachine,
   FinancialRecord,
@@ -161,6 +161,7 @@ export default function App() {
       setUserEmail(session?.user?.email ?? null);
       const sessionUserId = session?.user?.id ?? null;
       setAuthUserId(sessionUserId);
+      setAnalyticsConsent(getSaasTelemetryConsent(sessionUserId));
 
       if (!sessionUserId || hasPendingLgpdReviewRequest()) {
         setLgpdAcceptedAt(null);
@@ -378,18 +379,16 @@ export default function App() {
     /jsdom|node/i.test(navigator.userAgent || '');
   // Consentimento é carregado no evento de autenticação, sempre por ID de usuário.
   const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(null);
-  const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(() =>
-    localStorage.getItem('copiloto_saas_analytics_optin_v1') === 'true'
-  );
+  const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(false);
 
   useEffect(() => {
     if (!authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
-    void trackSaasSessionStart();
+    void trackSaasSessionStart(authUserId);
   }, [authUserId, lgpdAcceptedAt]);
 
   useEffect(() => {
     if (activeNav !== 'calculadora' || !authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
-    void trackSaasEvent('calculator_used');
+    void trackSaasEvent('calculator_used', authUserId);
   }, [activeNav, authUserId, lgpdAcceptedAt]);
 
   // Somente estados financeiros confirmados pelo backend podem encerrar o teste gratuito.
@@ -400,7 +399,7 @@ export default function App() {
     billingAccessStatus === 'suspended';
   useEffect(() => {
     if (!isTrialExpiredDay31 || !authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
-    void trackSaasEvent('trial_paywall_viewed');
+    void trackSaasEvent('trial_paywall_viewed', authUserId);
   }, [isTrialExpiredDay31, authUserId, lgpdAcceptedAt]);
 
   const handleAcceptLgpd = async () => {
@@ -409,7 +408,7 @@ export default function App() {
       return;
     }
     if (!isAutomatedTestEnv) {
-      await setSaasTelemetryConsent(analyticsConsent);
+      await setSaasTelemetryConsent(analyticsConsent, authUserId);
     }
     const stamp = new Date().toLocaleString('pt-BR');
     try {
@@ -453,7 +452,7 @@ export default function App() {
   const handleToggleAnalyticsConsent = async () => {
     const nextValue = !analyticsConsent;
     let saved = true;
-    if (!isAutomatedTestEnv) saved = await setSaasTelemetryConsent(nextValue);
+    if (!isAutomatedTestEnv) saved = await setSaasTelemetryConsent(nextValue, authUserId);
     setAnalyticsConsent(nextValue);
     setAuthNotice(saved
       ? (nextValue
@@ -1093,7 +1092,7 @@ export default function App() {
       `Valor adicionado em ${FIELD_LABELS[created.type]}: ${formatBRL(created.grossAmount)} — gravação confirmada na nuvem.`,
       () => {
         if (!isAutomatedTestEnv && authUserId && lgpdAcceptedAt) {
-          void trackSaasEvent('financial_record_created', { field: created.type });
+          void trackSaasEvent('financial_record_created', authUserId, { field: created.type });
         }
       }
     );
@@ -1411,7 +1410,7 @@ export default function App() {
                     className="w-full h-auto block"
                     onPlay={() => {
                       if (!isAutomatedTestEnv && authUserId && lgpdAcceptedAt) {
-                        void trackSaasEvent('demo_video_played');
+                        void trackSaasEvent('demo_video_played', authUserId);
                       }
                     }}
                   >
