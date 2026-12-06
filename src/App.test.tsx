@@ -802,7 +802,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \\(LGPD\\)/i,
+        name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \(LGPD\)/i,
       }),
     ).toBeInTheDocument();
 
