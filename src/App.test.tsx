@@ -184,7 +184,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Importar Lote Hoje/i })[0]);
   }, 90000);
 
-  it('4 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', () => {
+  it('4 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /Calculadora/i }));
