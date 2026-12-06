@@ -599,12 +599,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(
       screen.getAllByRole('button', { name: /Novo Lançamento/i })[0]
     );
-    fireEvent.click(screen.getByRole('button', { name: /Cancelar/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Cancelar/i }));
 
     fireEvent.click(
       screen.getAllByRole('button', { name: /Novo Lançamento/i })[0]
     );
-    const descInput = screen.getByPlaceholderText(/Ex: Venda Kit Produtos/i);
+    const descInput = await screen.findByPlaceholderText(/Ex: Venda Kit Produtos/i);
     fireEvent.change(descInput, { target: { value: 'Venda Teste App' } });
     const valInput = screen.getByPlaceholderText('0,00');
     fireEvent.change(valInput, { target: { value: '150' } });
@@ -619,7 +619,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       screen.getByRole('button', { name: /Conectar Maquininhas/i })
     );
 
-    const disconnectBtns = screen.getAllByRole('button', {
+    const disconnectBtns = await screen.findAllByRole('button', {
       name: 'Pausar simulação',
     });
     fireEvent.click(disconnectBtns[0]);
@@ -673,7 +673,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     // A falha é ativada depois da inicialização padrão confirmada no Supabase.
     mockMachineUpsertError.current = true;
     fireEvent.click(screen.getByRole('button', { name: /Conectar Maquininhas/i }));
-    expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
+    expect(await screen.findAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
     fireEvent.click(screen.getAllByRole('button', { name: 'Pausar simulação' })[0]);
 
     await waitFor(() => {
