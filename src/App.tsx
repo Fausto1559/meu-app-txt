@@ -87,7 +87,7 @@ export default function App() {
   const [isAuthBusy, setIsAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
-  const [isSignUpMode, setIsSignUpMode] = useState(false);
+  const [isSignUpMode, setIsSignUpMode] = useState(true);
   const [isRecoveryMode, setIsRecoveryMode] = useState(false);
   const [recoveryPassword, setRecoveryPassword] = useState('');
   const [loginEmail, setLoginEmail] = useState<string>('');
@@ -861,11 +861,11 @@ export default function App() {
                   {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
                   <button type="submit" disabled={isAuthBusy}
                     className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                    {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'CRIAR CONTA' : 'ACESSAR MEU PAINEL · 30 DIAS GRÁTIS'}
+                    {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'ENVIAR LINK DE CONFIRMAÇÃO' : 'ENTRAR'}
                   </button>
                   <div className="flex flex-wrap justify-center gap-3 text-xs">
                     <button type="button" onClick={() => { setIsSignUpMode((v) => !v); setAuthError(null); setAuthNotice(null); }}
-                      className="text-amber-300 hover:text-amber-200">{isSignUpMode ? 'Já tenho conta · Entrar' : 'Criar conta gratuita'}</button>
+                      className="text-amber-300 hover:text-amber-200">{isSignUpMode ? 'Já tenho conta · Entrar' : 'Criar acesso por e-mail'}</button>
                     {!isSignUpMode && <button type="button" onClick={handlePasswordReset}
                       className="text-slate-300 hover:text-white">Esqueci minha senha</button>}
                   </div>
