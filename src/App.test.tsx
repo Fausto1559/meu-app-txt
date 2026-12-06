@@ -2,6 +2,7 @@ import React from 'react';
 import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_AUTH } from './App';
+import { supabase } from './supabaseClient';
 
 vi.mock('./supabaseClient', () => ({
   supabase: {
@@ -204,4 +205,31 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sair da Conta/i }));
     expect(await screen.findByPlaceholderText(/Ex: voce@exemplo\.com/i)).toBeInTheDocument();
   }, 90000);
+
+  it('5 - apresenta cadastro por e-mail e informa o envio do link de confirmação', async () => {
+    vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    }) as any);
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { name: /Criar acesso ao Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByText(/Enviaremos um link de confirmação/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ACESSAR MEU PAINEL/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Criar conta gratuita/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Entrar com o Google/i })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText(/voce@exemplo\.com/i), { target: { value: 'novo-usuario@example.com' } });
+    fireEvent.change(screen.getByPlaceholderText(/Mínimo 12 caracteres/i), { target: { value: 'SenhaForte!123' } });
+    fireEvent.click(screen.getByRole('button', { name: /CRIAR CONTA E ENVIAR LINK/i }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent(/Enviamos um link para seu e-mail/i);
+    expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
+      email: 'novo-usuario@example.com',
+      password: 'SenhaForte!123',
+      options: expect.objectContaining({ emailRedirectTo: window.location.origin }),
+    }));
+  }, 30000);
+
 });
