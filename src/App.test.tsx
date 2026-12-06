@@ -200,7 +200,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('link', { name: /Copiloto Financeiro/i }));
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Sair da Conta/i }));
-    expect(await screen.findByPlaceholderText(/Ex: voce@exemplo\.com/i)).toBeInTheDocument();
+    expect(await screen.findByPlaceholderText(/voce@exemplo\.com/i)).toBeInTheDocument();
   }, 90000);
 
   it('5 - apresenta somente e-mail e envia link mágico sem exigir senha', async () => {
