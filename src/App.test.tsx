@@ -197,9 +197,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(
-      screen.getByRole('button', { name: /Restaurar Dados de Demonstração/i })
-    );
-    fireEvent.click(
       screen.getByRole('button', { name: /Limpar Todos os Dados/i })
     );
     fireEvent.click(screen.getByRole('link', { name: /Copiloto Financeiro/i }));
