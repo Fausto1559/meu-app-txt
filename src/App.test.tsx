@@ -125,6 +125,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       { id: 'test-payable', type: 'pagar', title: 'Pagamento de teste', entityName: 'Fornecedor teste', grossAmount: 50, feeAmount: 0, netAmount: 50, date: today, time: '11:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Fornecedores' },
     ];
     localStorage.clear();
+    sessionStorage.clear();
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
         return {
@@ -767,6 +768,46 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(new URLSearchParams(window.location.search).get('lgpd')).toBe('1');
 
     window.history.replaceState({}, '', '/');
+  });
+
+
+  it('preserva ?lgpd=1 no redirect OAuth do Google', async () => {
+    window.history.replaceState({}, '', '/?lgpd=1&login=1');
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
+
+    await waitFor(() => {
+      expect(mockSupabaseAuth.signInWithOAuth).toHaveBeenCalled();
+    });
+    const oauthOptions = mockSupabaseAuth.signInWithOAuth.mock.calls.at(-1)?.[0];
+    expect(new URL(oauthOptions.options.redirectTo).searchParams.get('lgpd')).toBe('1');
+  });
+
+  it('mostra LGPD após OAuth mesmo com consentimento salvo e validação de cobrança pendente', async () => {
+    localStorage.setItem('copiloto_lgpd_consent_v1', 'CONSENTIMENTO_ANTERIOR');
+    sessionStorage.setItem('copiloto_force_lgpd_review_v1', '1');
+    // Simula o retorno do Google em uma URL sem query string.
+    window.history.replaceState({}, '', '/');
+
+    const originalFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url) === '/api/billing/status') {
+        return await new Promise<Response>(() => {});
+      }
+      return originalFetch(url, init);
+    }));
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', {
+        name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \\(LGPD\\)/i,
+      }),
+    ).toBeInTheDocument();
+
+    expect(localStorage.getItem('copiloto_lgpd_consent_v1')).toBe('CONSENTIMENTO_ANTERIOR');
+    expect(sessionStorage.getItem('copiloto_force_lgpd_review_v1')).toBe('1');
   });
 
 });

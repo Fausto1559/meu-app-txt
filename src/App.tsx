@@ -330,9 +330,20 @@ export default function App() {
     typeof navigator !== 'undefined' &&
     /jsdom|node/i.test(navigator.userAgent || '');
   const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(() => {
-    // ?lgpd=1 força a visualização do termo sem apagar o consentimento salvo.
-    const forceReview = typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('lgpd') === '1';
+    // ?lgpd=1 força a revisão e preserva essa intenção durante o redirecionamento OAuth.
+    let forceReview = false;
+    if (typeof window !== 'undefined') {
+      forceReview = new URLSearchParams(window.location.search).get('lgpd') === '1';
+      try {
+        if (forceReview) {
+          window.sessionStorage.setItem('copiloto_force_lgpd_review_v1', '1');
+        } else {
+          forceReview = window.sessionStorage.getItem('copiloto_force_lgpd_review_v1') === '1';
+        }
+      } catch {
+        // O redirectTo também carrega ?lgpd=1 para cobrir navegadores sem sessionStorage.
+      }
+    }
     if (forceReview) return null;
 
     const saved = localStorage.getItem('copiloto_lgpd_consent_v1');
@@ -371,6 +382,11 @@ export default function App() {
     const stamp = new Date().toLocaleString('pt-BR');
     localStorage.setItem('copiloto_lgpd_consent_v1', stamp);
     setLgpdAcceptedAt(stamp);
+    try {
+      window.sessionStorage.removeItem('copiloto_force_lgpd_review_v1');
+    } catch {
+      // A aceitação também é registrada em localStorage.
+    }
 
     // A intenção de revisão vale para esta abertura; após a decisão,
     // removemos o parâmetro para que o termo não reapareça em cada recarga.
@@ -494,12 +510,15 @@ export default function App() {
     setAuthNotice(null);
     setIsAuthBusy(true);
     try {
+      const oauthRedirect = new URL(window.location.origin);
+      if (new URLSearchParams(window.location.search).get('lgpd') === '1') {
+        oauthRedirect.searchParams.set('lgpd', '1');
+      }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
         options: {
-          // Sempre retornar ao preview atual da homologação, mesmo se o login
-          // for iniciado por uma URL antiga ou por um alias legado.
-          redirectTo: window.location.origin,
+          // Sempre retornar ao preview atual e preservar uma revisão LGPD solicitada.
+          redirectTo: oauthRedirect.toString(),
           queryParams: { prompt: 'select_account' },
         },
       });
@@ -1695,6 +1714,89 @@ export default function App() {
     );
   }
 
+  /* v8 ignore start */
+  if (!lgpdAcceptedAt) {
+    return (
+      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-2xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+          <div className="flex items-start gap-3.5 border-b border-[#1e2d4a] pb-4">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
+              <ShieldCheck className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
+                Conformidade Legal · Lei Federal nº 13.709/2018 (LGPD)
+              </span>
+              <h1 className="text-lg sm:text-xl font-extrabold text-white">
+                Termo de Privacidade, Sigilo Financeiro e Proteção de Dados (LGPD)
+              </h1>
+              <p className="text-xs text-slate-300">
+                Bem-vindo(a), <strong className="text-white">{userEmail}</strong>! Antes de iniciar o uso do{' '}
+                <strong className="text-amber-300">Copiloto Financeiro (copilotofinanc.app.br)</strong>,
+                confirme ciência dos seus direitos e garantias de proteção de dados:
+              </p>
+            </div>
+          </div>
+
+          <div className="space-y-3 text-xs text-slate-300 leading-relaxed bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-4">
+            <div>
+              <strong className="text-emerald-400 block">
+                1. Finalidade e Minimização de Dados (Art. 6º, I e III da LGPD)
+              </strong>
+              Seus registros de Vendas, Contas a Receber, Contas a Pagar e simulações de taxas são processados única e exclusivamente para gerar seus indicadores e relatórios Diário, Semanal e Mensal. Não solicitamos senhas bancárias nem vendemos ou compartilhamos seus dados com terceiros.
+            </div>
+            <div>
+              <strong className="text-amber-400 block">
+                2. Armazenamento Soberano e Segurança Técnica (Art. 46 da LGPD)
+              </strong>
+              Seus lançamentos permanecem salvos de forma isolada e criptografada via HTTPS/TLS no seu dispositivo (arquitetura Local-First), garantindo sigilo comercial absoluto do seu caixa e do seu faturamento MEI / PME.
+            </div>
+            <div>
+              <strong className="text-sky-400 block">
+                3. Direitos do Titular a Qualquer Momento (Art. 18 da LGPD)
+              </strong>
+              Na aba <strong>Perfil</strong>, você possui controle imediato em 1 clique para: <strong>Portabilidade</strong> (Exportar CSV e Backup JSON completo), <strong>Retificação</strong> e <strong>Eliminação Total / Direito ao Esquecimento</strong> (botão <em>&ldquo;Limpar Todos os Dados&rdquo;</em>).
+            </div>
+            <div className="pt-2 border-t border-[#1e2d4a] text-[11px] text-slate-400">
+              Encarregado de Proteção de Dados (DPO / Canal LGPD): <strong className="text-slate-200">contato@copilotofinanc.app.br</strong>
+            </div>
+          </div>
+
+          <label className="flex items-start gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={analyticsConsent}
+              onChange={(event) => setAnalyticsConsent(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-sky-500"
+            />
+            <span>
+              <strong className="block text-sky-300">Compartilhamento opcional de métricas de uso</strong>
+              Autorizo o registro de eventos mínimos de utilização (sessões, comandos de voz, lançamentos, calculadora e reprodução do vídeo) para melhorar o serviço e gerar indicadores agregados. É opcional, pode ser revogado e não inclui o conteúdo dos meus lançamentos nem o áudio/transcrição da minha voz.
+            </span>
+          </label>
+
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => { void handleAcceptLgpd(); }}
+              className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
+            >
+              ✅ Li e Concordo com a Proteção de Dados (LGPD) — Acessar Painel
+            </button>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full sm:w-auto py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-300 font-semibold text-xs cursor-pointer"
+            >
+              Sair
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  /* v8 ignore stop */
+
   if (authUserId && billingAccessStatus === 'loading' && !canRenderOwnerReportsEntry) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4">
@@ -1916,86 +2018,7 @@ export default function App() {
     );
   }
 
-  if (!lgpdAcceptedAt) {
-    return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-2xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
-          <div className="flex items-start gap-3.5 border-b border-[#1e2d4a] pb-4">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-400 shrink-0">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                Conformidade Legal · Lei Federal nº 13.709/2018 (LGPD)
-              </span>
-              <h1 className="text-lg sm:text-xl font-extrabold text-white">
-                Termo de Privacidade, Sigilo Financeiro e Proteção de Dados (LGPD)
-              </h1>
-              <p className="text-xs text-slate-300">
-                Bem-vindo(a), <strong className="text-white">{userEmail}</strong>! Antes de iniciar o uso do{' '}
-                <strong className="text-amber-300">Copiloto Financeiro (copilotofinanc.app.br)</strong>,
-                confirme ciência dos seus direitos e garantias de proteção de dados:
-              </p>
-            </div>
-          </div>
 
-          <div className="space-y-3 text-xs text-slate-300 leading-relaxed bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-4">
-            <div>
-              <strong className="text-emerald-400 block">
-                1. Finalidade e Minimização de Dados (Art. 6º, I e III da LGPD)
-              </strong>
-              Seus registros de Vendas, Contas a Receber, Contas a Pagar e simulações de taxas são processados única e exclusivamente para gerar seus indicadores e relatórios Diário, Semanal e Mensal. Não solicitamos senhas bancárias nem vendemos ou compartilhamos seus dados com terceiros.
-            </div>
-            <div>
-              <strong className="text-amber-400 block">
-                2. Armazenamento Soberano e Segurança Técnica (Art. 46 da LGPD)
-              </strong>
-              Seus lançamentos permanecem salvos de forma isolada e criptografada via HTTPS/TLS no seu dispositivo (arquitetura Local-First), garantindo sigilo comercial absoluto do seu caixa e do seu faturamento MEI / PME.
-            </div>
-            <div>
-              <strong className="text-sky-400 block">
-                3. Direitos do Titular a Qualquer Momento (Art. 18 da LGPD)
-              </strong>
-              Na aba <strong>Perfil</strong>, você possui controle imediato em 1 clique para: <strong>Portabilidade</strong> (Exportar CSV e Backup JSON completo), <strong>Retificação</strong> e <strong>Eliminação Total / Direito ao Esquecimento</strong> (botão <em>&ldquo;Limpar Todos os Dados&rdquo;</em>).
-            </div>
-            <div className="pt-2 border-t border-[#1e2d4a] text-[11px] text-slate-400">
-              Encarregado de Proteção de Dados (DPO / Canal LGPD): <strong className="text-slate-200">contato@copilotofinanc.app.br</strong>
-            </div>
-          </div>
-
-          <label className="flex items-start gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-200">
-            <input
-              type="checkbox"
-              checked={analyticsConsent}
-              onChange={(event) => setAnalyticsConsent(event.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-sky-500"
-            />
-            <span>
-              <strong className="block text-sky-300">Compartilhamento opcional de métricas de uso</strong>
-              Autorizo o registro de eventos mínimos de utilização (sessões, comandos de voz, lançamentos, calculadora e reprodução do vídeo) para melhorar o serviço e gerar indicadores agregados. É opcional, pode ser revogado e não inclui o conteúdo dos meus lançamentos nem o áudio/transcrição da minha voz.
-            </span>
-          </label>
-
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={() => { void handleAcceptLgpd(); }}
-              className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
-            >
-              ✅ Li e Concordo com a Proteção de Dados (LGPD) — Acessar Painel
-            </button>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className="w-full sm:w-auto py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-300 font-semibold text-xs cursor-pointer"
-            >
-              Sair
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
   /* v8 ignore stop */
 
   return (
