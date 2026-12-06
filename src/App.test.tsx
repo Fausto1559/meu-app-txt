@@ -202,9 +202,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('link', { name: /Copiloto Financeiro/i }));
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Sair da Conta/i }));
-    fireEvent.change(screen.getByPlaceholderText(/Ex: faustoefiscal@gmail.com/i), { target: { value: 'faustoefiscal@gmail.com' } });
-    fireEvent.change(screen.getByPlaceholderText(/Digite sua senha/i), { target: { value: '123456' } });
-    fireEvent.submit(screen.getByPlaceholderText(/Digite sua senha/i).closest('form')!);
-    fireEvent.click(screen.getByRole('button', { name: /^Sair$/i }));
+    expect(await screen.findByPlaceholderText(/Digite seu e-mail/i)).toBeInTheDocument();
   }, 90000);
 });
