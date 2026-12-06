@@ -1,0 +1,64 @@
+name: Homologation quality gate
+
+on:
+  push:
+    branches:
+      - fix/homologacao-build-cleanup-2026-12-06
+
+permissions:
+  contents: read
+
+concurrency:
+  group: homologation-quality-gate
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@1a4442cacd436585916779262731d5b162bc6ec7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Install exact lockfile
+        run: npm ci --include=dev
+
+      - name: Require zero npm vulnerabilities
+        run: npm audit --audit-level=low
+
+      - name: Run complete automated tests
+        run: npm test -- --reporter=dot
+
+      - name: Build Vite production assets
+        run: npm run build
+
+      - name: Enforce JavaScript chunk budget (500 kB)
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { readdir, stat } from 'node:fs/promises';
+          import { join } from 'node:path';
+          const root = 'dist/assets';
+          const files = await readdir(root);
+          const js = files.filter((file) => file.endsWith('.js'));
+          if (js.length === 0) throw new Error('No JavaScript assets were generated.');
+          const failures = [];
+          for (const file of js) {
+            const bytes = (await stat(join(root, file))).size;
+            console.log(file + ': ' + (bytes / 1000).toFixed(2) + ' kB');
+            if (bytes > 500000) failures.push(file);
+          }
+          if (failures.length) {
+            console.error('JavaScript chunk budget exceeded: ' + failures.join(', '));
+            process.exit(1);
+          }
+          console.log('All JavaScript chunks are <= 500 kB.');
+          NODE
