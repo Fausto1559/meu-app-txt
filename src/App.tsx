@@ -50,6 +50,9 @@ const WebhookSaasPanel = React.lazy(() =>
 const AdministrativeReportsCenter = React.lazy(() =>
   import('./components/AdministrativeReportsCenter').then((module) => ({ default: module.default }))
 );
+const BillingCheckoutModal = React.lazy(() =>
+  import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
+);
 import { supabase } from './supabaseClient';
 import { enforcePasswordPolicy } from './utils/passwordSecurity';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
@@ -2072,11 +2075,15 @@ export default function App() {
             </button>
           </div>
         </div>
-        <BillingCheckoutModal
-          planKey={checkoutPlan}
-          onClose={() => setCheckoutPlan(null)}
-          onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
-        />
+        {checkoutPlan && (
+          <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
+            <BillingCheckoutModal
+              planKey={checkoutPlan}
+              onClose={() => setCheckoutPlan(null)}
+              onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
+            />
+          </React.Suspense>
+        )}
       </div>
     );
   }
@@ -3341,11 +3348,15 @@ export default function App() {
           </div>
         )}
 
-        <BillingCheckoutModal
-          planKey={checkoutPlan}
-          onClose={() => setCheckoutPlan(null)}
-          onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
-        />
+        {checkoutPlan && (
+          <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
+            <BillingCheckoutModal
+              planKey={checkoutPlan}
+              onClose={() => setCheckoutPlan(null)}
+              onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
+            />
+          </React.Suspense>
+        )}
 
         {/* Modals */}
         <NewTransactionModal
