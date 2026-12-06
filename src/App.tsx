@@ -263,6 +263,50 @@ export default function App() {
     }
   };
 
+  const loginCard = (
+    <div data-testid="email-login-card" className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+      <div className="flex flex-col items-center text-center space-y-2">
+        <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+          <Crown className="w-6 h-6" />
+        </div>
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+          🎁 Teste Grátis por 30 Dias · Sem Fidelidade
+        </div>
+        <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+          Entrar no Copiloto Financeiro
+        </h2>
+        <p className="text-xs text-slate-300">
+          Informe seu e-mail e enviaremos um link para entrar. No primeiro acesso, o link também confirma seu endereço. Não é necessário criar senha.
+        </p>
+      </div>
+
+      <form onSubmit={handleEmailLink} className="space-y-4">
+        <div>
+          <label htmlFor="access-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu e-mail</label>
+          <input
+            id="access-email"
+            type="email"
+            required
+            autoComplete="email"
+            value={loginEmail}
+            onChange={(e) => setLoginEmail(e.target.value)}
+            placeholder="voce@exemplo.com"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+          />
+        </div>
+        {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
+        {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
+        <button
+          type="submit"
+          disabled={isAuthBusy}
+          className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
+        >
+          {isAuthBusy ? 'ENVIANDO LINK...' : 'ENTRAR COM LINK DE E-MAIL'}
+        </button>
+      </form>
+    </div>
+  );
+
   const handleLogout = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) {
@@ -606,8 +650,26 @@ export default function App() {
     el?.scrollIntoView?.({ behavior: 'smooth' });
   };
 
+  const isDedicatedLoginRoute =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('login') === '1';
+
   if (isAuthLoading) {
     return <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center" role="status">Validando sua sessão com segurança...</div>;
+  }
+
+  if (!userEmail && isDedicatedLoginRoute) {
+    return (
+      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
+        <main className="w-full max-w-md">
+          <div className="mb-6 text-center">
+            <div className="text-2xl font-extrabold text-white">Copiloto Financeiro</div>
+            <p className="mt-2 text-sm text-slate-300">Acesso seguro por link enviado ao seu e-mail</p>
+          </div>
+          {loginCard}
+        </main>
+      </div>
+    );
   }
 
   if (!userEmail) {
@@ -725,47 +787,7 @@ export default function App() {
 
             {/* Coluna Direita: Card de Acesso / Login Imediato (30 Dias Grátis) */}
             <div className="lg:col-span-5">
-              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
-                <div className="flex flex-col items-center text-center space-y-2">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-                    <Crown className="w-6 h-6" />
-                  </div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
-                    🎁 Teste Grátis por 30 Dias · Sem Fidelidade
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                    Entrar no Copiloto Financeiro
-                  </h2>
-                  <p className="text-xs text-slate-300">
-                    Informe seu e-mail e enviaremos um link para entrar. No primeiro acesso, o link também confirma seu endereço. Não é necessário criar senha.
-                  </p>
-                </div>
-
-                <form onSubmit={handleEmailLink} className="space-y-4">
-                  <div>
-                    <label htmlFor="access-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu e-mail</label>
-                    <input
-                      id="access-email"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="voce@exemplo.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                  {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
-                  {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
-                  <button
-                    type="submit"
-                    disabled={isAuthBusy}
-                    className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
-                  >
-                    {isAuthBusy ? 'ENVIANDO LINK...' : 'ENTRAR COM LINK DE E-MAIL'}
-                  </button>
-                </form>
-              </div>
+              {loginCard}
             </div>
           </div>
 
