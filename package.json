@@ -11,9 +11,6 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
-    "@vercel/node": "^8.1.0",
-    "firebase": "^12.17.1",
-    "firebase-admin": "^14.3.0",
     "lucide-react": "^1.28.0",
     "qrcode": "^1.5.4",
     "react": "^19.2.8",
@@ -28,13 +25,13 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.0.5",
-    "@vitest/coverage-v8": "^5.0.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "autoprefixer": "^10.5.4",
     "jsdom": "^30.0.1",
     "postcss": "^8.5.26",
     "tailwindcss": "^3.4.19",
     "typescript": "^7.0.2",
     "vite": "^8.1.5",
-    "vitest": "^5.0.0"
+    "vitest": "^5.1.2"
   }
 }
