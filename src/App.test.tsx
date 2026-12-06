@@ -8,7 +8,7 @@ vi.mock('./supabaseClient', () => ({
   supabase: {
     auth: {
       onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => {
-        callback('INITIAL_SESSION', { user: { email: 'faustoefiscal@gmail.com' } });
+        callback('INITIAL_SESSION', { user: { email: 'faustoefiscal@gmail.com', email_confirmed_at: '2026-01-01T00:00:00.000Z' } });
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       }),
       signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
