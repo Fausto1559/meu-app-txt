@@ -114,19 +114,24 @@ export async function setSaasTelemetryConsent(
   const token = await getAccessToken(userId);
   if (!token) return false;
 
+  const saved = await postTelemetry('/api/admin/saas-reports', {
+    action: 'consent',
+    accepted,
+    consentVersion: CONSENT_VERSION,
+  }, userId, token);
+
+  // A positive opt-in becomes locally active only after server confirmation.
+  // Failed opt-ins remain disabled; revocation stays local-first above.
   if (accepted) {
     try {
-      window.localStorage.setItem(consentStorageKey(userId), 'true');
+      if (saved) window.localStorage.setItem(consentStorageKey(userId), 'true');
+      else window.localStorage.removeItem(consentStorageKey(userId));
     } catch {
       return false;
     }
   }
 
-  return postTelemetry('/api/admin/saas-reports', {
-    action: 'consent',
-    accepted,
-    consentVersion: CONSENT_VERSION,
-  }, userId, token);
+  return saved;
 }
 
 export async function trackSaasEvent(
