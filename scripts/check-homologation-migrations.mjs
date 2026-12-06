@@ -11,7 +11,7 @@ if (manifest.profile !== 'homologation') errors.push('Manifest profile must be h
 if (manifest.projectRef !== 'eerqeimqzkgdpvutjfhm') errors.push('Manifest points to an unexpected Supabase project.');
 
 for (const entry of manifest.migrations) {
-  const match = /^(\\d{14})_(.+)\\.sql$/.exec(entry.filename);
+  const match = /^(\d{14})_(.+)\.sql$/.exec(entry.filename);
   if (!match || match[1] !== entry.version || match[2] !== entry.name) {
     errors.push(`Invalid migration version/name: ${entry.filename}`);
   }
