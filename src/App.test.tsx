@@ -12,10 +12,7 @@ vi.mock('./supabaseClient', () => ({
         return { data: { subscription: { unsubscribe: vi.fn() } } };
       }),
       signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
-      signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
-      signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
-      resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
-      updateUser: vi.fn().mockResolvedValue({ error: null }),
+      signInWithOtp: vi.fn().mockResolvedValue({ data: { user: null, session: null }, error: null }),
       signOut: vi.fn().mockResolvedValue({ error: null }),
     },
   },
@@ -206,7 +203,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByPlaceholderText(/Ex: voce@exemplo\.com/i)).toBeInTheDocument();
   }, 90000);
 
-  it('5 - apresenta cadastro por e-mail e informa o envio do link de confirmação', async () => {
+  it('5 - apresenta somente e-mail e envia link mágico sem exigir senha', async () => {
     vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
       callback('INITIAL_SESSION', null);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
@@ -214,24 +211,29 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /Criar acesso ao Copiloto Financeiro/i })).toBeInTheDocument();
-    expect(screen.getByText(/Enviaremos um link de confirmação/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /ACESSAR MEU PAINEL/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Criar conta gratuita/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Acesse o Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByText(/Não é necessário criar senha/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Seu e-mail/i)).toHaveAttribute('type', 'email');
+    expect(screen.queryByLabelText(/senha/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText(/Mínimo 12 caracteres/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Entrar com o Google/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Já tenho conta/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Esqueci minha senha/i })).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByPlaceholderText(/voce@exemplo\.com/i), { target: { value: 'novo-usuario@example.com' } });
-    fireEvent.change(screen.getByPlaceholderText(/Mínimo 12 caracteres/i), { target: { value: 'SenhaForte!123' } });
-    fireEvent.click(screen.getByRole('button', { name: /CRIAR CONTA E ENVIAR LINK/i }));
+    fireEvent.change(screen.getByLabelText(/Seu e-mail/i), {
+      target: { value: 'novo-usuario@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /ENVIAR LINK DE ACESSO/i }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/Enviamos um link para seu e-mail/i);
-    expect(supabase.auth.signUp).toHaveBeenCalledWith(expect.objectContaining({
+    expect(await screen.findByRole('status')).toHaveTextContent(/Solicitação enviada para novo-usuario@example.com/i);
+    expect(supabase.auth.signInWithOtp).toHaveBeenCalledWith({
       email: 'novo-usuario@example.com',
-      password: 'SenhaForte!123',
-      options: expect.objectContaining({ emailRedirectTo: window.location.origin }),
-    }));
+      options: {
+        emailRedirectTo: window.location.origin,
+        shouldCreateUser: true,
+      },
+    });
   }, 30000);
-
 
   it('6 - bloqueia sessão do Supabase quando o e-mail ainda não foi confirmado', async () => {
     vi.mocked(supabase.auth.onAuthStateChange).mockImplementation(((callback: any) => {
