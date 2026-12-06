@@ -2517,6 +2517,7 @@ export default function App() {
                         : 'Vendas Mês'}
                     </span>
                     <FieldVoiceAndClearBar
+                      userId={authUserId}
                       field="vendas"
                       period={activePeriod}
                       currentValue={vendasSummary.totalGross}
@@ -2594,6 +2595,7 @@ export default function App() {
                       A Receber ({PERIOD_LABELS[activePeriod]})
                     </span>
                     <FieldVoiceAndClearBar
+                      userId={authUserId}
                       field="receber"
                       period={activePeriod}
                       currentValue={receberSummary.totalGross}
@@ -2669,6 +2671,7 @@ export default function App() {
                       A Pagar ({PERIOD_LABELS[activePeriod]})
                     </span>
                     <FieldVoiceAndClearBar
+                      userId={authUserId}
                       field="pagar"
                       period={activePeriod}
                       currentValue={pagarSummary.totalGross}
@@ -2740,6 +2743,7 @@ export default function App() {
                       Saldo Previsto
                     </span>
                       <FieldVoiceAndClearBar
+                      userId={authUserId}
                         field="vendas"
                         period={activePeriod}
                         currentValue={
@@ -2821,6 +2825,7 @@ export default function App() {
 
             {/* COMPLETE INTERACTIVE DAILY, WEEKLY, MONTHLY REPORTS SECTION */}
             <ReportsSection
+              userId={authUserId}
               records={records}
               referenceDate={referenceDate}
               onChangeReferenceDate={setReferenceDate}
@@ -2885,6 +2890,7 @@ export default function App() {
             todayISO={todayISO}
             financeReports={cloudReadyUserId === authUserId ? (
               <ReportsSection
+              userId={authUserId}
                 records={records}
                 referenceDate={referenceDate}
                 onChangeReferenceDate={setReferenceDate}
