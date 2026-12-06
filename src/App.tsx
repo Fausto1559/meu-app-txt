@@ -413,14 +413,19 @@ export default function App() {
     }
     const stamp = new Date().toLocaleString('pt-BR');
     try {
+      // The authenticated user's acceptance is the required durable record.
       localStorage.setItem(getUserLgpdConsentStorageKey(authUserId), stamp);
-      // A antiga chave global nunca pode autorizar outra conta no mesmo navegador.
+      // The old browser-wide value must never authorize another account.
       localStorage.removeItem(LEGACY_LGPD_CONSENT_STORAGE_KEY);
       localStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY);
-      sessionStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY);
     } catch {
       setAuthError('Não foi possível salvar seu aceite neste navegador. Verifique o armazenamento e tente novamente.');
       return;
+    }
+    try {
+      sessionStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY);
+    } catch {
+      // Session storage is optional; the account-specific acceptance is already saved.
     }
     setLgpdAcceptedAt(stamp);
 
@@ -555,8 +560,16 @@ export default function App() {
       const oauthRedirect = new URL(window.location.origin);
       if (new URLSearchParams(window.location.search).get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
-        window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
-        window.sessionStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+        try {
+          window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+        } catch {
+          // The OAuth callback URL itself also carries ?lgpd=1.
+        }
+        try {
+          window.sessionStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
+        } catch {
+          // Session storage is optional and must never block Google sign-in.
+        }
       }
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',

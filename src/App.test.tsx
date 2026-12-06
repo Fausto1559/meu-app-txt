@@ -871,4 +871,21 @@ describe('App.tsx - 100% Cobertura Total', () => {
     window.history.replaceState({}, '', '/');
   });
 
+
+  it('não bloqueia o login Google quando sessionStorage está indisponível', async () => {
+    window.history.replaceState({}, '', '/?lgpd=1&login=1');
+    vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
+      throw new Error('session storage denied');
+    });
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
+
+    await waitFor(() => {
+      expect(mockSupabaseAuth.signInWithOAuth).toHaveBeenCalled();
+    });
+    const options = mockSupabaseAuth.signInWithOAuth.mock.calls.at(-1)?.[0];
+    expect(new URL(options.options.redirectTo).searchParams.get('lgpd')).toBe('1');
+  });
+
 });
