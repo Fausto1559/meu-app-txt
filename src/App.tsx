@@ -743,8 +743,9 @@ export default function App() {
 
                 <form onSubmit={handleEmailLink} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu e-mail</label>
+                    <label htmlFor="access-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu e-mail</label>
                     <input
+                      id="access-email"
                       type="email"
                       required
                       autoComplete="email"
