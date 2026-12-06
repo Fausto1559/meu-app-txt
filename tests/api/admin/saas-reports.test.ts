@@ -134,8 +134,12 @@ function createSupabase() {
     admin_memberships: [
       { user_id: 'user-1', role: 'owner', is_active: true },
     ],
+    saas_usage_consents: [
+      { accepted_at: '2026-12-01T12:00:00.000Z', revoked_at: null },
+    ],
   };
 
+  const writes = { consents: [] as any[], events: [] as any[] };
   const supabase = {
     from(table: string) {
       const query: any = {
@@ -143,6 +147,9 @@ function createSupabase() {
         eq() { return query; },
         order() { return query; },
         range() { return query; },
+        maybeSingle() { return Promise.resolve({ data: rows[table]?.[0] ?? null, error: null }); },
+        upsert(value: any) { writes.consents.push(value); return Promise.resolve({ error: null }); },
+        insert(value: any) { writes.events.push(value); return Promise.resolve({ error: null }); },
         then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
           return Promise.resolve({ data: rows[table] || [], error: null }).then(resolve, reject);
         },
@@ -150,6 +157,9 @@ function createSupabase() {
       return query;
     },
     auth: {
+      getUser: vi.fn(async (token: string) => token === 'valid-token'
+        ? { data: { user: { id: 'user-1' } }, error: null }
+        : { data: { user: null }, error: new Error('Invalid token') }),
       admin: {
         listUsers: vi.fn(async () => ({
           data: { users: [{ id: 'user-1', email: 'fallback@example.com' }, { id: 'user-2', email: 'two@example.com' }] },
@@ -159,7 +169,7 @@ function createSupabase() {
     },
   };
 
-  return supabase;
+  return Object.assign(supabase, { writes });
 }
 
 describe('GET /api/admin/saas-reports', () => {
@@ -246,5 +256,75 @@ describe('GET /api/admin/saas-reports', () => {
       query: { period: 'mensal', referenceDate: '2026-02-30' },
     } as any, res as any);
     expect(res.statusCode).toBe(400);
+  });
+});
+
+
+describe('POST /api/admin/saas-reports telemetry', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetAdminSupabase.mockReturnValue(createSupabase());
+  });
+
+  it('rejects missing or invalid Bearer tokens', async () => {
+    const missing = createResponse();
+    await handler({ method: 'POST', headers: {}, body: { action: 'consent', accepted: true, consentVersion: 'saas-usage-v1' } } as any, missing as any);
+    expect(missing.statusCode).toBe(401);
+
+    const invalid = createResponse();
+    await handler({ method: 'POST', headers: { authorization: 'Bearer invalid-token' }, body: { action: 'consent', accepted: true, consentVersion: 'saas-usage-v1' } } as any, invalid as any);
+    expect(invalid.statusCode).toBe(401);
+  });
+
+  it('accepts an authenticated Bearer token and persists opt-in consent for that user', async () => {
+    const supabase = createSupabase();
+    mockGetAdminSupabase.mockReturnValue(supabase);
+    const res = createResponse();
+
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token' },
+      body: { action: 'consent', accepted: true, consentVersion: 'saas-usage-v1' },
+    } as any, res as any);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ ok: true, accepted: true });
+    expect(supabase.writes.consents).toEqual([expect.objectContaining({
+      user_id: 'user-1',
+      consent_version: 'saas-usage-v1',
+      revoked_at: null,
+    })]);
+  });
+
+  it('stores valid events and removes only markup and control characters from metadata', async () => {
+    const supabase = createSupabase();
+    mockGetAdminSupabase.mockReturnValue(supabase);
+    const res = createResponse();
+
+    await handler({
+      method: 'POST',
+      headers: { authorization: 'Bearer valid-token' },
+      body: {
+        action: 'event',
+        eventName: 'session_started',
+        sessionId: '123e4567-e89b-42d3-a456-426614174000',
+        metadata: {
+          utm_source: 'Google\r\nAds',
+          utm_medium: '<email>',
+          field: 'vendas',
+        },
+      },
+    } as any, res as any);
+
+    expect(res.statusCode).toBe(202);
+    expect(supabase.writes.events).toEqual([expect.objectContaining({
+      user_id: 'user-1',
+      event_name: 'session_started',
+      metadata: {
+        utm_source: 'GoogleAds',
+        utm_medium: 'email',
+        field: 'vendas',
+      },
+    })]);
   });
 });
