@@ -283,8 +283,8 @@ export default function App() {
       });
       if (error) throw error;
       setAuthNotice(data.session
-        ? 'Cadastro realizado com sucesso.'
-        : 'Cadastro recebido. Verifique seu e-mail e confirme o endereço antes de entrar.');
+        ? 'Cadastro realizado. Confirme o endereço de e-mail para liberar o acesso ao painel.'
+        : 'Cadastro recebido. Enviamos um link para seu e-mail. Abra a mensagem e confirme o endereço para liberar o acesso ao painel.');
       if (data.session) setIsSignUpMode(false);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível criar sua conta.');
@@ -826,23 +826,29 @@ export default function App() {
                     🎁 Teste Grátis por 30 Dias · Sem Fidelidade
                   </div>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                    Entrar no Copiloto Financeiro
+                    {isSignUpMode ? 'Criar acesso ao Copiloto Financeiro' : 'Entrar no Copiloto Financeiro'}
                   </h2>
                   <p className="text-xs text-slate-300">
-                    Organiza · Analisa · Orienta · Acontece — Entre na sua conta para acessar seus relatórios Diário, Semanal e Mensal
+                    {isSignUpMode
+                      ? 'Informe seu e-mail e crie sua senha. Enviaremos um link de confirmação para validar o endereço antes de liberar o painel.'
+                      : 'Entre com seu e-mail e sua senha para acessar seus relatórios Diário, Semanal e Mensal.'}
                   </p>
                 </div>
 
                 <form onSubmit={isSignUpMode ? handleSignUp : handleLogin} className="space-y-4">
-                  <button type="button" onClick={handleGoogleLogin} disabled={isAuthBusy}
-                    className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-md transition-colors disabled:opacity-50">
-                    <span>G</span><span>Entrar com o Google</span>
-                  </button>
-                  <div className="flex items-center gap-3 py-1">
-                    <div className="h-px flex-1 bg-[#1e2d4a]" />
-                    <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
-                    <div className="h-px flex-1 bg-[#1e2d4a]" />
-                  </div>
+                  {!isSignUpMode && (
+                    <>
+                      <button type="button" onClick={handleGoogleLogin} disabled={isAuthBusy}
+                        className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-md transition-colors disabled:opacity-50">
+                        <span>G</span><span>Entrar com o Google</span>
+                      </button>
+                      <div className="flex items-center gap-3 py-1">
+                        <div className="h-px flex-1 bg-[#1e2d4a]" />
+                        <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
+                        <div className="h-px flex-1 bg-[#1e2d4a]" />
+                      </div>
+                    </>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
                     <input type="email" required autoComplete="email" value={loginEmail}
