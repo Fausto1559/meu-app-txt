@@ -38,11 +38,18 @@ import {
   FieldVoiceAndClearBar,
   LiveVoiceCopilotWidget,
 } from './components/VoiceFieldControls';
-import { OrganicGrowthHubModal } from './components/OrganicGrowthHubModal';
-import { ScaleAnalyticsCommandCenter } from './components/ScaleAnalyticsCommandCenter';
-import { WebhookSaasPanel } from './components/WebhookSaasPanel';
-import AdministrativeReportsCenter from './components/AdministrativeReportsCenter';
-import { BillingCheckoutModal } from './components/BillingCheckoutModal';
+const OrganicGrowthHubModal = React.lazy(() =>
+  import('./components/OrganicGrowthHubModal').then((module) => ({ default: module.OrganicGrowthHubModal }))
+);
+const ScaleAnalyticsCommandCenter = React.lazy(() =>
+  import('./components/ScaleAnalyticsCommandCenter').then((module) => ({ default: module.ScaleAnalyticsCommandCenter }))
+);
+const WebhookSaasPanel = React.lazy(() =>
+  import('./components/WebhookSaasPanel').then((module) => ({ default: module.WebhookSaasPanel }))
+);
+const AdministrativeReportsCenter = React.lazy(() =>
+  import('./components/AdministrativeReportsCenter').then((module) => ({ default: module.default }))
+);
 import { supabase } from './supabaseClient';
 import { enforcePasswordPolicy } from './utils/passwordSecurity';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
@@ -2886,6 +2893,7 @@ export default function App() {
         )}
 
         {activeNav === 'relatorios-saas' && isAdminOwner && (
+          <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando relatórios administrativos…</div>}>
           <AdministrativeReportsCenter
             todayISO={todayISO}
             financeReports={cloudReadyUserId === authUserId ? (
@@ -2923,10 +2931,12 @@ export default function App() {
               </div>
             )}
           />
+          </React.Suspense>
         )}
 
         {/* v8 ignore start */}
         {activeNav === 'escala' && isAdminOwner && (
+          <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando escala e uso…</div>}>
           <ScaleAnalyticsCommandCenter
             todayISO={todayISO}
             currentUserEmail={userEmail}
@@ -2935,6 +2945,7 @@ export default function App() {
             currentRecordsCount={records.length}
             onNotify={showNotification}
           />
+          </React.Suspense>
         )}
         {/* v8 ignore stop */}
 
@@ -3208,12 +3219,14 @@ export default function App() {
             {isAdminPanelOpen &&
               isAdminAuthorized && (
                 <div className="pt-4 border-t border-[#1e2d4a]">
-                  <WebhookSaasPanel
-                    adminRole={adminRole}
-                    todayISO={todayISO}
-                    onAddRecord={handleAddRecord}
-                    onNotify={showNotification}
-                  />
+                  <React.Suspense fallback={<div role="status" className="p-3 text-xs text-slate-400">Carregando painel de webhooks…</div>}>
+                    <WebhookSaasPanel
+                      adminRole={adminRole}
+                      todayISO={todayISO}
+                      onAddRecord={handleAddRecord}
+                      onNotify={showNotification}
+                    />
+                  </React.Suspense>
                 </div>
               )}
             {/* v8 ignore stop */}
@@ -3504,18 +3517,26 @@ export default function App() {
             </div>
           </div>
         )}
-        <OrganicGrowthHubModal
-          isOpen={isDemoVideoModalOpen}
-          onClose={() => setIsDemoVideoModalOpen(false)}
-          videoOnlyMode={true}
-          onNavigateTab={(tab) => setActiveNav(tab)}
-        />
-        <OrganicGrowthHubModal
-          isOpen={isGrowthHubOpen}
-          onClose={() => setIsGrowthHubOpen(false)}
-          isAdminMode={isAdminAuthorized}
-          onNavigateTab={(tab) => setActiveNav(tab)}
-        />
+        {isDemoVideoModalOpen && (
+          <React.Suspense fallback={<div role="status" className="sr-only">Carregando vídeo…</div>}>
+            <OrganicGrowthHubModal
+              isOpen={true}
+              onClose={() => setIsDemoVideoModalOpen(false)}
+              videoOnlyMode={true}
+              onNavigateTab={(tab) => setActiveNav(tab)}
+            />
+          </React.Suspense>
+        )}
+        {isGrowthHubOpen && (
+          <React.Suspense fallback={<div role="status" className="sr-only">Carregando central de crescimento…</div>}>
+            <OrganicGrowthHubModal
+              isOpen={true}
+              onClose={() => setIsGrowthHubOpen(false)}
+              isAdminMode={isAdminAuthorized}
+              onNavigateTab={(tab) => setActiveNav(tab)}
+            />
+          </React.Suspense>
+        )}
         {/* v8 ignore stop */}
       </div>
     </div>
