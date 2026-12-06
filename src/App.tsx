@@ -25,19 +25,35 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { FieldCardsGrid } from './components/FieldCardsGrid';
-import {
-  AccountantHubView,
-  CardMachinesModal,
-  DailyClosingView,
-  FeeCalculatorView,
-  NewTransactionModal,
-} from './components/ModalsAndTools';
-import { ReportsSection, type SubscriptionReportDetails } from './components/ReportsSection';
-import {
-  FieldVoiceAndClearBar,
-  LiveVoiceCopilotWidget,
-} from './components/VoiceFieldControls';
+import type { SubscriptionReportDetails } from './components/ReportsSection';
+
+const LazyFieldCardsGrid = React.lazy(() =>
+  import('./components/FieldCardsGrid').then((module) => ({ default: module.FieldCardsGrid }))
+);
+const LazyReportsSection = React.lazy(() =>
+  import('./components/ReportsSection').then((module) => ({ default: module.ReportsSection }))
+);
+const LazyFieldVoiceAndClearBar = React.lazy(() =>
+  import('./components/VoiceFieldControls').then((module) => ({ default: module.FieldVoiceAndClearBar }))
+);
+const LazyLiveVoiceCopilotWidget = React.lazy(() =>
+  import('./components/VoiceFieldControls').then((module) => ({ default: module.LiveVoiceCopilotWidget }))
+);
+const LazyAccountantHubView = React.lazy(() =>
+  import('./components/ModalsAndTools').then((module) => ({ default: module.AccountantHubView }))
+);
+const LazyCardMachinesModal = React.lazy(() =>
+  import('./components/ModalsAndTools').then((module) => ({ default: module.CardMachinesModal }))
+);
+const LazyDailyClosingView = React.lazy(() =>
+  import('./components/ModalsAndTools').then((module) => ({ default: module.DailyClosingView }))
+);
+const LazyFeeCalculatorView = React.lazy(() =>
+  import('./components/ModalsAndTools').then((module) => ({ default: module.FeeCalculatorView }))
+);
+const LazyNewTransactionModal = React.lazy(() =>
+  import('./components/ModalsAndTools').then((module) => ({ default: module.NewTransactionModal }))
+);
 const OrganicGrowthHubModal = React.lazy(() =>
   import('./components/OrganicGrowthHubModal').then((module) => ({ default: module.OrganicGrowthHubModal }))
 );
@@ -2304,11 +2320,13 @@ export default function App() {
         </div>
 
         {/* REAL-TIME GEMINI 3.8 LIVE VOICE CONVERSATION BAR */}
-        <LiveVoiceCopilotWidget
+        <React.Suspense fallback={<div role="status" className="sr-only">Carregando assistente de voz…</div>}>
+<LazyLiveVoiceCopilotWidget
           todayISO={referenceDate}
           onAddRecord={handleAddRecord}
           onClearFieldValue={handleClearFieldValue}
         />
+</React.Suspense>
 
         {/* Toast Notification with Undo ("Desfazer") when user deletes/clears a field */}
         {toastBanner && (
@@ -2530,7 +2548,8 @@ export default function App() {
                         ? 'Vendas Semana'
                         : 'Vendas Mês'}
                     </span>
-                    <FieldVoiceAndClearBar
+                    <React.Suspense fallback={<div role="status" className="sr-only">Carregando controle de voz…</div>}>
+<LazyFieldVoiceAndClearBar
                       userId={authUserId}
                       field="vendas"
                       period={activePeriod}
@@ -2539,6 +2558,7 @@ export default function App() {
                       onAddRecord={handleAddRecord}
                       onClearFieldValue={handleClearFieldValue}
                     />
+</React.Suspense>
                   </div>
                   <div className="text-2xl sm:text-3xl font-bold text-white font-mono-num tracking-tight">
                     {formatBRL(vendasSummary.totalGross)}
@@ -2608,7 +2628,8 @@ export default function App() {
                       <ArrowUpRight className="w-3.5 h-3.5 text-emerald-400" />
                       A Receber ({PERIOD_LABELS[activePeriod]})
                     </span>
-                    <FieldVoiceAndClearBar
+                    <React.Suspense fallback={<div role="status" className="sr-only">Carregando controle de voz…</div>}>
+<LazyFieldVoiceAndClearBar
                       userId={authUserId}
                       field="receber"
                       period={activePeriod}
@@ -2617,6 +2638,7 @@ export default function App() {
                       onAddRecord={handleAddRecord}
                       onClearFieldValue={handleClearFieldValue}
                     />
+</React.Suspense>
                   </div>
                   <div className="text-2xl sm:text-3xl font-bold text-emerald-400 font-mono-num tracking-tight">
                     {formatBRL(receberSummary.totalGross)}
@@ -2684,7 +2706,8 @@ export default function App() {
                       <ArrowDownRight className="w-3.5 h-3.5 text-rose-400" />
                       A Pagar ({PERIOD_LABELS[activePeriod]})
                     </span>
-                    <FieldVoiceAndClearBar
+                    <React.Suspense fallback={<div role="status" className="sr-only">Carregando controle de voz…</div>}>
+<LazyFieldVoiceAndClearBar
                       userId={authUserId}
                       field="pagar"
                       period={activePeriod}
@@ -2693,6 +2716,7 @@ export default function App() {
                       onAddRecord={handleAddRecord}
                       onClearFieldValue={handleClearFieldValue}
                     />
+</React.Suspense>
                   </div>
                   <div className="text-2xl sm:text-3xl font-bold text-rose-400 font-mono-num tracking-tight">
                     {formatBRL(pagarSummary.totalGross)}
@@ -2756,7 +2780,8 @@ export default function App() {
                       <RefreshCw className="w-3.5 h-3.5 text-sky-400" />
                       Saldo Previsto
                     </span>
-                      <FieldVoiceAndClearBar
+                      <React.Suspense fallback={<div role="status" className="sr-only">Carregando controle de voz…</div>}>
+<LazyFieldVoiceAndClearBar
                       userId={authUserId}
                         field="vendas"
                         period={activePeriod}
@@ -2771,6 +2796,7 @@ export default function App() {
                           handleClearFieldValue('todos', p)
                         }
                       />
+</React.Suspense>
                   </div>
                   <div
                     className={`text-2xl sm:text-3xl font-bold font-mono-num tracking-tight ${
@@ -2825,7 +2851,8 @@ export default function App() {
             </div>
 
             {/* DIRECT FIELD PANELS WITH MICROPHONE & "X" CLEAR BUTTONS */}
-            <FieldCardsGrid
+            <React.Suspense fallback={<div role="status" className="sr-only">Carregando painel financeiro…</div>}>
+<LazyFieldCardsGrid
               records={records}
               referenceDate={referenceDate}
               todayISO={todayISO}
@@ -2836,9 +2863,11 @@ export default function App() {
               onFocusReport={handleFocusReport}
               onOpenNewModal={handleOpenNewModal}
             />
+</React.Suspense>
 
             {/* COMPLETE INTERACTIVE DAILY, WEEKLY, MONTHLY REPORTS SECTION */}
-            <ReportsSection
+            <React.Suspense fallback={<div role="status" className="sr-only">Carregando relatórios financeiros…</div>}>
+<LazyReportsSection
               userId={authUserId}
               records={records}
               referenceDate={referenceDate}
@@ -2859,6 +2888,7 @@ export default function App() {
               accountEmail={userEmail}
               onRefreshSubscription={() => setBillingRefreshCounter((value) => value + 1)}
             />
+</React.Suspense>
               </>
             ) : (
               <section
@@ -2888,15 +2918,21 @@ export default function App() {
 
         {/* SECONDARY NAV VIEWS */}
         {activeNav === 'calculadora' && (
-          <FeeCalculatorView machines={machines} />
+          <React.Suspense fallback={<div role="status" className="sr-only">Carregando calculadora de taxas…</div>}>
+<LazyFeeCalculatorView machines={machines} />
+</React.Suspense>
         )}
 
         {activeNav === 'fechamento' && (
-          <DailyClosingView records={records} referenceDate={referenceDate} />
+          <React.Suspense fallback={<div role="status" className="sr-only">Carregando fechamento diário…</div>}>
+<LazyDailyClosingView records={records} referenceDate={referenceDate} />
+</React.Suspense>
         )}
 
         {activeNav === 'contador' && (
-          <AccountantHubView records={records} referenceDate={referenceDate} />
+          <React.Suspense fallback={<div role="status" className="sr-only">Carregando central do contador…</div>}>
+<LazyAccountantHubView records={records} referenceDate={referenceDate} />
+</React.Suspense>
         )}
 
         {activeNav === 'relatorios-saas' && isAdminOwner && (
@@ -2904,7 +2940,8 @@ export default function App() {
           <AdministrativeReportsCenter
             todayISO={todayISO}
             financeReports={cloudReadyUserId === authUserId ? (
-              <ReportsSection
+              <React.Suspense fallback={<div role="status" className="sr-only">Carregando relatórios financeiros…</div>}>
+<LazyReportsSection
               userId={authUserId}
                 records={records}
                 referenceDate={referenceDate}
@@ -2925,6 +2962,7 @@ export default function App() {
                 accountEmail={userEmail}
                 onRefreshSubscription={() => setBillingRefreshCounter((value) => value + 1)}
               />
+</React.Suspense>
             ) : (
               <div role="alert" className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
                 Os relatórios financeiros aguardam a sincronização segura dos lançamentos desta conta. A área comercial SaaS continua disponível.
@@ -3359,23 +3397,31 @@ export default function App() {
         )}
 
         {/* Modals */}
-        <NewTransactionModal
-          isOpen={isNewModalOpen}
-          defaultType={newModalDefaultType}
-          todayISO={referenceDate}
-          machines={machines}
-          onClose={() => setIsNewModalOpen(false)}
-          onSave={handleAddRecord}
-        />
+        {isNewModalOpen && (
+          <React.Suspense fallback={<div role="status" className="sr-only">Preparando novo lançamento…</div>}>
+            <LazyNewTransactionModal
+              isOpen={true}
+              defaultType={newModalDefaultType}
+              todayISO={referenceDate}
+              machines={machines}
+              onClose={() => setIsNewModalOpen(false)}
+              onSave={handleAddRecord}
+            />
+          </React.Suspense>
+        )}
 
-        <CardMachinesModal
-          isOpen={isMachinesModalOpen}
-          machines={machines}
-          isSaving={isMachinesSaving}
-          onClose={() => setIsMachinesModalOpen(false)}
-          onToggleMachine={handleToggleMachine}
-          onSimulateMachineSync={handleSimulateMachineSync}
-        />
+        {isMachinesModalOpen && (
+          <React.Suspense fallback={<div role="status" className="sr-only">Preparando maquininhas…</div>}>
+            <LazyCardMachinesModal
+              isOpen={true}
+              machines={machines}
+              isSaving={isMachinesSaving}
+              onClose={() => setIsMachinesModalOpen(false)}
+              onToggleMachine={handleToggleMachine}
+              onSimulateMachineSync={handleSimulateMachineSync}
+            />
+          </React.Suspense>
+        )}
 
         {/* v8 ignore start */}
         {isSupportModalOpen && (
