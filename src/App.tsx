@@ -5,6 +5,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from './supabaseClient';
+import { enforcePasswordPolicy } from './utils/passwordSecurity';
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -86,7 +87,11 @@ export default function App() {
   const [isAuthBusy, setIsAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [isSignUpMode, setIsSignUpMode] = useState(true);
+  const [isRecoveryMode, setIsRecoveryMode] = useState(false);
+  const [recoveryPassword, setRecoveryPassword] = useState('');
   const [loginEmail, setLoginEmail] = useState<string>('');
+  const [loginPassword, setLoginPassword] = useState<string>('');
   const [isGooglePickerOpen, setIsGooglePickerOpen] = useState<boolean>(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -228,84 +233,122 @@ export default function App() {
       }
 
       setIsAuthLoading(false);
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecoveryMode(true);
+        setAuthNotice('Defina sua nova senha para concluir a recuperação.');
+      }
     });
     return () => data.subscription.unsubscribe();
   }, []);
 
-  const handleEmailLink = async (e: React.FormEvent) => {
+  const handleGoogleLogin = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } },
+      });
+      if (error) throw error;
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível iniciar o acesso com Google.');
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
     setAuthNotice(null);
     const email = loginEmail.trim().toLowerCase();
-    if (!email) {
-      setAuthError('Informe seu e-mail para receber o link de acesso.');
+    if (!email || !loginPassword) {
+      setAuthError('Informe seu e-mail e sua senha.');
       return;
     }
     setIsAuthBusy(true);
     try {
-      const { error } = await supabase.auth.signInWithOtp({
-        email,
-        options: {
-          emailRedirectTo: window.location.origin,
-          shouldCreateUser: true,
-        },
-      });
+      const { error } = await supabase.auth.signInWithPassword({ email, password: loginPassword });
       if (error) throw error;
-      setAuthNotice(
-        `Solicitação enviada para ${email}. Verifique sua caixa de entrada e abra o link para confirmar seu e-mail e acessar o painel. Se o endereço estiver incorreto, você não receberá a mensagem.`
-      );
     } catch (error) {
-      setAuthError(error instanceof Error
-        ? error.message
-        : 'Não foi possível enviar o link de acesso. Confira o endereço e tente novamente.');
+      const message = error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.';
+      setAuthError(/email not confirmed/i.test(message)
+        ? 'Seu e-mail ainda não foi confirmado. Abra o link enviado para sua caixa de entrada antes de entrar.'
+        : message);
     } finally {
       setIsAuthBusy(false);
     }
   };
 
-  const loginCard = (
-    <div data-testid="email-login-card" className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
-      <div className="flex flex-col items-center text-center space-y-2">
-        <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-          <Crown className="w-6 h-6" />
-        </div>
-        <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
-          🎁 Teste Grátis por 30 Dias · Sem Fidelidade
-        </div>
-        <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-          Entrar no Copiloto Financeiro
-        </h2>
-        <p className="text-xs text-slate-300">
-          Informe seu e-mail e enviaremos um link para entrar. No primeiro acesso, o link também confirma seu endereço. Não é necessário criar senha.
-        </p>
-      </div>
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    const email = loginEmail.trim().toLowerCase();
+    if (!email || loginPassword.length < 12) {
+      setAuthError('Informe um e-mail válido e uma senha com pelo menos 12 caracteres.');
+      return;
+    }
+    setIsAuthBusy(true);
+    try {
+      await enforcePasswordPolicy(loginPassword);
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: loginPassword,
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw error;
+      setAuthNotice(data.session
+        ? 'Cadastro realizado. Confirme o endereço de e-mail para liberar o acesso ao painel.'
+        : 'Cadastro recebido. Enviamos um link para seu e-mail. Abra a mensagem e confirme o endereço para liberar o acesso ao painel.');
+      if (data.session) setIsSignUpMode(false);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível criar sua conta.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
 
-      <form onSubmit={handleEmailLink} className="space-y-4">
-        <div>
-          <label htmlFor="access-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu e-mail</label>
-          <input
-            id="access-email"
-            type="email"
-            required
-            autoComplete="email"
-            value={loginEmail}
-            onChange={(e) => setLoginEmail(e.target.value)}
-            placeholder="voce@exemplo.com"
-            className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-          />
-        </div>
-        {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
-        {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
-        <button
-          type="submit"
-          disabled={isAuthBusy}
-          className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
-        >
-          {isAuthBusy ? 'ENVIANDO LINK...' : 'ENTRAR COM LINK DE E-MAIL'}
-        </button>
-      </form>
-    </div>
-  );
+  const handlePasswordReset = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    const email = loginEmail.trim().toLowerCase();
+    if (!email) {
+      setAuthError('Informe seu e-mail para receber o link de recuperação.');
+      return;
+    }
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin,
+      });
+      if (error) throw error;
+      setAuthNotice('Se o endereço estiver cadastrado, você receberá as instruções de recuperação por e-mail.');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível solicitar a recuperação.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    setIsAuthBusy(true);
+    try {
+      await enforcePasswordPolicy(recoveryPassword);
+      const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
+      if (error) throw error;
+      setIsRecoveryMode(false);
+      setRecoveryPassword('');
+      setAuthNotice('Senha alterada com sucesso.');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível atualizar a senha.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
 
   const handleLogout = async () => {
     const { error } = await supabase.auth.signOut();
@@ -314,6 +357,9 @@ export default function App() {
       return;
     }
     setUserEmail(null);
+    setLoginPassword('');
+    setIsSignUpMode(false);
+    setIsRecoveryMode(false);
   };
 
   // Master Report State for the 3 requested fields (Vendas, A Receber, A Pagar) and 3 periods (Diário, Semanal, Mensal)
@@ -650,24 +696,24 @@ export default function App() {
     el?.scrollIntoView?.({ behavior: 'smooth' });
   };
 
-  const isDedicatedLoginRoute =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('login') === '1';
-
   if (isAuthLoading) {
     return <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center" role="status">Validando sua sessão com segurança...</div>;
   }
 
-  if (!userEmail && isDedicatedLoginRoute) {
+  if (isRecoveryMode) {
     return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
-        <main className="w-full max-w-md">
-          <div className="mb-6 text-center">
-            <div className="text-2xl font-extrabold text-white">Copiloto Financeiro</div>
-            <p className="mt-2 text-sm text-slate-300">Acesso seguro por link enviado ao seu e-mail</p>
-          </div>
-          {loginCard}
-        </main>
+      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center p-4">
+        <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 space-y-4">
+          <h1 className="text-xl font-extrabold">Criar nova senha</h1>
+          <p className="text-sm text-slate-300">Digite sua nova senha. Ela será verificada contra vazamentos conhecidos.</p>
+          <input type="password" required minLength={12} autoComplete="new-password" value={recoveryPassword}
+            onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="Nova senha (mínimo 12 caracteres)"
+            className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white" />
+          {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
+          <button type="submit" disabled={isAuthBusy} className="w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-extrabold disabled:opacity-50">
+            {isAuthBusy ? 'SALVANDO...' : 'SALVAR NOVA SENHA'}
+          </button>
+        </form>
       </div>
     );
   }
@@ -787,7 +833,69 @@ export default function App() {
 
             {/* Coluna Direita: Card de Acesso / Login Imediato (30 Dias Grátis) */}
             <div className="lg:col-span-5">
-              {loginCard}
+              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+                <div className="flex flex-col items-center text-center space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
+                    <Crown className="w-6 h-6" />
+                  </div>
+                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
+                    🎁 Teste Grátis por 30 Dias · Sem Fidelidade
+                  </div>
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                    {isSignUpMode ? 'Criar acesso ao Copiloto Financeiro' : 'Entrar no Copiloto Financeiro'}
+                  </h2>
+                  <p className="text-xs text-slate-300">
+                    {isSignUpMode
+                      ? 'Informe seu e-mail e crie sua senha. Enviaremos um link de confirmação para validar o endereço antes de liberar o painel.'
+                      : 'Entre com seu e-mail e sua senha para acessar seus relatórios Diário, Semanal e Mensal.'}
+                  </p>
+                </div>
+
+                <form onSubmit={isSignUpMode ? handleSignUp : handleLogin} className="space-y-4">
+                  {!isSignUpMode && (
+                    <>
+                      <button type="button" onClick={handleGoogleLogin} disabled={isAuthBusy}
+                        className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-md transition-colors disabled:opacity-50">
+                        <span>G</span><span>Entrar com o Google</span>
+                      </button>
+                      <div className="flex items-center gap-3 py-1">
+                        <div className="h-px flex-1 bg-[#1e2d4a]" />
+                        <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
+                        <div className="h-px flex-1 bg-[#1e2d4a]" />
+                      </div>
+                    </>
+                  )}
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
+                    <input type="email" required autoComplete="email" value={loginEmail}
+                      onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@exemplo.com"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">{isSignUpMode ? 'Crie sua senha' : 'Sua Senha'}</label>
+                    <input type="password" required minLength={isSignUpMode ? 12 : undefined}
+                      autoComplete={isSignUpMode ? 'new-password' : 'current-password'} value={loginPassword}
+                      onChange={(e) => setLoginPassword(e.target.value)} placeholder={isSignUpMode ? 'Mínimo 12 caracteres' : 'Digite sua senha'}
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                    {isSignUpMode && <p className="mt-1 text-xs text-slate-400">Use maiúscula, minúscula, número e símbolo. A senha será verificada contra vazamentos conhecidos.</p>}
+                  </div>
+                  {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
+                  {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
+                  <button type="submit" disabled={isAuthBusy}
+                    className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
+                    {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'CRIAR CONTA E ENVIAR LINK' : 'ENTRAR'}
+                  </button>
+                  <div className="flex flex-wrap justify-center gap-3 text-xs">
+                    <button type="button" onClick={() => { setIsSignUpMode((v) => !v); setAuthError(null); setAuthNotice(null); }}
+                      className="text-amber-300 hover:text-amber-200">{isSignUpMode ? 'Já tenho conta · Entrar' : 'Criar acesso por e-mail'}</button>
+                    {!isSignUpMode && <button type="button" onClick={handlePasswordReset}
+                      className="text-slate-300 hover:text-white">Esqueci minha senha</button>}
+                  </div>
+                  <div className="pt-1 text-center text-[11px] text-slate-400">
+                    🛡️ Proteção de senha com verificação HIBP nos fluxos de cadastro e recuperação.
+                  </div>
+                </form>
+              </div>
             </div>
           </div>
 
