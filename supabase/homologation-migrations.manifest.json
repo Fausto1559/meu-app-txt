@@ -1,0 +1,113 @@
+{
+  "profile": "homologation",
+  "projectRef": "eerqeimqzkgdpvutjfhm",
+  "verifiedAgainstDatabaseOn": "2026-12-06",
+  "note": "CI file allowlist only. This does not connect to Supabase, apply SQL, or replace a remote migration registry comparison.",
+  "migrations": [
+    {
+      "version": "20261118172905",
+      "name": "create_financial_tables_with_user_rls",
+      "filename": "20261118172905_create_financial_tables_with_user_rls.sql"
+    },
+    {
+      "version": "20261118173002",
+      "name": "restrict_financial_tables_to_authenticated",
+      "filename": "20261118173002_restrict_financial_tables_to_authenticated.sql"
+    },
+    {
+      "version": "20261123150254",
+      "name": "create_admin_authorization_tables",
+      "filename": "20261123150254_create_admin_authorization_tables.sql"
+    },
+    {
+      "version": "20261123150310",
+      "name": "restrict_admin_audit_log_mutations",
+      "filename": "20261123150310_restrict_admin_audit_log_mutations.sql"
+    },
+    {
+      "version": "20261124120015",
+      "name": "harden_admin_and_webhook_rls",
+      "filename": "20261124120015_harden_admin_and_webhook_rls.sql"
+    },
+    {
+      "version": "20261124120121",
+      "name": "create_subscription_and_payment_foundation",
+      "filename": "20261124120121_create_subscription_and_payment_foundation.sql"
+    },
+    {
+      "version": "20261124122611",
+      "name": "add_server_managed_billing_accounts_and_customers",
+      "filename": "20261124122611_add_server_managed_billing_accounts_and_customers.sql"
+    },
+    {
+      "version": "20261124122958",
+      "name": "index_billing_accounts_current_subscription",
+      "filename": "20261124122958_index_billing_accounts_current_subscription.sql"
+    },
+    {
+      "version": "20261124123100",
+      "name": "constrain_subscription_plan_keys",
+      "filename": "20261124123100_constrain_subscription_plan_keys.sql"
+    },
+    {
+      "version": "20261124140102",
+      "name": "revoke_client_privileges_on_server_managed_billing_tables",
+      "filename": "20261124140102_revoke_client_privileges_on_server_managed_billing_tables.sql"
+    },
+    {
+      "version": "20261124141739",
+      "name": "prevent_multiple_open_subscriptions_per_user",
+      "filename": "20261124141739_prevent_multiple_open_subscriptions_per_user.sql"
+    },
+    {
+      "version": "20261124183455",
+      "name": "add_nonpartial_payments_upsert_unique_index",
+      "filename": "20261124183455_add_nonpartial_payments_upsert_unique_index.sql"
+    },
+    {
+      "version": "20261124190636",
+      "name": "20261124193000_add_atomic_asaas_payment_event",
+      "filename": "20261124190636_20261124193000_add_atomic_asaas_payment_event.sql"
+    },
+    {
+      "version": "20261124190640",
+      "name": "20261124194000_add_atomic_asaas_subscription_event",
+      "filename": "20261124190640_20261124194000_add_atomic_asaas_subscription_event.sql"
+    },
+    {
+      "version": "20261124190644",
+      "name": "20261124195000_add_webhook_processing_lease",
+      "filename": "20261124190644_20261124195000_add_webhook_processing_lease.sql"
+    },
+    {
+      "version": "20261124193813",
+      "name": "remove_duplicate_payments_provider_payment_constraint",
+      "filename": "20261124193813_remove_duplicate_payments_provider_payment_constraint.sql"
+    },
+    {
+      "version": "20261124200921",
+      "name": "unify_asaas_event_ordering_for_subscription_entitlements",
+      "filename": "20261124200921_unify_asaas_event_ordering_for_subscription_entitlements.sql"
+    },
+    {
+      "version": "20261201210308",
+      "name": "create_saas_usage_events",
+      "filename": "20261201210308_create_saas_usage_events.sql"
+    },
+    {
+      "version": "20261201210355",
+      "name": "create_saas_usage_consents",
+      "filename": "20261201210355_create_saas_usage_consents.sql"
+    },
+    {
+      "version": "20261202163214",
+      "name": "explicit_deny_client_access_to_saas_telemetry",
+      "filename": "20261202163214_explicit_deny_client_access_to_saas_telemetry.sql"
+    },
+    {
+      "version": "20261203213617",
+      "name": "add_per_user_api_rate_limit",
+      "filename": "20261203213617_add_per_user_api_rate_limit.sql"
+    }
+  ]
+}

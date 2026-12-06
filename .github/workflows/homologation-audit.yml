@@ -38,6 +38,9 @@ jobs:
       - name: Verify Vercel function count and API route hygiene
         run: npm run check:vercel-functions
 
+      - name: Verify homologation-only migration set
+        run: npm run check:homologation-migrations
+
       - name: TypeScript typecheck
         run: npm run typecheck
 

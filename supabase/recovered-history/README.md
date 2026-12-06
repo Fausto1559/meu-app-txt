@@ -26,3 +26,18 @@ No SQL from these archive files was executed as part of this recovery step.
 
 ## Source integrity verification — 2026-11-24
 All six archived files were compared byte-for-byte against `array_to_string(statements, '')` read from their source database's `supabase_migrations.schema_migrations` row. All six comparisons returned exact matches, with identical byte lengths.
+
+
+## Environment-specific migration runner — 2026-12-06
+
+The P1.27 branch's active `supabase/migrations/` directory is reserved for the homologation project. The four original homologation bootstrap migrations remain preserved in this archive and are restored byte-for-byte to the active runner so its file set matches all 21 versions recorded by project `eerqeimqzkgdpvutjfhm`.
+
+Six production-only migrations that had been mixed into the active runner are moved here without changing their SQL:
+- `20261124135947_explicitly_deny_client_access_to_legacy_transactions_and_webhook_events.sql`
+- `20261124141322_align_production_admin_and_server_managed_billing_schema.sql`
+- `20261124141335_bridge_legacy_billing_columns_for_recovery_api.sql`
+- `20261124141351_remove_conflicting_billing_read_policies_and_index_foreign_keys.sql`
+- `20261124141421_provision_confirmed_primary_owner_membership.sql`
+- `20261124141736_prevent_multiple_open_subscriptions_per_user.sql`
+
+A CI allowlist now verifies the active homologation filenames and version/name mapping. This check inspects repository files only; it never executes SQL or connects to a database. Do not use this branch's active migration directory for production. Production has a distinct migration stream and must use a separately reviewed release path. No database migration was executed during this Git cleanup.
