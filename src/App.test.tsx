@@ -3,6 +3,27 @@ import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_AUTH } from './App';
 
+vi.mock('./supabaseClient', () => ({
+  supabase: {
+    auth: {
+      onAuthStateChange: vi.fn((callback: (event: string, session: any) => void) => {
+        callback('INITIAL_SESSION', { user: { email: 'faustoefiscal@gmail.com' } });
+        return { data: { subscription: { unsubscribe: vi.fn() } } };
+      }),
+      signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
+      signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
+      signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
+      resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
+      updateUser: vi.fn().mockResolvedValue({ error: null }),
+      signOut: vi.fn().mockResolvedValue({ error: null }),
+    },
+  },
+}));
+vi.mock('./utils/passwordSecurity', () => ({
+  enforcePasswordPolicy: vi.fn().mockResolvedValue(undefined),
+}));
+
+
 describe('App.tsx - 100% Cobertura Total', () => {
   beforeEach(() => {
     localStorage.clear();
