@@ -72,6 +72,7 @@ export function startBrowserVoiceCapture(
 
 interface FieldVoiceAndClearBarProps {
   field: TransactionType;
+  userId: string | null;
   period: ReportPeriod;
   currentValue: number;
   todayISO: string;
@@ -82,6 +83,7 @@ interface FieldVoiceAndClearBarProps {
 
 export const FieldVoiceAndClearBar: React.FC<FieldVoiceAndClearBarProps> = ({
   field,
+  userId,
   period,
   currentValue,
   todayISO,
@@ -105,7 +107,7 @@ export const FieldVoiceAndClearBar: React.FC<FieldVoiceAndClearBarProps> = ({
     stopRef.current = startBrowserVoiceCapture(
       (transcript) => {
         const parsed = parsePortugueseVoiceCommand(transcript, field, todayISO);
-        void trackSaasEvent('voice_command_used', { field });
+        void trackSaasEvent('voice_command_used', userId, { field });
         onAddRecord({ ...parsed, type: field });
         setShowQuickVoiceInput(false);
         setVoiceText('');
