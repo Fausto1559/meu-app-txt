@@ -41,3 +41,14 @@ Six production-only migrations that had been mixed into the active runner are mo
 - `20261124141736_prevent_multiple_open_subscriptions_per_user.sql`
 
 A CI allowlist now verifies the active homologation filenames and version/name mapping. This check inspects repository files only; it never executes SQL or connects to a database. Do not use this branch's active migration directory for production. Production has a distinct migration stream and must use a separately reviewed release path. No database migration was executed during this Git cleanup.
+
+
+## Remaining production migration sources recovered — 2026-12-06
+
+The four production-specific migration rows below were also recovered verbatim from the production project's `supabase_migrations.schema_migrations.statements` registry and stored in this archive:
+- `20261124191348_add_nonpartial_payments_upsert_unique_index.sql`
+- `20261124191401_add_atomic_asaas_payment_event.sql`
+- `20261124191403_add_atomic_asaas_subscription_event.sql`
+- `20261124191406_add_webhook_processing_lease.sql`
+
+Their SQL is semantically equivalent to the homologation counterparts but has different migration timestamps/source lengths. They remain in this production archive and are not added to the active P1.27 homologation runner.

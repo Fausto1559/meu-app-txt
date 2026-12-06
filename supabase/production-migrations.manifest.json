@@ -1,0 +1,68 @@
+{
+  "profile": "production-archive",
+  "projectRef": "genbxhvhmrgyflptnrpi",
+  "verifiedAgainstDatabaseOn": "2026-12-06",
+  "note": "Archival inventory only. Paths are intentionally outside supabase/migrations/ and must not be used as an active migration runner. No SQL was applied by creating this manifest.",
+  "migrations": [
+    {
+      "version": "20261118101033",
+      "name": "secure_user_financial_persistence",
+      "archivedSource": "supabase/recovered-history/production/20261118101033_secure_user_financial_persistence.sql"
+    },
+    {
+      "version": "20261118101616",
+      "name": "create_asaas_billing_and_webhook_tables",
+      "archivedSource": "supabase/recovered-history/production/20261118101616_create_asaas_billing_and_webhook_tables.sql"
+    },
+    {
+      "version": "20261124135947",
+      "name": "explicitly_deny_client_access_to_legacy_transactions_and_webhook_events",
+      "archivedSource": "supabase/recovered-history/production/20261124135947_explicitly_deny_client_access_to_legacy_transactions_and_webhook_events.sql"
+    },
+    {
+      "version": "20261124141322",
+      "name": "align_production_admin_and_server_managed_billing_schema",
+      "archivedSource": "supabase/recovered-history/production/20261124141322_align_production_admin_and_server_managed_billing_schema.sql"
+    },
+    {
+      "version": "20261124141335",
+      "name": "bridge_legacy_billing_columns_for_recovery_api",
+      "archivedSource": "supabase/recovered-history/production/20261124141335_bridge_legacy_billing_columns_for_recovery_api.sql"
+    },
+    {
+      "version": "20261124141351",
+      "name": "remove_conflicting_billing_read_policies_and_index_foreign_keys",
+      "archivedSource": "supabase/recovered-history/production/20261124141351_remove_conflicting_billing_read_policies_and_index_foreign_keys.sql"
+    },
+    {
+      "version": "20261124141421",
+      "name": "provision_confirmed_primary_owner_membership",
+      "archivedSource": "supabase/recovered-history/production/20261124141421_provision_confirmed_primary_owner_membership.sql"
+    },
+    {
+      "version": "20261124141736",
+      "name": "prevent_multiple_open_subscriptions_per_user",
+      "archivedSource": "supabase/recovered-history/production/20261124141736_prevent_multiple_open_subscriptions_per_user.sql"
+    },
+    {
+      "version": "20261124191348",
+      "name": "add_nonpartial_payments_upsert_unique_index",
+      "archivedSource": "supabase/recovered-history/production/20261124191348_add_nonpartial_payments_upsert_unique_index.sql"
+    },
+    {
+      "version": "20261124191401",
+      "name": "add_atomic_asaas_payment_event",
+      "archivedSource": "supabase/recovered-history/production/20261124191401_add_atomic_asaas_payment_event.sql"
+    },
+    {
+      "version": "20261124191403",
+      "name": "add_atomic_asaas_subscription_event",
+      "archivedSource": "supabase/recovered-history/production/20261124191403_add_atomic_asaas_subscription_event.sql"
+    },
+    {
+      "version": "20261124191406",
+      "name": "add_webhook_processing_lease",
+      "archivedSource": "supabase/recovered-history/production/20261124191406_add_webhook_processing_lease.sql"
+    }
+  ]
+}

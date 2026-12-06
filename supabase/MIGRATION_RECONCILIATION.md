@@ -37,3 +37,16 @@ Production migration history is separately recorded in project `genbxhvhmrgyflpt
 No blanket `supabase db push` should be run against either existing project. The active P1.27 migration runner is homologation-only. Production needs its own environment-specific manifest and a reviewed production release path.
 
 No SQL was run and no migration was applied during this repository cleanup. The changes in this commit are Git-only.
+
+
+## Production history source preservation — 2026-12-06
+
+The four remaining production registry versions were recovered from project `genbxhvhmrgyflptnrpi` and added verbatim to `supabase/recovered-history/production/`:
+- `20261124191348_add_nonpartial_payments_upsert_unique_index.sql`
+- `20261124191401_add_atomic_asaas_payment_event.sql`
+- `20261124191403_add_atomic_asaas_subscription_event.sql`
+- `20261124191406_add_webhook_processing_lease.sql`
+
+Whitespace-normalized SQL was independently compared with the homologation counterparts; each is equivalent, but production source is retained under its own original version/name. These archive files are not runnable by the P1.27 homologation migration runner.
+
+A production archive manifest is stored at `supabase/production-migrations.manifest.json`. It documents the 12 production registry entries and points to archived source paths. It is archival metadata only; no production deployment or migration runner is configured from this branch.
