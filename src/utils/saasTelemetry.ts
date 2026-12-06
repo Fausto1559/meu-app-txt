@@ -8,24 +8,40 @@ export type SaasUsageEvent =
   | 'demo_video_played'
   | 'trial_paywall_viewed';
 
-const CONSENT_KEY = 'copiloto_saas_analytics_optin_v1';
+const CONSENT_KEY_PREFIX = 'copiloto_saas_analytics_optin_v1:';
+const LEGACY_CONSENT_KEY = 'copiloto_saas_analytics_optin_v1';
 const CONSENT_VERSION = 'saas-usage-v1';
-const SESSION_KEY = 'copiloto_saas_analytics_session_v1';
+const SESSION_KEY_PREFIX = 'copiloto_saas_analytics_session_v1:';
 const SESSION_STARTED_PREFIX = 'copiloto_saas_session_started_v1:';
 
-function hasLocalConsent(): boolean {
+function consentStorageKey(userId: string): string {
+  return CONSENT_KEY_PREFIX + userId;
+}
+
+function sessionStorageKey(userId: string): string {
+  return SESSION_KEY_PREFIX + userId;
+}
+
+/** Optional analytics consent is isolated per authenticated Supabase user. */
+export function getSaasTelemetryConsent(userId: string | null): boolean {
+  if (!userId || typeof window === 'undefined') return false;
   try {
-    return localStorage.getItem(CONSENT_KEY) === 'true';
+    // A historical browser-wide opt-in must never authorize another account.
+    window.localStorage.removeItem(LEGACY_CONSENT_KEY);
+    return window.localStorage.getItem(consentStorageKey(userId)) === 'true';
   } catch {
     return false;
   }
 }
 
-function getSessionId(): string | null {
-  if (typeof window === 'undefined') return null;
+function getSessionId(userId: string): string | null {
+  if (typeof window === 'undefined' || !userId) return null;
   try {
-    const existing = sessionStorage.getItem(SESSION_KEY);
-    if (existing && /^[0-9a-f-]{36}$/i.test(existing)) return existing;
+    const key = sessionStorageKey(userId);
+    const existing = window.sessionStorage.getItem(key);
+    if (existing && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(existing)) {
+      return existing;
+    }
     const value =
       typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
         ? crypto.randomUUID()
@@ -33,25 +49,31 @@ function getSessionId(): string | null {
             const random = Math.floor(Math.random() * 16);
             return (char === 'x' ? random : (random & 0x3) | 0x8).toString(16);
           });
-    sessionStorage.setItem(SESSION_KEY, value);
+    window.sessionStorage.setItem(key, value);
     return value;
   } catch {
     return null;
   }
 }
 
-async function getAccessToken(): Promise<string | null> {
+async function getAccessToken(expectedUserId: string): Promise<string | null> {
+  if (!expectedUserId) return null;
   try {
     const { data, error } = await supabase.auth.getSession();
-    if (error) return null;
-    return data.session?.access_token ?? null;
+    if (error || data.session?.user?.id !== expectedUserId) return null;
+    return data.session.access_token ?? null;
   } catch {
     return null;
   }
 }
 
-async function postTelemetry(path: string, body: Record<string, unknown>): Promise<boolean> {
-  const token = await getAccessToken();
+async function postTelemetry(
+  path: string,
+  body: Record<string, unknown>,
+  userId: string,
+  accessToken?: string
+): Promise<boolean> {
+  const token = accessToken ?? await getAccessToken(userId);
   if (!token) return false;
 
   try {
@@ -71,48 +93,67 @@ async function postTelemetry(path: string, body: Record<string, unknown>): Promi
 }
 
 /**
- * Registers or revokes the optional usage-analytics consent on the server.
- * The regular LGPD agreement is separate; usage telemetry is opt-in.
+ * Registers or revokes optional usage analytics for one authenticated account.
+ * The regular LGPD agreement is separate; usage telemetry remains opt-in.
  */
-export async function setSaasTelemetryConsent(accepted: boolean): Promise<boolean> {
-  // Revogação local é imediata: nenhuma nova coleta ocorre mesmo se a rede falhar.
-  try {
-    if (accepted) localStorage.setItem(CONSENT_KEY, 'true');
-    else localStorage.removeItem(CONSENT_KEY);
-  } catch {
-    return false;
+export async function setSaasTelemetryConsent(
+  accepted: boolean,
+  userId: string | null
+): Promise<boolean> {
+  if (!userId) return false;
+
+  // Revoke locally first so collection stops immediately, even while offline.
+  if (!accepted) {
+    try {
+      window.localStorage.removeItem(consentStorageKey(userId));
+    } catch {
+      return false;
+    }
+  }
+
+  const token = await getAccessToken(userId);
+  if (!token) return false;
+
+  if (accepted) {
+    try {
+      window.localStorage.setItem(consentStorageKey(userId), 'true');
+    } catch {
+      return false;
+    }
   }
 
   return postTelemetry('/api/admin/saas-reports', {
     action: 'consent',
     accepted,
     consentVersion: CONSENT_VERSION,
-  });
+  }, userId, token);
 }
 
 export async function trackSaasEvent(
   eventName: SaasUsageEvent,
+  userId: string | null,
   metadata: Record<string, string | number | boolean | null> = {}
 ): Promise<void> {
-  if (!hasLocalConsent()) return;
-  const sessionId = getSessionId();
+  if (!userId || !getSaasTelemetryConsent(userId)) return;
+  const sessionId = getSessionId(userId);
   if (!sessionId) return;
-  await postTelemetry('/api/admin/saas-reports', { action: 'event',
+  await postTelemetry('/api/admin/saas-reports', {
+    action: 'event',
     eventName,
     sessionId,
     metadata,
-  });
+  }, userId);
 }
 
-/** One session-start event per browser tab session. */
-export async function trackSaasSessionStart(): Promise<void> {
-  if (!hasLocalConsent()) return;
-  const sessionId = getSessionId();
+/** One session-start event per authenticated user and browser tab session. */
+export async function trackSaasSessionStart(userId: string | null): Promise<void> {
+  if (!userId || !getSaasTelemetryConsent(userId)) return;
+  const sessionId = getSessionId(userId);
   if (!sessionId) return;
 
-  const marker = SESSION_STARTED_PREFIX + sessionId;
+  const marker = SESSION_STARTED_PREFIX + userId + ':' + sessionId;
   try {
-    if (sessionStorage.getItem(marker) === 'true') return;
+    if (window.sessionStorage.getItem(marker) === 'true') return;
   } catch {
     return;
   }
@@ -133,11 +174,11 @@ export async function trackSaasSessionStart(): Promise<void> {
     eventName: 'session_started',
     sessionId,
     metadata,
-  });
+  }, userId);
 
   if (ok) {
     try {
-      sessionStorage.setItem(marker, 'true');
+      window.sessionStorage.setItem(marker, 'true');
     } catch {
       // Ignore storage restrictions.
     }
