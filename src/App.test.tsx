@@ -717,42 +717,20 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   }, 90000);
 
-  it('bloqueia cadastro antes do Supabase quando a senha consta em vazamentos conhecidos', async () => {
+  it('não exibe cadastro nem recuperação de senha e mantém o acesso existente', async () => {
     mockSupabaseAuth.signUp.mockClear();
     window.history.replaceState({}, '', '/?login=1');
 
-    const originalFetch = globalThis.fetch;
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      if (String(input) === '/api/webhooks') {
-        return {
-          ok: false,
-          status: 409,
-          json: async () => ({
-            ok: false,
-            code: 'PASSWORD_COMPROMISED',
-            message: 'Esta senha apareceu em vazamentos conhecidos. Escolha uma senha diferente.',
-          }),
-        } as Response;
-      }
-      return originalFetch(input, init);
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
     render(<App />);
-    await screen.findByText('Entrar no Copiloto Financeiro');
-    fireEvent.click(screen.getByRole('button', { name: 'Criar uma conta' }));
-    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
-      target: { value: 'novo-usuario@example.com' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Crie uma senha (mínimo 12 caracteres)'), {
-      target: { value: 'Vazamento123!' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'CRIAR MINHA CONTA' }));
+    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/vazamentos conhecidos/i);
-    expect(fetchMock).toHaveBeenCalledWith('/api/webhooks', expect.objectContaining({
-      method: 'POST',
-    }));
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Esqueci minha senha/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Definir senha/i)).not.toBeInTheDocument();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
   });
 
@@ -889,7 +867,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
 
-  it('envia link mágico sem criar conta e mantém login por senha e cadastro existentes', async () => {
+  it('envia link mágico sem criar conta e mantém o login por senha sem exibir cadastro', async () => {
     window.history.replaceState({}, '', '/?login=1');
     render(<App />);
 
@@ -897,7 +875,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\\.com\\.br/i), {
+    fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\.com\.br/i), {
       target: { value: 'faustoefiscal@gmail.com' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
@@ -915,7 +893,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/Link de acesso enviado/i);
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /ENTRAR/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Criar uma conta/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');
   });
