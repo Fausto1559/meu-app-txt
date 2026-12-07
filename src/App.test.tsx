@@ -224,21 +224,21 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^ENTRAR$/i })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText(/Seu E-mail de Acesso/i), { target: { value: 'faustoefiscal@gmail.com' } });
-    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber código por e-mail/i }));
-    expect(screen.getByRole('button', { name: /ENVIAR CÓDIGO DE ACESSO/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /ENVIAR CÓDIGO DE ACESSO/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
+    expect(screen.getByRole('button', { name: /ENVIAR LINK DE ACESSO/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /ENVIAR LINK DE ACESSO/i }));
     await screen.findByRole('status');
     expect(supabase.auth.signInWithOtp).toHaveBeenCalledWith({
       email: 'faustoefiscal@gmail.com',
-      options: { shouldCreateUser: false },
+      options: {
+        shouldCreateUser: false,
+        emailRedirectTo: 'https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app/',
+      },
     });
-    fireEvent.change(screen.getByLabelText(/Código de acesso/i), { target: { value: '123456' } });
-    fireEvent.click(screen.getByRole('button', { name: /CONFIRMAR CÓDIGO E ENTRAR/i }));
-    await vi.waitFor(() => expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({
-      email: 'faustoefiscal@gmail.com',
-      token: '123456',
-      type: 'email',
-    }));
+    expect(await screen.findByText(/Enviamos um link de uso único/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Código de acesso/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /CONFIRMAR CÓDIGO/i })).not.toBeInTheDocument();
+    expect(supabase.auth.verifyOtp).not.toHaveBeenCalled();
     expect(supabase.auth.signUp).not.toHaveBeenCalled();
     expect(screen.queryByText(/Criar uma conta|Criar acesso ao Copiloto|Criar acesso por e-mail/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /CRIAR CONTA/i })).not.toBeInTheDocument();
