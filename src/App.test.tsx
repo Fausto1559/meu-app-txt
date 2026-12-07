@@ -223,6 +223,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByPlaceholderText(/Digite sua senha/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^ENTRAR$/i })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Seu E-mail de Acesso/i), { target: { value: 'faustoefiscal@gmail.com' } });
     fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber código por e-mail/i }));
     expect(screen.getByRole('button', { name: /ENVIAR CÓDIGO DE ACESSO/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /ENVIAR CÓDIGO DE ACESSO/i }));
