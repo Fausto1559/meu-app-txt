@@ -621,7 +621,7 @@ export default function App() {
     new URLSearchParams(window.location.search).get('login') === '1';
 
   const loginCard = (
-              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+<div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
                     <Crown className="w-6 h-6" />
@@ -727,12 +727,12 @@ export default function App() {
                   Gestão Financeira Instantânea por Comando de Voz · 30 Dias Grátis
                 </div>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
-      {loginCard}">
-                  <div className="text-xs font-extrabold text-sky-400 uppercase">
-                    💳 Cartão de Crédito &amp; PIX
-                  </div>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Simulador de taxas de maquininhas, controle de fiado, cobrança cortês no WhatsApp e Central do Contador.
+                  Copiloto Financeiro:{' '}
+                  <span className="text-amber-400">Prático e Rápido</span> para o seu Caixa Diário, Semanal e Mensal
+                </h1>
+                <p className="text-sm sm:text-base text-slate-3<div className="lg:col-span-5">
+              {loginCard}
+            </div>ntrole de fiado, cobrança cortês no WhatsApp e Central do Contador.
                   </p>
                 </div>
               </div>
