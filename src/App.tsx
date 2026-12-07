@@ -632,6 +632,33 @@ export default function App() {
     }
   };
 
+  const handleSendEmailLink = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    const email = loginEmail.trim().toLowerCase();
+    if (!email) {
+      setAuthError('Informe seu e-mail para receber o link de acesso.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: window.location.origin,
+        },
+      });
+      if (error) throw error;
+      setAuthNotice('Link de acesso enviado. Abra sua caixa de entrada e clique no link para entrar. Confira também o spam.');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -1535,6 +1562,16 @@ export default function App() {
                     <button type="submit" disabled={isAuthBusy} className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
                       {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'CRIAR MINHA CONTA' : 'ENTRAR'}
                     </button>
+                    {!isSignUpMode && (
+                      <button
+                        type="button"
+                        onClick={handleSendEmailLink}
+                        disabled={isAuthBusy}
+                        className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
+                      >
+                        {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                      </button>
+                    )}
                     <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs">
                       <button type="button" onClick={() => { setIsSignUpMode((value) => !value); setAuthError(null); setAuthNotice(null); }} className="text-amber-300 hover:text-amber-200 underline">
                         {isSignUpMode ? 'Já tenho conta — entrar' : 'Criar uma conta'}
