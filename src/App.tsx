@@ -725,9 +725,10 @@ export default function App() {
               <div className="space-y-3">
                 <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
                   Gestão Financeira Instantânea por Comando de Voz · 30 Dias Grátis
-                </div            <div className="lg:col-span-5">
-              {loginCard}
-            </div>  <div className="text-xs font-extrabold text-sky-400 uppercase">
+                </div>
+                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
+      {loginCard}">
+                  <div className="text-xs font-extrabold text-sky-400 uppercase">
                     💳 Cartão de Crédito &amp; PIX
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
