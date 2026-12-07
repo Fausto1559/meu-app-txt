@@ -237,12 +237,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
       });
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     }) as any);
+    window.history.replaceState({}, '', '/?login=1');
 
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
     expect(await screen.findByRole('status')).toHaveTextContent(/Seu e-mail ainda não foi confirmado/i);
     await vi.waitFor(() => expect(supabase.auth.signOut).toHaveBeenCalled());
+
+    window.history.replaceState({}, '', '/');
   }, 30000);
 
 });
