@@ -897,7 +897,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText(/Seu E-mail de Acesso/i), {
+    fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\\.com\\.br/i), {
       target: { value: 'faustoefiscal@gmail.com' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
