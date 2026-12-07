@@ -13,6 +13,8 @@ vi.mock('./supabaseClient', () => ({
       }),
       signInWithOAuth: vi.fn().mockResolvedValue({ error: null }),
       signInWithPassword: vi.fn().mockResolvedValue({ error: null }),
+      signInWithOtp: vi.fn().mockResolvedValue({ error: null }),
+      verifyOtp: vi.fn().mockResolvedValue({ error: null }),
       signUp: vi.fn().mockResolvedValue({ data: { session: null }, error: null }),
       resetPasswordForEmail: vi.fn().mockResolvedValue({ error: null }),
       updateUser: vi.fn().mockResolvedValue({ error: null }),
@@ -221,6 +223,22 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByPlaceholderText(/Digite sua senha/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^ENTRAR$/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber código por e-mail/i }));
+    expect(screen.getByRole('button', { name: /ENVIAR CÓDIGO DE ACESSO/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /ENVIAR CÓDIGO DE ACESSO/i }));
+    await screen.findByRole('status');
+    expect(supabase.auth.signInWithOtp).toHaveBeenCalledWith({
+      email: 'faustoefiscal@gmail.com',
+      options: { shouldCreateUser: false },
+    });
+    fireEvent.change(screen.getByLabelText(/Código de acesso/i), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /CONFIRMAR CÓDIGO E ENTRAR/i }));
+    await vi.waitFor(() => expect(supabase.auth.verifyOtp).toHaveBeenCalledWith({
+      email: 'faustoefiscal@gmail.com',
+      token: '123456',
+      type: 'email',
+    }));
+    expect(supabase.auth.signUp).not.toHaveBeenCalled();
     expect(screen.queryByText(/Criar uma conta|Criar acesso ao Copiloto|Criar acesso por e-mail/i)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /CRIAR CONTA/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Esqueci minha senha/i })).not.toBeInTheDocument();
