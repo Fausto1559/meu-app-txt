@@ -88,6 +88,9 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
+  const [emailAccessMode, setEmailAccessMode] = useState<'password' | 'otp'>('password');
+  const [emailOtp, setEmailOtp] = useState<string>('');
+  const [otpRequestedFor, setOtpRequestedFor] = useState<string | null>(null);
   const [isGooglePickerOpen, setIsGooglePickerOpen] = useState<boolean>(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -298,6 +301,61 @@ export default function App() {
     }
   };
 
+  const handleSendEmailOtp = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    const email = loginEmail.trim().toLowerCase();
+    if (!email) {
+      setAuthError('Informe seu e-mail para receber o código de acesso.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false },
+      });
+      if (error) throw error;
+      setOtpRequestedFor(email);
+      setEmailOtp('');
+      setAuthNotice('Solicitação processada. Se este endereço estiver habilitado para acesso, enviaremos um código de seis dígitos. Confira também o spam.');
+    } catch (error) {
+      console.error('Falha ao solicitar código de acesso por e-mail:', error);
+      setAuthError('Não foi possível enviar o código. Verifique o endereço e a configuração de e-mail. Contas disponíveis apenas pelo Google devem usar “Entrar com o Google”.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleVerifyEmailOtp = async () => {
+    setAuthError(null);
+    setAuthNotice(null);
+    const email = loginEmail.trim().toLowerCase();
+    const token = emailOtp.replace(/\D/g, '');
+    if (!email || !/^\d{6}$/.test(token)) {
+      setAuthError('Informe o código de seis dígitos recebido por e-mail.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email,
+        token,
+        type: 'email',
+      });
+      if (error) throw error;
+      setEmailOtp('');
+      setOtpRequestedFor(null);
+    } catch (error) {
+      console.error('Falha ao validar código de acesso por e-mail:', error);
+      setAuthError('Código inválido ou expirado. Solicite um novo código e tente novamente.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
   const handleLogout = async () => {
     const { error } = await supabase.auth.signOut();
     if (error) {
@@ -306,6 +364,9 @@ export default function App() {
     }
     setUserEmail(null);
     setLoginPassword('');
+    setEmailAccessMode('password');
+    setEmailOtp('');
+    setOtpRequestedFor(null);
   };
 
   // Master Report State for the 3 requested fields (Vendas, A Receber, A Pagar) and 3 periods (Diário, Semanal, Mensal)
@@ -642,6 +703,7 @@ export default function App() {
     el?.scrollIntoView?.({ behavior: 'smooth' });
   };
 
+  const otpIsPending = otpRequestedFor === loginEmail.trim().toLowerCase();
   const loginCard = (
 <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
@@ -655,11 +717,11 @@ export default function App() {
                     Entrar no Copiloto Financeiro
                   </h2>
                   <p className="text-xs text-slate-300">
-                    Entre com seu e-mail e sua senha para acessar seus relatórios Diário, Semanal e Mensal.
+                    Acesse seus relatórios Diário, Semanal e Mensal com Google, senha ou código temporário por e-mail.
                   </p>
                 </div>
 
-                <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-4">
                   <button type="button" onClick={handleGoogleLogin} disabled={isAuthBusy}
                     className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-md transition-colors disabled:opacity-50">
                     <span>G</span><span>Entrar com o Google</span>
@@ -670,25 +732,86 @@ export default function App() {
                     <div className="h-px flex-1 bg-[#1e2d4a]" />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
-                    <input type="email" required autoComplete="email" value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@exemplo.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
-                    <input type="password" required autoComplete="current-password" value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha"
+                    <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="login-email">Seu E-mail de Acesso</label>
+                    <input id="login-email" type="email" required autoComplete="email" value={loginEmail}
+                      onChange={(e) => {
+                        setLoginEmail(e.target.value);
+                        setEmailOtp('');
+                        setAuthError(null);
+                        setAuthNotice(null);
+                      }} placeholder="Ex: voce@exemplo.com"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
                   </div>
 
-                  {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
-                  {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
-                  <button type="submit" disabled={isAuthBusy}
-                    className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                    {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
-                  </button>
-                </form>
+                  {emailAccessMode === 'password' ? (
+                    <form onSubmit={handleLogin} className="space-y-4">
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="login-password">Sua Senha</label>
+                        <input id="login-password" type="password" required autoComplete="current-password" value={loginPassword}
+                          onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha"
+                          className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                      </div>
+                      {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
+                      {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
+                      <button type="submit" disabled={isAuthBusy}
+                        className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
+                        {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
+                      </button>
+                      <button type="button" disabled={isAuthBusy}
+                        onClick={() => {
+                          setEmailAccessMode('otp');
+                          setEmailOtp('');
+                          setOtpRequestedFor(null);
+                          setAuthError(null);
+                          setAuthNotice(null);
+                        }}
+                        className="w-full text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 disabled:opacity-50">
+                        Entrar sem senha: receber código por e-mail
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="space-y-4">
+                      {otpIsPending ? (
+                        <>
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="email-otp">Código de acesso (6 dígitos)</label>
+                            <input id="email-otp" type="text" inputMode="numeric" autoComplete="one-time-code"
+                              pattern="[0-9]{6}" maxLength={6} required value={emailOtp}
+                              onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                              placeholder="Digite o código recebido"
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 tracking-[0.3em] text-center focus:outline-none focus:border-amber-500" />
+                          </div>
+                          <button type="button" disabled={isAuthBusy} onClick={handleVerifyEmailOtp}
+                            className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
+                            {isAuthBusy ? 'AGUARDE...' : 'CONFIRMAR CÓDIGO E ENTRAR'}
+                          </button>
+                          <button type="button" disabled={isAuthBusy} onClick={handleSendEmailOtp}
+                            className="w-full text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 disabled:opacity-50">
+                            Enviar outro código
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" disabled={isAuthBusy} onClick={handleSendEmailOtp}
+                          className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
+                          {isAuthBusy ? 'ENVIANDO...' : 'ENVIAR CÓDIGO DE ACESSO'}
+                        </button>
+                      )}
+                      {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
+                      {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
+                      <button type="button" disabled={isAuthBusy}
+                        onClick={() => {
+                          setEmailAccessMode('password');
+                          setEmailOtp('');
+                          setOtpRequestedFor(null);
+                          setAuthError(null);
+                          setAuthNotice(null);
+                        }}
+                        className="w-full text-sm font-semibold text-slate-300 hover:text-white underline underline-offset-4 disabled:opacity-50">
+                        Voltar ao acesso com senha
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
   );
 
