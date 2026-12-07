@@ -70,7 +70,6 @@ const BillingCheckoutModal = React.lazy(() =>
   import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
 );
 import { supabase } from './supabaseClient';
-import { enforcePasswordPolicy } from './utils/passwordSecurity';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
   CardMachine,
@@ -164,16 +163,12 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
-  const [passwordSetupNotice, setPasswordSetupNotice] = useState<string | null>(null);
   const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
-  const [isSignUpMode, setIsSignUpMode] = useState<boolean>(false);
-  const [isRecoveryMode, setIsRecoveryMode] = useState<boolean>(false);
   // ?login=1 abre a tela de autenticação mesmo quando já existe uma sessão salva.
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
     new URLSearchParams(window.location.search).get('login') === '1'
   );
-  const [recoveryPassword, setRecoveryPassword] = useState<string>('');
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
@@ -226,10 +221,6 @@ export default function App() {
           `${loginUrl.pathname}${loginUrl.search}${loginUrl.hash}`
         );
         setForceLoginScreen(false);
-      }
-      if (event === 'PASSWORD_RECOVERY') {
-        setIsRecoveryMode(true);
-        setAuthNotice('Defina sua nova senha para concluir a recuperação.');
       }
     });
 
@@ -659,84 +650,6 @@ export default function App() {
     }
   };
 
-  const handleSignUp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    if (!email || loginPassword.length < 12) {
-      setAuthError('Informe um e-mail válido e uma senha com pelo menos 12 caracteres.');
-      return;
-    }
-    setIsAuthBusy(true);
-    try {
-      await enforcePasswordPolicy(loginPassword);
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password: loginPassword,
-        options: { emailRedirectTo: window.location.origin },
-      });
-      if (error) throw error;
-      if (!data.session) {
-        setAuthNotice('Cadastro recebido. Verifique seu e-mail e confirme o endereço antes de entrar.');
-      } else {
-        clearLoginEntryIntent();
-        setAuthNotice('Cadastro realizado com sucesso.');
-      }
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível criar sua conta.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
-  const handlePasswordReset = async () => {
-    setAuthError(null);
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    if (!email) {
-      setAuthError('Informe seu e-mail para receber o link de recuperação.');
-      return;
-    }
-    setIsAuthBusy(true);
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: window.location.origin,
-      });
-      if (error) throw error;
-      setAuthNotice('Se o endereço estiver cadastrado, você receberá as instruções de recuperação por e-mail.');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível solicitar a recuperação de senha.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
-  const handleUpdatePassword = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthNotice(null);
-    if (recoveryPassword.length < 12) {
-      setAuthError('A nova senha deve ter pelo menos 12 caracteres.');
-      return;
-    }
-    setIsAuthBusy(true);
-    try {
-      await enforcePasswordPolicy(recoveryPassword);
-      const { error } = await supabase.auth.updateUser({ password: recoveryPassword });
-      if (error) throw error;
-      setIsRecoveryMode(false);
-      setRecoveryPassword('');
-      setAuthNotice('Senha alterada com sucesso. Você já pode acessar sua conta.');
-      setPasswordSetupNotice('Senha de acesso definida com sucesso. Agora você pode sair e entrar usando este mesmo e-mail e a nova senha.');
-      setActiveNav('perfil');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível atualizar sua senha.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
   const handleLogout = async () => {
     setAuthError(null);
     try {
@@ -753,8 +666,6 @@ export default function App() {
       setIsAdminPanelOpen(false);
       setCloudReadyUserId(null);
       setLoginPassword('');
-      setIsSignUpMode(false);
-      setIsRecoveryMode(false);
     } catch {
       setAuthError('Não foi possível conectar para encerrar a sessão. Tente novamente.');
     }
@@ -1369,23 +1280,6 @@ export default function App() {
     );
   }
 
-  if (isRecoveryMode) {
-    return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center p-4">
-        <form onSubmit={handleUpdatePassword} className="w-full max-w-md bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 space-y-4">
-          <h1 className="text-xl font-extrabold">Criar nova senha</h1>
-          <p className="text-sm text-slate-300">Digite uma nova senha para sua conta.</p>
-          <input type="password" required minLength={12} autoComplete="new-password" value={recoveryPassword} onChange={(e) => setRecoveryPassword(e.target.value)} placeholder="Nova senha (mínimo 12 caracteres)" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white" />
-          <p className="text-xs text-slate-400">Use 12 ou mais caracteres, com letra maiúscula, minúscula, número e símbolo. A senha também será verificada contra vazamentos conhecidos.</p>
-          {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
-          {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
-          <button type="submit" disabled={isAuthBusy} className="w-full py-3 rounded-xl bg-amber-500 text-slate-950 font-extrabold disabled:opacity-50">{isAuthBusy ? 'SALVANDO...' : 'SALVAR NOVA SENHA'}</button>
-        </form>
-      </div>
-    );
-  }
-
-
   if (!userEmail || forceLoginScreen) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
@@ -1542,7 +1436,7 @@ export default function App() {
                     <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
                     <div className="h-px flex-1 bg-[#1e2d4a]" />
                   </div>
-                  <form onSubmit={isSignUpMode ? handleSignUp : handleLogin} className="space-y-4">
+                  <form onSubmit={handleLogin} className="space-y-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
                       <input type="email" required autoComplete="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@empresa.com.br" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
@@ -1550,35 +1444,25 @@ export default function App() {
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
                       <div className="relative">
-                        <input type={isPasswordVisible ? 'text' : 'password'} required minLength={isSignUpMode ? 12 : undefined} autoComplete={isSignUpMode ? 'new-password' : 'current-password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder={isSignUpMode ? 'Crie uma senha (mínimo 12 caracteres)' : 'Digite sua senha'} className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                        <input type={isPasswordVisible ? 'text' : 'password'} required autoComplete="current-password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha" className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
                         <button type="button" onClick={() => setIsPasswordVisible((visible) => !visible)} aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={isPasswordVisible} className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white" tabIndex={0}>
                           {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                         </button>
                       </div>
-                      {isSignUpMode && <p className="mt-2 text-[11px] text-slate-400">Use 12 ou mais caracteres, com letra maiúscula, minúscula, número e símbolo. A senha também será verificada contra vazamentos conhecidos.</p>}
                     </div>
                     {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
                     {authNotice && <p role="status" className="text-xs text-emerald-300">{authNotice}</p>}
                     <button type="submit" disabled={isAuthBusy} className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                      {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'CRIAR MINHA CONTA' : 'ENTRAR'}
+                      {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
                     </button>
-                    {!isSignUpMode && (
-                      <button
-                        type="button"
-                        onClick={handleSendEmailLink}
-                        disabled={isAuthBusy}
-                        className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
-                      >
-                        {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
-                      </button>
-                    )}
-                    <div className="flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs">
-                      <button type="button" onClick={() => { setIsSignUpMode((value) => !value); setAuthError(null); setAuthNotice(null); }} className="text-amber-300 hover:text-amber-200 underline">
-                        {isSignUpMode ? 'Já tenho conta — entrar' : 'Criar uma conta'}
-                      </button>
-                      {!isSignUpMode && <button type="button" onClick={handlePasswordReset} disabled={isAuthBusy} className="text-slate-300 hover:text-white underline disabled:opacity-50">Esqueci minha senha / Definir senha</button>}
-                    </div>
-                    {!isSignUpMode && <p className="text-[11px] text-slate-400 text-center">Já acessou com Google e quer entrar também com e-mail e senha? Informe seu e-mail e use “Esqueci minha senha / Definir senha” para receber um link seguro. Não crie outra conta.</p>}
+                    <button
+                      type="button"
+                      onClick={handleSendEmailLink}
+                      disabled={isAuthBusy}
+                      className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
+                    >
+                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                    </button>
                     <div className="pt-1 text-center text-[11px] text-slate-400">
                       🛡️ Proteção de acesso por autenticação segura.
                     </div>
@@ -3107,12 +2991,6 @@ export default function App() {
                 Sair da Conta
               </button>
             </div>
-            {passwordSetupNotice && (
-              <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-300">
-                {passwordSetupNotice}
-              </p>
-            )}
-
             <section aria-label="Minha assinatura" className="rounded-xl border border-emerald-500/30 bg-[#0b1120] p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -3205,19 +3083,6 @@ export default function App() {
             </section>
 
             <div className="flex flex-wrap gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPasswordSetupNotice(null);
-                  setAuthError(null);
-                  setAuthNotice(null);
-                  setRecoveryPassword('');
-                  setIsRecoveryMode(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 rounded-lg border border-emerald-500/40 cursor-pointer"
-              >
-                🔐 Definir senha para login por e-mail
-              </button>
               <a
                 href="https://wa.me/?text=Ol%C3%A1!%20Conhe%C3%A7a%20o%20Copiloto%20Financeiro%20para%20controlar%20Vendas%2C%20Contas%20a%20Receber%2C%20Contas%20a%20Pagar%20e%20Taxas%20de%20Maquininha%20por%20voz%20(Relat%C3%B3rios%20Di%C3%A1rio%2C%20Semanal%20e%20Mensal).%20Acesse%20gr%C3%A1tis%3A%20https%3A%2F%2Fcopilotofinanc.app.br"
                 target="_blank"
