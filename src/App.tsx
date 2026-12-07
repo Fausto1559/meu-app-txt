@@ -88,9 +88,8 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
-  const [emailAccessMode, setEmailAccessMode] = useState<'password' | 'otp'>('password');
-  const [emailOtp, setEmailOtp] = useState<string>('');
-  const [otpRequestedFor, setOtpRequestedFor] = useState<string | null>(null);
+  const [emailAccessMode, setEmailAccessMode] = useState<'password' | 'link'>('password');
+  const [emailLinkSentFor, setEmailLinkSentFor] = useState<string | null>(null);
   const [isGooglePickerOpen, setIsGooglePickerOpen] = useState<boolean>(false);
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -301,12 +300,12 @@ export default function App() {
     }
   };
 
-  const handleSendEmailOtp = async () => {
+  const handleSendEmailLink = async () => {
     setAuthError(null);
     setAuthNotice(null);
     const email = loginEmail.trim().toLowerCase();
     if (!email) {
-      setAuthError('Informe seu e-mail para receber o código de acesso.');
+      setAuthError('Informe seu e-mail para receber o link de acesso.');
       return;
     }
 
@@ -314,43 +313,18 @@ export default function App() {
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: false },
+        options: {
+          shouldCreateUser: false,
+          // Não usar a Site URL antiga do Supabase: o link deve voltar ao preview atual.
+          emailRedirectTo: 'https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app/',
+        },
       });
       if (error) throw error;
-      setOtpRequestedFor(email);
-      setEmailOtp('');
-      setAuthNotice('Solicitação processada. Se este endereço estiver habilitado para acesso, enviaremos um código de seis dígitos. Confira também o spam.');
+      setEmailLinkSentFor(email);
+      setAuthNotice('Link de acesso enviado. Abra sua caixa de entrada e clique em “Sign in”; o Copiloto abrirá automaticamente. Confira também o spam.');
     } catch (error) {
-      console.error('Falha ao solicitar código de acesso por e-mail:', error);
-      setAuthError('Não foi possível enviar o código. Verifique o endereço e a configuração de e-mail. Contas disponíveis apenas pelo Google devem usar “Entrar com o Google”.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
-  const handleVerifyEmailOtp = async () => {
-    setAuthError(null);
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    const token = emailOtp.replace(/\D/g, '');
-    if (!email || !/^\d{6}$/.test(token)) {
-      setAuthError('Informe o código de seis dígitos recebido por e-mail.');
-      return;
-    }
-
-    setIsAuthBusy(true);
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email,
-        token,
-        type: 'email',
-      });
-      if (error) throw error;
-      setEmailOtp('');
-      setOtpRequestedFor(null);
-    } catch (error) {
-      console.error('Falha ao validar código de acesso por e-mail:', error);
-      setAuthError('Código inválido ou expirado. Solicite um novo código e tente novamente.');
+      console.error('Falha ao solicitar link de acesso por e-mail:', error);
+      setAuthError('Não foi possível enviar o link. Verifique o endereço e a configuração de e-mail. Contas disponíveis apenas pelo Google também podem usar “Entrar com o Google”.');
     } finally {
       setIsAuthBusy(false);
     }
@@ -365,8 +339,7 @@ export default function App() {
     setUserEmail(null);
     setLoginPassword('');
     setEmailAccessMode('password');
-    setEmailOtp('');
-    setOtpRequestedFor(null);
+    setEmailLinkSentFor(null);
   };
 
   // Master Report State for the 3 requested fields (Vendas, A Receber, A Pagar) and 3 periods (Diário, Semanal, Mensal)
@@ -703,7 +676,7 @@ export default function App() {
     el?.scrollIntoView?.({ behavior: 'smooth' });
   };
 
-  const otpIsPending = otpRequestedFor === loginEmail.trim().toLowerCase();
+  const emailLinkIsPending = emailLinkSentFor === loginEmail.trim().toLowerCase();
   const loginCard = (
 <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
@@ -717,7 +690,7 @@ export default function App() {
                     Entrar no Copiloto Financeiro
                   </h2>
                   <p className="text-xs text-slate-300">
-                    Acesse seus relatórios Diário, Semanal e Mensal com Google, senha ou código temporário por e-mail.
+                    Acesse seus relatórios Diário, Semanal e Mensal com Google, senha ou link de acesso por e-mail.
                   </p>
                 </div>
 
@@ -736,7 +709,7 @@ export default function App() {
                     <input id="login-email" type="email" required autoComplete="email" value={loginEmail}
                       onChange={(e) => {
                         setLoginEmail(e.target.value);
-                        setEmailOtp('');
+                        setEmailLinkSentFor(null);
                         setAuthError(null);
                         setAuthNotice(null);
                       }} placeholder="Ex: voce@exemplo.com"
@@ -759,41 +732,30 @@ export default function App() {
                       </button>
                       <button type="button" disabled={isAuthBusy}
                         onClick={() => {
-                          setEmailAccessMode('otp');
-                          setEmailOtp('');
-                          setOtpRequestedFor(null);
+                          setEmailAccessMode('link');
+                          setEmailLinkSentFor(null);
                           setAuthError(null);
                           setAuthNotice(null);
                         }}
                         className="w-full text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 disabled:opacity-50">
-                        Entrar sem senha: receber código por e-mail
+                        Entrar sem senha: receber link por e-mail
                       </button>
                     </form>
                   ) : (
                     <div className="space-y-4">
-                      {otpIsPending ? (
-                        <>
-                          <div>
-                            <label className="block text-xs font-semibold text-slate-300 mb-1.5" htmlFor="email-otp">Código de acesso (6 dígitos)</label>
-                            <input id="email-otp" type="text" inputMode="numeric" autoComplete="one-time-code"
-                              pattern="[0-9]{6}" maxLength={6} required value={emailOtp}
-                              onChange={(e) => setEmailOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                              placeholder="Digite o código recebido"
-                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 tracking-[0.3em] text-center focus:outline-none focus:border-amber-500" />
-                          </div>
-                          <button type="button" disabled={isAuthBusy} onClick={handleVerifyEmailOtp}
-                            className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                            {isAuthBusy ? 'AGUARDE...' : 'CONFIRMAR CÓDIGO E ENTRAR'}
+                      {emailLinkIsPending ? (
+                        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-center">
+                          <p className="text-sm font-semibold text-emerald-200">Confira sua caixa de entrada</p>
+                          <p className="mt-1 text-xs text-slate-300">Enviamos um link de uso único para {loginEmail.trim().toLowerCase()}. Clique em “Sign in” no e-mail para abrir o Copiloto automaticamente.</p>
+                          <button type="button" disabled={isAuthBusy} onClick={handleSendEmailLink}
+                            className="mt-3 text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 disabled:opacity-50">
+                            Reenviar link de acesso
                           </button>
-                          <button type="button" disabled={isAuthBusy} onClick={handleSendEmailOtp}
-                            className="w-full text-sm font-semibold text-amber-300 hover:text-amber-200 underline underline-offset-4 disabled:opacity-50">
-                            Enviar outro código
-                          </button>
-                        </>
+                        </div>
                       ) : (
-                        <button type="button" disabled={isAuthBusy} onClick={handleSendEmailOtp}
+                        <button type="button" disabled={isAuthBusy} onClick={handleSendEmailLink}
                           className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                          {isAuthBusy ? 'ENVIANDO...' : 'ENVIAR CÓDIGO DE ACESSO'}
+                          {isAuthBusy ? 'ENVIANDO...' : 'ENVIAR LINK DE ACESSO'}
                         </button>
                       )}
                       {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
@@ -801,8 +763,7 @@ export default function App() {
                       <button type="button" disabled={isAuthBusy}
                         onClick={() => {
                           setEmailAccessMode('password');
-                          setEmailOtp('');
-                          setOtpRequestedFor(null);
+                          setEmailLinkSentFor(null);
                           setAuthError(null);
                           setAuthNotice(null);
                         }}
