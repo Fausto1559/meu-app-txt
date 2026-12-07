@@ -31,5 +31,5 @@
     }
   ],
   "installCommand": "env -u npm_config_cache_dir npm ci --include=dev",
-  "buildCommand": "env -u npm_config_cache_dir npm test && env -u npm_config_cache_dir npm run build"
+  "buildCommand": "env -u npm_config_cache_dir npm test && env -u npm_config_cache_dir npm run typecheck && env -u npm_config_cache_dir npm run build"
 }
