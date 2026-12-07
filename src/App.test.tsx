@@ -34,6 +34,7 @@ const {
       return { data: { session }, error: null };
     }),
     signInWithOAuth: vi.fn(async () => ({ data: {}, error: null })),
+    signInWithOtp: vi.fn(async () => ({ data: {}, error: null })),
     signUp: vi.fn(async () => ({ data: { session }, error: null })),
     resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
     updateUser: vi.fn(async () => ({ data: { user: session.user }, error: null })),
