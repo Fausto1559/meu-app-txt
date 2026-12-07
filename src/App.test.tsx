@@ -216,6 +216,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Copiloto Financeiro:/i })).toBeInTheDocument();
+    expect(document.getElementById('video-apresentacao')).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Digite sua senha/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^ENTRAR$/i })).toBeInTheDocument();

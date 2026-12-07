@@ -213,6 +213,24 @@ export default function App() {
   /* v8 ignore stop */
 
   useEffect(() => {
+    const currentUrl = new URL(window.location.href);
+    const hashParams = new URLSearchParams(currentUrl.hash.replace(/^#/, ''));
+    const oauthError =
+      currentUrl.searchParams.get('error_description') ||
+      hashParams.get('error_description') ||
+      currentUrl.searchParams.get('error') ||
+      hashParams.get('error');
+
+    if (oauthError) {
+      setAuthError(oauthError.replace(/\+/g, ' '));
+      ['error', 'error_description', 'error_code'].forEach((key) => {
+        currentUrl.searchParams.delete(key);
+        hashParams.delete(key);
+      });
+      currentUrl.hash = hashParams.toString();
+      window.history.replaceState({}, '', currentUrl.toString());
+    }
+
     const { data } = supabase.auth.onAuthStateChange((event, session) => {
       const authUser = session?.user;
       const emailConfirmed = Boolean(authUser?.email_confirmed_at || authUser?.confirmed_at);
@@ -240,7 +258,11 @@ export default function App() {
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo: window.location.origin, queryParams: { prompt: 'select_account' } },
+        options: {
+          // Retorna sempre à homologação atual, mesmo quando o botão é acionado por um alias antigo.
+          redirectTo: 'https://meu-app-txt-git-integracao-hibri-e2df7b-app-copiloto-financeiro.vercel.app/',
+          queryParams: { prompt: 'select_account' },
+        },
       });
       if (error) throw error;
     } catch (error) {
@@ -264,9 +286,13 @@ export default function App() {
       if (error) throw error;
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.';
-      setAuthError(/email not confirmed/i.test(message)
-        ? 'Seu e-mail ainda não foi confirmado. Abra o link enviado para sua caixa de entrada antes de entrar.'
-        : message);
+      setAuthError(
+        /email not confirmed/i.test(message)
+          ? 'Seu e-mail ainda não foi confirmado. Abra a mensagem de confirmação antes de entrar.'
+          : /invalid login credentials/i.test(message)
+            ? 'E-mail ou senha incorretos. Confira os dados. Se sua conta foi criada com Google, use “Entrar com o Google”.'
+            : message
+      );
     } finally {
       setIsAuthBusy(false);
     }
@@ -616,10 +642,6 @@ export default function App() {
     el?.scrollIntoView?.({ behavior: 'smooth' });
   };
 
-  const isDirectLogin =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('login') === '1';
-
   const loginCard = (
 <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
@@ -672,16 +694,6 @@ export default function App() {
 
   if (isAuthLoading) {
     return <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center" role="status">Validando sua sessão com segurança...</div>;
-  }
-
-  if (isDirectLogin && !userEmail) {
-    return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center p-4">
-        <main className="w-full max-w-md">
-          {loginCard}
-        </main>
-      </div>
-    );
   }
 
   if (!userEmail) {
