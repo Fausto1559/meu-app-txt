@@ -181,9 +181,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
     if (evt.eventType === 'pagamento_aprovado') {
       onAddRecord({
         type: 'vendas',
-        description: `Webhook SaaS Aprovado (${evt.id}) - ${evt.gateway}`,
+        title: `Webhook SaaS Aprovado (${evt.id}) - ${evt.gateway}`,
+        entityName: evt.customerEmail,
         grossAmount: evt.amount,
-        feeRate: 1.99,
         feeAmount: Number(((evt.amount * 1.99) / 100).toFixed(2)),
         netAmount: Number((evt.amount * (1 - 0.0199)).toFixed(2)),
         date: todayISO,
@@ -195,9 +195,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
     } else if (evt.eventType === 'pagamento_estornado') {
       onAddRecord({
         type: 'pagar',
-        description: `Estorno Webhook SaaS (${evt.id}) - ${evt.gateway}`,
+        title: `Estorno Webhook SaaS (${evt.id}) - ${evt.gateway}`,
+        entityName: evt.customerEmail,
         grossAmount: evt.amount,
-        feeRate: 0,
         feeAmount: 0,
         netAmount: evt.amount,
         date: todayISO,
