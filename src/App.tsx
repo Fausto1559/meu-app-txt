@@ -730,9 +730,68 @@ export default function App() {
                   Copiloto Financeiro:{' '}
                   <span className="text-amber-400">Prático e Rápido</span> para o seu Caixa Diário, Semanal e Mensal
                 </h1>
-                <p className="text-sm sm:text-base text-slate-3<div className="lg:col-span-5">
-              {loginCard}
-            </div>ntrole de fiado, cobrança cortês no WhatsApp e Central do Contador.
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
+                  Você fala ou digita suas <strong className="text-white">Vendas</strong>,{' '}
+                  <strong className="text-white">Contas a Receber</strong> e{' '}
+                  <strong className="text-white">Contas a Pagar</strong>, e o{' '}
+                  <strong className="text-amber-400">copilotofinanc.app.br</strong> entrega na hora seu{' '}
+                  <strong className="text-emerald-400">Saldo Líquido Real</strong>, conciliação de maquininhas de cartão e relatórios prontos para o seu contador.
+                </p>
+              </div>
+
+              {/* Vídeo de Apresentação / Demonstração de 15s em Destaque na Landing Page */}
+              <div
+                id="video-apresentacao"
+                className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xl"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                    🎬 Apresentação &amp; Demonstração Oficial (15 Segundos)
+                  </span>
+                  <span className="text-xs font-semibold text-emerald-400">
+                    🔊 Com Narração Executiva em Português
+                  </span>
+                </div>
+                <div className="rounded-xl overflow-hidden border border-[#1e2d4a] bg-[#070b14]">
+                  <video
+                    src="/copiloto-financeiro-15s.mp4"
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="w-full h-auto block"
+                  >
+                    Seu navegador não suporta a reprodução de vídeo.
+                  </video>
+                </div>
+              </div>
+
+              {/* Destaques Rápidos */}
+              <div
+                id="recursos-copiloto"
+                className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1"
+              >
+                <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 space-y-1">
+                  <div className="text-xs font-extrabold text-amber-400 uppercase">
+                    🎙️ Comando de Voz
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Lance vendas, entradas e saídas falando naturalmente pelo celular ou computador em segundos.
+                  </p>
+                </div>
+                <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 space-y-1">
+                  <div className="text-xs font-extrabold text-emerald-400 uppercase">
+                    📊 Diário · Semanal · Mensal
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Relatórios instantâneos de Vendas, A Receber, A Pagar e Saldo Líquido com exportação em 1 clique.
+                  </p>
+                </div>
+                <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 space-y-1">
+                  <div className="text-xs font-extrabold text-sky-400 uppercase">
+                    💳 Cartão de Crédito &amp; PIX
+                  </div>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Simulador de taxas de maquininhas, controle de fiado, cobrança cortês no WhatsApp e Central do Contador.
                   </p>
                 </div>
               </div>
@@ -740,53 +799,7 @@ export default function App() {
 
             {/* Coluna Direita: Card de Acesso / Login Imediato (30 Dias Grátis) */}
             <div className="lg:col-span-5">
-              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
-                <div className="flex flex-col items-center text-center space-y-2">
-                  <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
-                    <Crown className="w-6 h-6" />
-                  </div>
-                  <div className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
-                    🎁 Teste Grátis por 30 Dias · Sem Fidelidade
-                  </div>
-                  <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-
-                  </h2>
-                  <p className="text-xs text-slate-300">
-
-                  </p>
-                </div>
-
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <button type="button" onClick={handleGoogleLogin} disabled={isAuthBusy}
-                    className="w-full py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm flex items-center justify-center gap-3 shadow-md transition-colors disabled:opacity-50">
-                    <span>G</span><span>Entrar com o Google</span>
-                  </button>
-                  <div className="flex items-center gap-3 py-1">
-                    <div className="h-px flex-1 bg-[#1e2d4a]" />
-                    <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
-                    <div className="h-px flex-1 bg-[#1e2d4a]" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
-                    <input type="email" required autoComplete="email" value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@exemplo.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
-                    <input type="password" required autoComplete="current-password" value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-                  </div>
-
-                  {authError && <p role="alert" className="text-sm text-red-300">{authError}</p>}
-                  {authNotice && <p role="status" className="text-sm text-emerald-300">{authNotice}</p>}
-                  <button type="submit" disabled={isAuthBusy}
-                    className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                    {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
-                  </button>
-                </form>
-              </div>
+              {loginCard}
             </div>
           </div>
 
