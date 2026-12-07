@@ -888,4 +888,36 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(new URL(options.options.redirectTo).searchParams.get('lgpd')).toBe('1');
   });
 
+
+  it('envia link mágico sem criar conta e mantém login por senha e cadastro existentes', async () => {
+    window.history.replaceState({}, '', '/?login=1');
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Seu E-mail de Acesso/i), {
+      target: { value: 'faustoefiscal@gmail.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
+
+    await waitFor(() => {
+      expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledWith({
+        email: 'faustoefiscal@gmail.com',
+        options: {
+          shouldCreateUser: false,
+          emailRedirectTo: window.location.origin,
+        },
+      });
+    });
+
+    expect(screen.getByRole('status')).toHaveTextContent(/Link de acesso enviado/i);
+    expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /ENTRAR/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Criar uma conta/i })).toBeInTheDocument();
+
+    window.history.replaceState({}, '', '/');
+  });
+
 });
