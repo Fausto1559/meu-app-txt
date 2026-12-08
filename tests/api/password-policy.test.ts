@@ -22,8 +22,8 @@ function createResponse() {
   return response;
 }
 
-function createRequest(password: string) {
-  return { method: 'POST', body: { password } } as any;
+function createRequest(password: string, headers: Record<string, string> = {}) {
+  return { method: 'POST', headers, body: { password } } as any;
 }
 
 afterEach(() => {
@@ -109,6 +109,46 @@ describe('POST /api/auth/password-policy', () => {
       ok: false,
       code: 'PASSWORD_CHECK_UNAVAILABLE',
     });
+  });
+
+  it('rejeita corpo acima de 4 KiB mesmo quando content-length não é informado', async () => {
+    const oversizedPassword = 'A'.repeat(4097);
+    const response = createResponse();
+    await handler(createRequest(oversizedPassword), response);
+
+    expect(response.statusCode).toBe(413);
+    expect(response.payload).toMatchObject({ ok: false, code: 'PAYLOAD_TOO_LARGE' });
+  });
+
+  it('rejeita content-length acima de 4 KiB antes de processar a senha', async () => {
+    const response = createResponse();
+    await handler({
+      method: 'POST',
+      headers: { 'content-length': '5000' },
+      body: { password: 'SenhaForte123!' },
+    } as any, response);
+
+    expect(response.statusCode).toBe(413);
+    expect(response.payload).toMatchObject({ ok: false, code: 'PAYLOAD_TOO_LARGE' });
+  });
+
+  it('limita a 10 consultas por minuto por IP na mesma instância', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => ({
+      ok: true,
+      text: async () => '',
+    }) as Response);
+    vi.stubGlobal('fetch', fetchMock);
+
+    let response = createResponse();
+    for (let attempt = 0; attempt < 11; attempt += 1) {
+      response = createResponse();
+      await handler(createRequest('SenhaForte123!', { 'x-forwarded-for': '192.0.2.77, 198.51.100.1' }), response);
+    }
+
+    expect(response.statusCode).toBe(429);
+    expect(response.payload).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+    expect(response.headers['Retry-After']).toBe('60');
+    expect(fetchMock).toHaveBeenCalledTimes(10);
   });
 
   it('preserva HTTP 410 do endpoint legado em métodos diferentes de POST', async () => {
