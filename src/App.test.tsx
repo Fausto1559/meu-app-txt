@@ -613,6 +613,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
   it('3 - não altera a interface nem o cache quando o Supabase rejeita o zeramento', async () => {
     render(<App />);
     await waitForAppReady();
+    await waitFor(() => {
+      expect(JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]')).toHaveLength(3);
+    });
     const previousRecords = JSON.parse(localStorage.getItem(STORAGE_KEY_RECORDS) || '[]');
     mockUpsertError.current = true;
 
