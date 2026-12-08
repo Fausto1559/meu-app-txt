@@ -2159,10 +2159,10 @@ export default function App() {
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Open Finance', icon: Cpu },
-              ...(isAdminOwner
+              ...(authUserId
                 ? [
-                    { id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown },
-                    { id: 'webhooks', label: 'Conexões & Conciliação (Admin)', icon: Webhook },
+                    ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
+                    { id: 'webhooks', label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação', icon: Webhook },
                   ]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
