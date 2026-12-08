@@ -1823,7 +1823,7 @@ export default function App() {
   }
   /* v8 ignore stop */
 
-  if (authUserId && billingAccessStatus === 'loading' && !canRenderOwnerReportsEntry) {
+  if (authUserId && billingAccessStatus === 'loading' && !canRenderOwnerReportsEntry && activeNav !== 'webhooks') {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4">
         <div className="rounded-2xl border border-[#1e2d4a] bg-[#111a2e] px-8 py-7 text-center space-y-3">
@@ -1835,7 +1835,7 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'unavailable' && !canRenderOwnerReportsEntry) {
+  if (authUserId && billingAccessStatus === 'unavailable' && !canRenderOwnerReportsEntry && activeNav !== 'webhooks') {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
         <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
