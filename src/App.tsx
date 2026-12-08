@@ -590,7 +590,11 @@ export default function App() {
     setIsAuthBusy(true);
     try {
       const oauthRedirect = new URL(window.location.origin);
-      if (new URLSearchParams(window.location.search).get('lgpd') === '1') {
+      const currentQuery = new URLSearchParams(window.location.search);
+      if (currentQuery.get('tab') === 'webhooks') {
+        oauthRedirect.searchParams.set('tab', 'webhooks');
+      }
+      if (currentQuery.get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
         try {
           window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
@@ -650,11 +654,15 @@ export default function App() {
 
     setIsAuthBusy(true);
     try {
+      const emailRedirect = new URL(window.location.origin);
+      if (new URLSearchParams(window.location.search).get('tab') === 'webhooks') {
+        emailRedirect.searchParams.set('tab', 'webhooks');
+      }
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: false,
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: emailRedirect.toString(),
         },
       });
       if (error) throw error;

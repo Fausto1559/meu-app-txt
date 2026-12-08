@@ -99,7 +99,7 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
     expect(screen.getByRole('button', { name: /Reprocessar falhas/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Auditar cliente/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar.*200 OK/i })).toBeInTheDocument();
-    expect(screen.getByText(/Nenhuma reserva pendente para conciliar/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Nenhuma reserva pendente para conciliar/i)).toBeInTheDocument();
   });
 
   it('admin consulta eventos e reprocessa, sem acesso aos controles de cobrança', async () => {
