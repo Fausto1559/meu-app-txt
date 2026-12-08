@@ -95,12 +95,12 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
       expect.any(Object),
     );
 
-    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar falhas/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Auditar cliente/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar.*200 OK/i })).toBeInTheDocument();
     expect(await screen.findByText(/Nenhuma reserva pendente para conciliar/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Conciliar com Asaas/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeEnabled();
   });
 
   it('exibe os controles de cobrança na rota diagnóstica mesmo enquanto a validação de papel está pendente; o backend continua responsável pela autorização', async () => {
@@ -114,8 +114,8 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Conciliar com Asaas/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeInTheDocument();
     await screen.findByText(/Nenhuma reserva pendente para conciliar/i);
   });
 
@@ -136,7 +136,7 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
     expect(screen.getByRole('button', { name: /Reprocessar falhas/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar.*200 OK/i })).toBeInTheDocument();
 
-    expect(screen.queryByRole('button', { name: /Testar conexões/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /TESTAR CONEXÃO/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Auditar cliente/i })).not.toBeInTheDocument();
 
     expect(fetchMock.mock.calls.some(([url]) =>
@@ -157,7 +157,7 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
       expect(mockGetSession).not.toHaveBeenCalled();
 
       expect(screen.queryByText('PAYMENT_CONFIRMED')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Testar conexões/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /TESTAR CONEXÃO/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Auditar cliente/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Reprocessar/i })).not.toBeInTheDocument();
 
