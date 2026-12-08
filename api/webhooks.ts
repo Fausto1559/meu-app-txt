@@ -8,6 +8,39 @@ const HIBP_RANGE_ENDPOINT = 'https://api.pwnedpasswords.com/range/';
 const HIBP_TIMEOUT_MS = 8_000;
 const MIN_PASSWORD_LENGTH = 12;
 const MAX_PASSWORD_LENGTH = 256;
+const MAX_POLICY_BODY_BYTES = 4 * 1024;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_REQUESTS = 10;
+
+// Best-effort protection only: serverless instances do not share this in-memory map.
+const policyRateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function getClientKey(req: any): string {
+  const forwarded = req.headers?.['x-forwarded-for'];
+  const firstForwarded = Array.isArray(forwarded)
+    ? String(forwarded[0] ?? '')
+    : typeof forwarded === 'string'
+      ? forwarded.split(',')[0]
+      : '';
+  const realIp = req.headers?.['x-real-ip'];
+  const candidate = firstForwarded.trim() || (typeof realIp === 'string' ? realIp.trim() : '');
+  return (candidate || 'unknown').slice(0, 128);
+}
+
+function allowPolicyRequest(key: string, now = Date.now()): boolean {
+  for (const [bucketKey, bucket] of policyRateBuckets) {
+    if (bucket.resetAt <= now) policyRateBuckets.delete(bucketKey);
+  }
+
+  const current = policyRateBuckets.get(key);
+  if (!current || current.resetAt <= now) {
+    policyRateBuckets.set(key, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+  if (current.count >= RATE_LIMIT_REQUESTS) return false;
+  current.count += 1;
+  return true;
+}
 
 export function validatePasswordStrength(password: string): string | null {
   const length = [...password].length;
@@ -121,6 +154,11 @@ export default async function handler(req: any, res: any) {
   res.setHeader('Referrer-Policy', 'no-referrer');
 
   if (req.method === 'POST') {
+    const declaredLength = Number(req.headers?.['content-length'] ?? 0);
+    if (Number.isFinite(declaredLength) && declaredLength > MAX_POLICY_BODY_BYTES) {
+      return respondError(res, 413, 'PAYLOAD_TOO_LARGE', 'A solicitação excede o limite permitido.');
+    }
+
     const body = typeof req.body === 'string'
       ? (() => {
           try { return JSON.parse(req.body); } catch { return null; }
@@ -129,6 +167,22 @@ export default async function handler(req: any, res: any) {
 
     if (body && typeof body === 'object' &&
         Object.prototype.hasOwnProperty.call(body, 'password')) {
+      let bodyBytes = 0;
+      try {
+        bodyBytes = Buffer.byteLength(
+          typeof req.body === 'string' ? req.body : JSON.stringify(body),
+          'utf8',
+        );
+      } catch {
+        return respondError(res, 400, 'INVALID_PAYLOAD', 'Não foi possível interpretar a solicitação.');
+      }
+      if (bodyBytes > MAX_POLICY_BODY_BYTES) {
+        return respondError(res, 413, 'PAYLOAD_TOO_LARGE', 'A solicitação excede o limite permitido.');
+      }
+      if (!allowPolicyRequest(getClientKey(req))) {
+        res.setHeader('Retry-After', String(RATE_LIMIT_WINDOW_MS / 1000));
+        return respondError(res, 429, 'RATE_LIMITED', 'Muitas tentativas. Aguarde um minuto e tente novamente.');
+      }
       return handlePasswordPolicy(body.password, res);
     }
   }
