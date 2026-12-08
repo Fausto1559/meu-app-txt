@@ -327,11 +327,6 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
 
         <div className="flex items-center gap-3">
-          {canManageBilling && (
-            <button type="button" onClick={() => void handleCheckHealth()} disabled={healthLoading} className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs font-semibold text-slate-200 disabled:opacity-60">
-              {healthLoading ? 'Verificando…' : 'Testar conexões'}
-            </button>
-          )}
           {canManageEvents && (
             <div className="px-3.5 py-2 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs">
               <span className="text-slate-400">Eventos processados: </span>
@@ -347,6 +342,48 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
       </div>
 
+      <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4 items-start">
+        <aside aria-label="Ações administrativas Asaas" className="space-y-3 lg:sticky lg:top-4">
+          {canManageBilling && (
+            <>
+              <button
+                type="button"
+                onClick={() => void handleCheckHealth()}
+                disabled={healthLoading}
+                className="w-full rounded-xl border border-sky-500/40 bg-sky-500/15 px-4 py-3 text-left text-sm font-extrabold text-sky-200 hover:bg-sky-500/25 disabled:opacity-60"
+              >
+                {healthLoading ? 'TESTANDO CONEXÃO…' : 'TESTAR CONEXÃO'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (billingReservations.length === 1) {
+                    void reconcileBillingReservation(billingReservations[0].id);
+                  } else {
+                    void loadBillingReservations();
+                  }
+                }}
+                disabled={billingReservationsLoading || reconcilingReservationId !== null}
+                title={billingReservations.length === 0
+                  ? 'Nenhuma reserva pendente: atualiza a fila sem criar cobrança.'
+                  : billingReservations.length > 1
+                    ? 'Atualiza a fila; selecione uma reserva específica para conciliar.'
+                    : 'Concilia somente a reserva existente selecionada.'}
+                className="w-full rounded-xl border border-amber-500/50 bg-amber-500 px-4 py-3 text-left text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
+              >
+                {reconcilingReservationId
+                  ? 'CONCILIANDO…'
+                  : billingReservations.length === 1
+                    ? 'CONCILIAR COM ASAAS'
+                    : 'CONCILIAR / ATUALIZAR FILA'}
+              </button>
+              <p className="rounded-lg border border-[#243659] bg-[#0b1120] p-3 text-[11px] leading-relaxed text-slate-400">
+                Ações restritas à homologação. Não criam cobrança nem assinatura.
+              </p>
+            </>
+          )}
+        </aside>
+        <div className="min-w-0 space-y-6">
       {canManageBilling && healthResult && (
         <div className={`rounded-xl border p-3 space-y-2 text-xs ${healthResult.ok ? 'border-emerald-500/30 bg-emerald-500/10' : 'border-amber-500/30 bg-amber-500/10'}`}>
           <strong className={healthResult.ok ? 'text-emerald-300' : 'text-amber-300'}>
@@ -378,21 +415,6 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               <h3 className="text-sm font-bold text-amber-300">Reservas de cobrança que exigem conciliação</h3>
               <p className="text-xs text-slate-400">Consulta somente registros pendentes e confere referências exatas no Asaas. Nenhuma cobrança ou assinatura nova é criada por esta ação.</p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                if (billingReservations.length === 1) {
-                  void reconcileBillingReservation(billingReservations[0].id);
-                } else {
-                  void loadBillingReservations();
-                }
-              }}
-              disabled={billingReservationsLoading || reconcilingReservationId !== null || billingReservations.length !== 1}
-              title={billingReservations.length === 0 ? 'Não há reserva pendente para conciliar.' : billingReservations.length > 1 ? 'Escolha uma reserva específica na lista abaixo.' : 'Conciliar a única reserva pendente com o Asaas Sandbox.'}
-              className="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold disabled:opacity-60"
-            >
-              {reconcilingReservationId ? 'Conciliando…' : 'Conciliar com Asaas'}
-            </button>
           </div>
           <div className="space-y-2">
             {billingReservationsLoading ? (
@@ -806,6 +828,8 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
         </div>
       </div>
       )}
+        </div>
+      </div>
     </div>
   );
 };
