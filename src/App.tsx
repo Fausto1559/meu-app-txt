@@ -33,6 +33,9 @@ const LazyFieldCardsGrid = React.lazy(() =>
 const LazyReportsSection = React.lazy(() =>
   import('./components/ReportsSection').then((module) => ({ default: module.ReportsSection }))
 );
+const LazyPerFinanceRecovery = React.lazy(() =>
+  import('./components/PerFinanceRecovery').then((module) => ({ default: module.PerFinanceRecovery }))
+);
 const LazyFieldVoiceAndClearBar = React.lazy(() =>
   import('./components/VoiceFieldControls').then((module) => ({ default: module.FieldVoiceAndClearBar }))
 );
@@ -2375,6 +2378,18 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            <React.Suspense fallback={<div role="status" className="sr-only">Carregando P.E.R.…</div>}>
+              <LazyPerFinanceRecovery
+                records={records}
+                referenceDate={referenceDate}
+                userId={authUserId}
+                onNavigateToField={(field) => {
+                  setActiveField(field);
+                  scrollToReports();
+                }}
+              />
+            </React.Suspense>
 
             {/* RADAR VANGUARDISTA MEI & PME (As Inovações Integradas) */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-4">
