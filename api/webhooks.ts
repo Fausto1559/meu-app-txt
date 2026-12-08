@@ -169,10 +169,9 @@ export default async function handler(req: any, res: any) {
         Object.prototype.hasOwnProperty.call(body, 'password')) {
       let bodyBytes = 0;
       try {
-        bodyBytes = Buffer.byteLength(
+        bodyBytes = new TextEncoder().encode(
           typeof req.body === 'string' ? req.body : JSON.stringify(body),
-          'utf8',
-        );
+        ).byteLength;
       } catch {
         return respondError(res, 400, 'INVALID_PAYLOAD', 'Não foi possível interpretar a solicitação.');
       }
