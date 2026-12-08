@@ -113,7 +113,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
             Seu dinheiro precisa trabalhar a favor do negócio
           </h2>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-400">
-            Monitorar, Recuperar e Agir Agora. A análise usa somente lançamentos reais; dados de demonstração são ignorados.
+            Monitorar, Recuperar e Agir Agora. Lançamentos fictícios são excluídos automaticamente dos cálculos.
           </p>
         </div>
         <span className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">
