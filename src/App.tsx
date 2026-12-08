@@ -2208,7 +2208,7 @@ export default function App() {
           </div>
         </header>
 
-        {authUserId && (
+        {authUserId && activeNav !== 'webhooks' && (
           <section
             aria-label="Acesso rápido às conexões e conciliação Asaas"
             className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 px-5 py-4 shadow-lg shadow-amber-950/20"
