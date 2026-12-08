@@ -128,7 +128,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     });
-    expect(await screen.findByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i })).toBeInTheDocument();
   });
 
@@ -139,7 +139,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     });
-    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
   });
 
   it('mantém os controles visíveis na rota direta mesmo quando billing e validação admin falham', async () => {
@@ -159,7 +159,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
     expect(await screen.findByRole('button', {
       name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i,
     })).toBeInTheDocument();
