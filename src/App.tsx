@@ -2381,6 +2381,7 @@ export default function App() {
 
             <React.Suspense fallback={<div role="status" className="sr-only">Carregando P.E.R.…</div>}>
               <LazyPerFinanceRecovery
+                key={authUserId ?? 'local'}
                 records={records}
                 referenceDate={referenceDate}
                 userId={authUserId}
