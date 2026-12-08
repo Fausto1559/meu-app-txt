@@ -112,11 +112,5 @@ describe('WebhookSaasPanel', () => {
     });
     expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
     expect(within(leftActions).getByRole('button', { name: /CONCILIAR/ })).toBeInTheDocument();
-
-    const leftActions = screen.getByRole('complementary', {
-      name: 'Ações administrativas Asaas',
-    });
-    expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
-    expect(within(leftActions).getByRole('button', { name: /CONCILIAR/ })).toBeInTheDocument();
   });
 });
