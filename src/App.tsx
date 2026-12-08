@@ -2208,6 +2208,27 @@ export default function App() {
           </div>
         </header>
 
+        {authUserId && (
+          <section
+            aria-label="Acesso rápido às conexões e conciliação Asaas"
+            className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 px-5 py-4 shadow-lg shadow-amber-950/20"
+          >
+            <div className="min-w-0">
+              <h2 className="text-sm font-extrabold text-amber-200">Conexões e Conciliação Asaas · Homologação</h2>
+              <p className="mt-1 text-xs text-slate-300">Acesso direto aos controles de conexão, conciliação de reservas existentes e auditoria somente de leitura.</p>
+            </div>
+            <button
+              type="button"
+              data-testid="open-webhooks-reconciliation"
+              onClick={() => setActiveNav('webhooks')}
+              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-amber-300 bg-amber-400 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-md hover:bg-amber-300 focus:outline-none focus:ring-2 focus:ring-amber-200 focus:ring-offset-2 focus:ring-offset-[#111a2e]"
+            >
+              <Webhook className="h-4 w-4" />
+              ABRIR CONEXÕES E CONCILIAÇÃO
+            </button>
+          </section>
+        )}
+
         {/* Plan & Quick Reset Status Bar */}
         <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 no-print">
           <div className="flex items-center gap-2.5 text-xs">
