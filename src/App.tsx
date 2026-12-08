@@ -3232,13 +3232,14 @@ export default function App() {
                   </button>
                   <button
                     type="button"
+                    aria-label="Acessar Versão Administrador (Webhooks SaaS)"
+                    aria-expanded={isAdminPanelOpen}
+                    title="Perfil · ADM WEBHOOK"
                     onClick={() => setIsAdminPanelOpen((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 rounded-lg border border-amber-500/40 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 rounded-lg border border-amber-500/40 cursor-pointer"
                   >
                     <ShieldCheck className="w-4 h-4" />
-                    {isAdminPanelOpen
-                      ? 'Ocultar Painel do Administrador (Webhooks)'
-                      : 'Acessar Versão Administrador (Webhooks SaaS)'}
+                    {isAdminPanelOpen ? 'OCULTAR ADM WEBHOOK' : 'ADM WEBHOOK'}
                   </button>
                   <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-slate-500/10 text-slate-300 rounded-lg border border-slate-500/30">
                     🔒 Período gratuito validado pelo servidor
