@@ -300,10 +300,10 @@ export default function App() {
           setAdminRole(validAdmin ? payload.admin.role : null);
 
           if (!validAdmin) {
-            resetAdminNavigation();
+            resetAdminNavigation(false);
           } else if (!validOwner) {
-            // Conexões e conciliação financeira são acessíveis somente ao owner.
-            resetAdminNavigation();
+            // Preserve the requested diagnostic screen; every action is still authorized server-side.
+            resetAdminNavigation(false);
           }
         }
       } catch {
@@ -311,7 +311,7 @@ export default function App() {
           setIsAdminAuthorized(false);
           setIsAdminOwner(false);
           setAdminRole(null);
-          resetAdminNavigation();
+          resetAdminNavigation(false);
         }
       }
     };
@@ -2954,18 +2954,24 @@ export default function App() {
         )}
         {/* v8 ignore stop */}
 
-        {activeNav === 'webhooks' && isAdminOwner && (
+        {activeNav === 'webhooks' && authUserId && (
           <div className="space-y-4">
             <section className="rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3">
               <h2 className="text-sm font-extrabold text-white">Conexões e Conciliação Asaas · Homologação</h2>
               <p className="mt-1 text-xs text-slate-400">
-                Diagnóstico de conexões, consulta somente de leitura e conciliação de reservas existentes.
+                Teste de conexão, auditoria de leitura e conciliação de reservas existentes.
                 Nenhuma cobrança ou assinatura será criada por esta tela.
               </p>
+              {!isAdminOwner && (
+                <p role="status" className="mt-2 text-xs text-amber-200">
+                  A validação administrativa ainda não foi confirmada pelo servidor. Os controles permanecem visíveis; cada operação será autorizada novamente pelo backend.
+                </p>
+              )}
             </section>
             <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando conexões e conciliação…</div>}>
               <WebhookSaasPanel
                 adminRole={adminRole}
+                showBillingControls
                 todayISO={todayISO}
                 onAddRecord={handleAddRecord}
                 onNotify={showNotification}

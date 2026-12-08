@@ -33,6 +33,7 @@ const INITIAL_WEBHOOK_EVENTS: SaaSWebhookEvent[] = [];
 
 interface WebhookSaasPanelProps {
   adminRole: 'owner' | 'admin' | 'support' | 'analyst' | null;
+  showBillingControls?: boolean;
   todayISO: string;
   onAddRecord: (rec: Omit<FinancialRecord, 'id'>) => void;
   onNotify: (msg: string) => void;
@@ -40,12 +41,14 @@ interface WebhookSaasPanelProps {
 
 export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   adminRole,
+  showBillingControls = false,
   todayISO,
   onAddRecord,
   onNotify,
 }) => {
   const canManageEvents = adminRole === 'owner' || adminRole === 'admin';
-  const canManageBilling = adminRole === 'owner';
+  // The UI may expose controls while role validation is recovering; every API route independently enforces owner authorization.
+  const canManageBilling = adminRole === 'owner' || showBillingControls;
   const [healthResult, setHealthResult] = useState<{
     ok: boolean;
     diagnosticVersion?: number;
@@ -370,9 +373,26 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
 
       {canManageBilling && (
         <section className="rounded-xl border border-amber-500/30 bg-[#0b1120] p-4 space-y-3">
-          <div>
-            <h3 className="text-sm font-bold text-amber-300">Reservas de cobrança que exigem conciliação</h3>
-            <p className="text-xs text-slate-400">Consulta somente registros pendentes e confere referências exatas no Asaas. Nenhuma cobrança ou assinatura nova é criada por esta ação.</p>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-bold text-amber-300">Reservas de cobrança que exigem conciliação</h3>
+              <p className="text-xs text-slate-400">Consulta somente registros pendentes e confere referências exatas no Asaas. Nenhuma cobrança ou assinatura nova é criada por esta ação.</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (billingReservations.length === 1) {
+                  void reconcileBillingReservation(billingReservations[0].id);
+                } else {
+                  void loadBillingReservations();
+                }
+              }}
+              disabled={billingReservationsLoading || reconcilingReservationId !== null || billingReservations.length > 1}
+              title={billingReservations.length === 0 ? 'Não há reserva pendente; atualize a fila para conferir.' : billingReservations.length > 1 ? 'Escolha uma reserva específica na lista abaixo.' : 'Conciliar a única reserva pendente com o Asaas Sandbox.'}
+              className="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold disabled:opacity-60"
+            >
+              {reconcilingReservationId ? 'Conciliando…' : billingReservations.length === 1 ? 'Conciliar com Asaas' : 'Conciliação Asaas'}
+            </button>
           </div>
           <div className="space-y-2">
             {billingReservationsLoading ? (
@@ -385,7 +405,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               <div role="status" aria-live="polite" className="rounded-lg border border-slate-500/30 bg-slate-500/10 p-3 space-y-1">
                 <p className="text-xs font-semibold text-slate-200">Nenhuma reserva pendente para conciliar.</p>
                 <p className="text-xs text-slate-400">
-                  A conciliação individual só é habilitada para uma reserva real existente. Não há cobrança ou assinatura a criar para habilitar esse controle.
+                  O botão Conciliação Asaas permanece disponível acima. Para executar uma conciliação, precisa existir uma reserva pendente real; não criaremos cobrança ou assinatura artificial para habilitar a ação.
                   Use a auditoria somente de leitura abaixo para conferir clientes, assinaturas e cobranças já existentes no Asaas Sandbox.
                 </p>
               </div>

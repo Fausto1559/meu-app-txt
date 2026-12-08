@@ -100,6 +100,23 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
     expect(screen.getByRole('button', { name: /Auditar cliente/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar.*200 OK/i })).toBeInTheDocument();
     expect(await screen.findByText(/Nenhuma reserva pendente para conciliar/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Conciliação Asaas/i })).toBeDisabled();
+  });
+
+  it('exibe os controles de cobrança na rota diagnóstica mesmo enquanto a validação de papel está pendente; o backend continua responsável pela autorização', async () => {
+    render(
+      <WebhookSaasPanel
+        adminRole={null}
+        showBillingControls
+        todayISO="2026-12-03"
+        onAddRecord={vi.fn()}
+        onNotify={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Conciliação Asaas/i })).toBeInTheDocument();
+    await screen.findByText(/Nenhuma reserva pendente para conciliar/i);
   });
 
   it('admin consulta eventos e reprocessa, sem acesso aos controles de cobrança', async () => {
