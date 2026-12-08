@@ -142,6 +142,29 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
   });
 
+  it('mantém os controles visíveis na rota direta mesmo quando billing e validação admin falham', async () => {
+    window.history.replaceState({}, '', '/?tab=webhooks');
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: false, json: async () => ({ ok: false, error: 'validação temporariamente indisponível' }) };
+      }
+      if (url === '/api/billing/status') {
+        return { ok: false, json: async () => ({ ok: false, error: 'serviço de cobrança indisponível' }) };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    expect(await screen.findByRole('heading', {
+      name: /Conexões e Conciliação Asaas · Homologação/i,
+    })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', {
+      name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i,
+    })).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
