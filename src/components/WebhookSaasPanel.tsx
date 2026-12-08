@@ -371,11 +371,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                     : 'Concilia somente a reserva existente selecionada.'}
                 className="w-full rounded-xl border border-amber-500/50 bg-amber-500 px-4 py-3 text-left text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
               >
-                {reconcilingReservationId
-                  ? 'CONCILIANDO…'
-                  : billingReservations.length === 1
-                    ? 'CONCILIAR COM ASAAS'
-                    : 'CONCILIAR / ATUALIZAR FILA'}
+                {reconcilingReservationId ? 'CONCILIANDO…' : 'CONCILIAR COM ASAAS'}
               </button>
               <p className="rounded-lg border border-[#243659] bg-[#0b1120] p-3 text-[11px] leading-relaxed text-slate-400">
                 Ações restritas à homologação. Não criam cobrança nem assinatura.
