@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 
 const { mockGetSession } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
@@ -107,5 +107,11 @@ describe('WebhookSaasPanel', () => {
     expect(screen.getByRole('button', {
       name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/,
     })).toBeInTheDocument();
+
+    const leftActions = screen.getByRole('complementary', {
+      name: 'Ações administrativas Asaas',
+    });
+    expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
+    expect(within(leftActions).getByRole('button', { name: /CONCILIAR/ })).toBeInTheDocument();
   });
 });
