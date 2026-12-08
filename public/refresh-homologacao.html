@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+  <title>Atualizando a homologação — Copiloto Financeiro</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0a0f1d; color: #f8fafc; font: 16px system-ui, sans-serif; }
+    main { max-width: 520px; padding: 32px; border: 1px solid #334155; border-radius: 16px; background: #111a2e; }
+    h1 { color: #fbbf24; font-size: 22px; }
+    p { color: #cbd5e1; line-height: 1.6; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Atualizando a homologação P127</h1>
+    <p id="status" role="status" aria-live="polite">Removendo somente o cache antigo do aplicativo. Sua sessão e seus dados não serão apagados.</p>
+  </main>
+  <script>
+    (async function () {
+      const status = document.getElementById('status');
+      try {
+        if ('serviceWorker' in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          await Promise.all(registrations.map((registration) => registration.unregister()));
+        }
+        if ('caches' in window) {
+          const names = await window.caches.keys();
+          const appCaches = names.filter((name) => name.startsWith('copiloto-financeiro-'));
+          await Promise.all(appCaches.map((name) => window.caches.delete(name)));
+        }
+        status.textContent = 'Cache antigo removido. Abrindo a tela de Conexões e Conciliação Asaas…';
+      } catch (error) {
+        status.textContent = 'A atualização automática não concluiu todas as etapas. Abrindo a homologação atualizada…';
+      }
+      window.location.replace('/?tab=webhooks');
+    })();
+  </script>
+</body>
+</html>
