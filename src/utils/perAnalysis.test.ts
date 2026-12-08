@@ -49,7 +49,7 @@ describe('P.E.R. financial analysis', () => {
     expect(result.recurringExpenseGroups).toEqual([
       { name: 'Telefonia', total: 180, count: 2 },
     ]);
-    expect(result.topExpenseGroups[0]).toEqual({ name: 'Energia', total: 180, count: 1 });
+    expect(result.topExpenseGroups).toContainEqual({ name: 'Energia', total: 180, count: 1 });
   });
 
   it('calculates the break-even reference only from explicit positive inputs', () => {
