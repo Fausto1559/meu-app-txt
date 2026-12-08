@@ -128,8 +128,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     });
-    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i })).toBeInTheDocument();
   });
 
   it('preserva o link direto para Conexões e Conciliação durante a validação do owner', async () => {

@@ -654,15 +654,14 @@ export default function App() {
 
     setIsAuthBusy(true);
     try {
+      const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
       const emailRedirect = new URL(window.location.origin);
-      if (new URLSearchParams(window.location.search).get('tab') === 'webhooks') {
-        emailRedirect.searchParams.set('tab', 'webhooks');
-      }
+      if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: false,
-          emailRedirectTo: emailRedirect.toString(),
+          emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
         },
       });
       if (error) throw error;
