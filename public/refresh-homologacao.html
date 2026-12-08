@@ -5,6 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex, nofollow" />
   <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
   <title>Atualizando a homologação — Copiloto Financeiro</title>
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0a0f1d; color: #f8fafc; font: 16px system-ui, sans-serif; }
@@ -16,7 +18,7 @@
 <body>
   <main>
     <h1>Atualizando a homologação P127</h1>
-    <p id="status" role="status" aria-live="polite">Removendo somente o cache antigo do aplicativo. Sua sessão e seus dados não serão apagados.</p>
+    <p id="status" role="status" aria-live="polite">Removendo o cache antigo do aplicativo. Sua sessão e seus dados não serão apagados.</p>
   </main>
   <script>
     (async function () {
@@ -31,11 +33,16 @@
           const appCaches = names.filter((name) => name.startsWith('copiloto-financeiro-'));
           await Promise.all(appCaches.map((name) => window.caches.delete(name)));
         }
-        status.textContent = 'Cache antigo removido. Abrindo a tela de Conexões e Conciliação Asaas…';
+        status.textContent = 'Cache local removido. Solicitando a versão atual da homologação…';
       } catch (error) {
-        status.textContent = 'A atualização automática não concluiu todas as etapas. Abrindo a homologação atualizada…';
+        status.textContent = 'A limpeza local foi parcial. Solicitando a versão atual da homologação…';
       }
-      window.location.replace('/?tab=webhooks');
+
+      const target = new URL('/', window.location.origin);
+      target.searchParams.set('tab', 'webhooks');
+      target.searchParams.set('_p127_release', '16f4d8b9');
+      target.searchParams.set('_refresh', String(Date.now()));
+      window.location.replace(target.toString());
     })();
   </script>
 </body>
