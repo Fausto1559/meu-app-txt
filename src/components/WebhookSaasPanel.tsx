@@ -61,6 +61,8 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
     createdAt: string;
   }>>([]);
   const [reconcilingReservationId, setReconcilingReservationId] = useState<string | null>(null);
+  const [billingReservationsLoading, setBillingReservationsLoading] = useState(false);
+  const [billingReservationsError, setBillingReservationsError] = useState<string | null>(null);
   const [asaasAuditLoading, setAsaasAuditLoading] = useState(false);
   const [asaasAuditResult, setAsaasAuditResult] = useState<any | null>(null);
   const [asaasAuditError, setAsaasAuditError] = useState<string | null>(null);
@@ -110,21 +112,29 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
 
   const loadBillingReservations = async () => {
     if (!canManageBilling) return;
+    setBillingReservationsLoading(true);
+    setBillingReservationsError(null);
     try {
-      const { data } = await supabase.auth.getSession();
+      const { data, error: sessionError } = await supabase.auth.getSession();
       const token = data.session?.access_token;
-      if (!token) return;
+      if (sessionError || !token) {
+        throw new Error('Sessão administrativa expirada. Entre novamente na homologação.');
+      }
       const response = await fetch('/api/admin/billing-reconciliation', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) {
-        throw new Error(payload?.error || 'Falha ao consultar reservas de cobrança.');
+        throw new Error(payload?.error || `Falha ao consultar reservas de cobrança (HTTP ${response.status}).`);
       }
-      setBillingReservations(payload.reservations || []);
+      setBillingReservations(Array.isArray(payload.reservations) ? payload.reservations : []);
     } catch (error) {
-      onNotify(error instanceof Error ? error.message : 'Falha ao consultar reservas de cobrança.');
+      const message = error instanceof Error ? error.message : 'Falha ao consultar reservas de cobrança.';
+      setBillingReservationsError(message);
+      onNotify(message);
+    } finally {
+      setBillingReservationsLoading(false);
     }
   };
 
@@ -365,8 +375,20 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
             <p className="text-xs text-slate-400">Consulta somente registros pendentes e confere referências exatas no Asaas. Nenhuma cobrança ou assinatura nova é criada por esta ação.</p>
           </div>
           <div className="space-y-2">
-            {billingReservations.length === 0 ? (
-              <p className="text-xs text-slate-400">Nenhuma reserva pendente.</p>
+            {billingReservationsLoading ? (
+              <p role="status" className="text-xs text-slate-300">Consultando reservas pendentes no banco de homologação…</p>
+            ) : billingReservationsError ? (
+              <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
+                Não foi possível carregar a fila de conciliação: {billingReservationsError}
+              </p>
+            ) : billingReservations.length === 0 ? (
+              <div role="status" aria-live="polite" className="rounded-lg border border-slate-500/30 bg-slate-500/10 p-3 space-y-1">
+                <p className="text-xs font-semibold text-slate-200">Nenhuma reserva pendente para conciliar.</p>
+                <p className="text-xs text-slate-400">
+                  A conciliação individual só é habilitada para uma reserva real existente. Não há cobrança ou assinatura a criar para habilitar esse controle.
+                  Use a auditoria somente de leitura abaixo para conferir clientes, assinaturas e cobranças já existentes no Asaas Sandbox.
+                </p>
+              </div>
             ) : billingReservations.map((reservation) => (
               <div key={reservation.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#243659] p-3">
                 <div className="min-w-0">

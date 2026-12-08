@@ -23,6 +23,7 @@ import {
   RotateCcw,
   ShieldCheck,
   User,
+  Webhook,
   X,
 } from 'lucide-react';
 import type { SubscriptionReportDetails } from './components/ReportsSection';
@@ -146,7 +147,11 @@ function hasPendingLgpdReviewRequest(): boolean {
 export default function App() {
   const todayISO = useMemo(() => toISODate(new Date()), []);
   const [referenceDate, setReferenceDate] = useState<string>(todayISO);
-  const [activeNav, setActiveNav] = useState<NavTab>('painel');
+  const [activeNav, setActiveNav] = useState<NavTab>(() =>
+    typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('tab') === 'webhooks'
+      ? 'webhooks'
+      : 'painel'
+  );
   const [pendingReportsScroll, setPendingReportsScroll] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [authUserId, setAuthUserId] = useState<string | null>(null);
@@ -209,8 +214,11 @@ export default function App() {
       if (!session) {
         setCloudReadyUserId(null);
         setCloudLoadError(null);
+        const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
         setActiveNav((current) =>
-          ['escala', 'relatorios-saas', 'webhooks'].includes(current) ? 'painel' : current
+          requestedWebhookView
+            ? 'webhooks'
+            : ['escala', 'relatorios-saas', 'webhooks'].includes(current) ? 'painel' : current
         );
       }
 
@@ -252,7 +260,12 @@ export default function App() {
       setAdminRole(null);
 
       if (!authUserId) {
-        resetAdminNavigation();
+        const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
+        if (requestedWebhookView) {
+          setIsAdminPanelOpen(false);
+        } else {
+          resetAdminNavigation();
+        }
         return;
       }
 
@@ -289,8 +302,8 @@ export default function App() {
           if (!validAdmin) {
             resetAdminNavigation();
           } else if (!validOwner) {
-            // Admin/support may retain the webhook panel, never owner-only reporting.
-            resetAdminNavigation(false);
+            // Conexões e conciliação financeira são acessíveis somente ao owner.
+            resetAdminNavigation();
           }
         }
       } catch {
@@ -2140,7 +2153,10 @@ export default function App() {
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Open Finance', icon: Cpu },
               ...(isAdminOwner
-                ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }]
+                ? [
+                    { id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown },
+                    { id: 'webhooks', label: 'Conexões & Conciliação (Admin)', icon: Webhook },
+                  ]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
             ].map((item) => {
@@ -2930,6 +2946,26 @@ export default function App() {
           </React.Suspense>
         )}
         {/* v8 ignore stop */}
+
+        {activeNav === 'webhooks' && isAdminOwner && (
+          <div className="space-y-4">
+            <section className="rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3">
+              <h2 className="text-sm font-extrabold text-white">Conexões e Conciliação Asaas · Homologação</h2>
+              <p className="mt-1 text-xs text-slate-400">
+                Diagnóstico de conexões, consulta somente de leitura e conciliação de reservas existentes.
+                Nenhuma cobrança ou assinatura será criada por esta tela.
+              </p>
+            </section>
+            <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando conexões e conciliação…</div>}>
+              <WebhookSaasPanel
+                adminRole={adminRole}
+                todayISO={todayISO}
+                onAddRecord={handleAddRecord}
+                onNotify={showNotification}
+              />
+            </React.Suspense>
+          </div>
+        )}
 
         {activeNav === 'openfinance' && (
           <div className="space-y-5">

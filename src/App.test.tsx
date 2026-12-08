@@ -116,6 +116,32 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
     });
   };
+
+  it('abre Conexões e Conciliação diretamente pela navegação principal do owner', async () => {
+    render(<App />);
+    await waitForAppReady();
+
+    fireEvent.click(await screen.findByRole('button', {
+      name: /Conexões & Conciliação \(Admin\)/i,
+    }));
+
+    await screen.findByRole('heading', {
+      name: /Conexões e Conciliação Asaas · Homologação/i,
+    });
+    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i })).toBeInTheDocument();
+  });
+
+  it('preserva o link direto para Conexões e Conciliação durante a validação do owner', async () => {
+    window.history.replaceState({}, '', '/?tab=webhooks');
+    render(<App />);
+
+    await screen.findByRole('heading', {
+      name: /Conexões e Conciliação Asaas · Homologação/i,
+    });
+    expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
+  });
+
   beforeEach(() => {
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
@@ -172,6 +198,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+    window.history.replaceState({}, '', '/');
   });
 
   it('mostra o Painel administrativo mesmo quando a validação de cobrança está indisponível para o owner confirmado', async () => {
