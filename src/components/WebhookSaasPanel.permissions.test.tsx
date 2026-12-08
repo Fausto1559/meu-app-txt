@@ -115,7 +115,7 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
     );
 
     expect(screen.getByRole('button', { name: /Testar conexões/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Conciliação Asaas/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Conciliar com Asaas/i })).toBeInTheDocument();
     await screen.findByText(/Nenhuma reserva pendente para conciliar/i);
   });
 
