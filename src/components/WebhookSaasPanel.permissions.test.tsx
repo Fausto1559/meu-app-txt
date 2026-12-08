@@ -100,7 +100,7 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
     expect(screen.getByRole('button', { name: /Auditar cliente/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar.*200 OK/i })).toBeInTheDocument();
     expect(await screen.findByText(/Nenhuma reserva pendente para conciliar/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Conciliação Asaas/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Conciliar com Asaas/i })).toBeDisabled();
   });
 
   it('exibe os controles de cobrança na rota diagnóstica mesmo enquanto a validação de papel está pendente; o backend continua responsável pela autorização', async () => {

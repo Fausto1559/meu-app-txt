@@ -387,11 +387,11 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                   void loadBillingReservations();
                 }
               }}
-              disabled={billingReservationsLoading || reconcilingReservationId !== null || billingReservations.length > 1}
-              title={billingReservations.length === 0 ? 'Não há reserva pendente; atualize a fila para conferir.' : billingReservations.length > 1 ? 'Escolha uma reserva específica na lista abaixo.' : 'Conciliar a única reserva pendente com o Asaas Sandbox.'}
+              disabled={billingReservationsLoading || reconcilingReservationId !== null || billingReservations.length !== 1}
+              title={billingReservations.length === 0 ? 'Não há reserva pendente para conciliar.' : billingReservations.length > 1 ? 'Escolha uma reserva específica na lista abaixo.' : 'Conciliar a única reserva pendente com o Asaas Sandbox.'}
               className="px-4 py-2 rounded-lg bg-amber-500 text-slate-950 text-xs font-extrabold disabled:opacity-60"
             >
-              {reconcilingReservationId ? 'Conciliando…' : billingReservations.length === 1 ? 'Conciliar com Asaas' : 'Conciliação Asaas'}
+              {reconcilingReservationId ? 'Conciliando…' : 'Conciliar com Asaas'}
             </button>
           </div>
           <div className="space-y-2">
