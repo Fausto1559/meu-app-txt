@@ -60,6 +60,7 @@ const {
 
 vi.mock('./supabaseClient', () => {
   return {
+    supabaseConfigurationReady: true,
     supabase: {
       auth: mockSupabaseAuth,
       from: vi.fn((table: string) => ({
