@@ -2208,6 +2208,143 @@ export default function App() {
 
   /* v8 ignore stop */
 
+  // Render the plans as a separate page. The dashboard is not mounted underneath it.
+  if (isPlansModalOpen) {
+    return (
+          <div className="flex h-[100dvh] min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0f1d]">
+            <section
+              role="main"
+              aria-labelledby="plans-selection-title"
+              data-testid="plans-fullscreen-page"
+              className="relative flex h-full w-full flex-col overflow-hidden bg-[#0a0f1d]"
+            >
+              <header className="relative z-20 w-full shrink-0 border-b border-[#263653] bg-[#111a2e] px-5 py-5 pr-16 sm:px-8 sm:py-6 sm:pr-20">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
+                <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
+                <p className="mt-1 text-xs sm:text-sm text-slate-300">
+                  {billingAccessStatus === 'active'
+                    ? 'Seu plano ' + (subscriptionDetails?.planName || activePlan || 'contratado') + ' está ativo.' + (['received', 'confirmed'].includes((subscriptionDetails?.payment?.gatewayStatus || subscriptionDetails?.payment?.status || '').toLowerCase()) ? ' O pagamento consta como confirmado.' : '') + (subscriptionDetails?.currentPeriodEnd ? ' A validade do período pago vai até ' + new Date(subscriptionDetails.currentPeriodEnd).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) + '.' : '')
+                    : billingAccessStatus === 'trial'
+                      ? 'Seu período gratuito está ativo. A primeira cobrança está prevista para depois desse prazo, se houver contratação.'
+                      : 'Consulte os preços e recursos. A contratação permanece bloqueada enquanto o status da conta não puder ser validado.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsPlansModalOpen(false)}
+                  aria-label="Fechar planos"
+                  className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-lg border border-[#2b3b59] text-xl leading-none text-slate-300 hover:bg-[#1f2f50] focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:right-5 sm:top-5"
+                >
+                  ×
+                </button>
+              </header>
+
+              <div className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-8 sm:py-6">
+                <div className="mx-auto w-full max-w-5xl">
+                <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+                <h3 className="text-sm font-extrabold text-emerald-200">Sua conta agora</h3>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Status do acesso</p>
+                    <p className="mt-1 text-sm font-bold text-white">{billingAccessStatus === 'trial' ? 'Período gratuito ativo' : billingAccessStatus === 'active' ? 'Plano ativo' : billingAccessStatus === 'expired' ? 'Período encerrado' : billingAccessStatus === 'past_due' ? 'Pagamento em atraso' : billingAccessStatus === 'suspended' ? 'Acesso suspenso' : billingAccessStatus === 'unavailable' ? 'Validação indisponível' : 'Consultando status'}</p>
+                  </div>
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Plano vinculado</p>
+                    <p className="mt-1 text-sm font-bold text-white">{subscriptionDetails?.planName || activePlan || 'Nenhum plano contratado'}</p>
+                    {subscriptionDetails?.status === 'pending' && <p className="mt-1 text-[11px] text-amber-300">Contratação criada · aguardando pagamento</p>}
+                  </div>
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Período gratuito original</p>
+                    <p className="mt-1 text-sm font-bold text-white">{remainingTrialDays > 0 ? 'Dia ' + Math.min(TRIAL_LIMIT_DAYS, currentDayOfUsage) + '/' + TRIAL_LIMIT_DAYS + ' · Restam ' + remainingTrialDays + ' dias' : 'Encerrado'}</p>
+                    <p className="mt-1 text-[11px] text-slate-400">De {new Date(trialStartMs).toLocaleDateString('pt-BR')} até {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[11px] leading-relaxed text-slate-300">Estas informações vêm da validação da sua conta e permanecem visíveis nesta tela, sem iniciar contratação ou cobrança.</p>
+              </section>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article className="flex flex-col justify-between gap-4 rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Essencial / Básico</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Controle manual rápido do caixa.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Lançamentos manuais</li>
+                      <li>✓ Vendas, A Receber e A Pagar</li>
+                      <li>✓ Relatórios diário e semanal</li>
+                      <li>✓ Fechamento diário</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={billingAccessStatus !== 'trial'}
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
+                  </button>
+                </article>
+
+                <article className="flex flex-col justify-between gap-4 rounded-xl border-2 border-sky-500/70 bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-sky-300">Copiloto Intermediário</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Para lançar por voz e calcular taxas.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Tudo do Essencial</li>
+                      <li>✓ Comandos de voz nos três campos</li>
+                      <li>✓ Calculadora de taxas</li>
+                      <li>✓ Relatório mensal completo</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={billingAccessStatus !== 'trial'}
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
+                  </button>
+                </article>
+
+                <article className="flex flex-col justify-between gap-4 rounded-xl border border-amber-500/60 bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Copiloto PRO</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Gestão completa para o negócio.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Tudo do Intermediário</li>
+                      <li>✓ Central do Contador</li>
+                      <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
+                      <li>Open Finance em desenvolvimento · Suporte VIP conforme plano</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={billingAccessStatus !== 'trial'}
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
+                  </button>
+                </article>
+                </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
       {/* Sleek integrated executive top bar */}
@@ -3461,139 +3598,6 @@ export default function App() {
                 </div>
               )}
             {/* v8 ignore stop */}
-          </div>
-        )}
-
-        {isPlansModalOpen && (
-          <div className="fixed inset-0 z-[120] isolate h-[100dvh] w-full overflow-hidden bg-[#0a0f1d]">
-            <section
-              role="main"
-              aria-labelledby="plans-selection-title"
-              data-testid="plans-fullscreen-page"
-              className="relative flex h-full w-full flex-col overflow-hidden bg-[#0a0f1d]"
-            >
-              <header className="relative z-20 w-full shrink-0 border-b border-[#263653] bg-[#111a2e] px-5 py-5 pr-16 sm:px-8 sm:py-6 sm:pr-20">
-                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
-                <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
-                <p className="mt-1 text-xs sm:text-sm text-slate-300">
-                  {billingAccessStatus === 'active'
-                    ? 'Seu plano ' + (subscriptionDetails?.planName || activePlan || 'contratado') + ' está ativo.' + (['received', 'confirmed'].includes((subscriptionDetails?.payment?.gatewayStatus || subscriptionDetails?.payment?.status || '').toLowerCase()) ? ' O pagamento consta como confirmado.' : '') + (subscriptionDetails?.currentPeriodEnd ? ' A validade do período pago vai até ' + new Date(subscriptionDetails.currentPeriodEnd).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) + '.' : '')
-                    : billingAccessStatus === 'trial'
-                      ? 'Seu período gratuito está ativo. A primeira cobrança está prevista para depois desse prazo, se houver contratação.'
-                      : 'Consulte os preços e recursos. A contratação permanece bloqueada enquanto o status da conta não puder ser validado.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setIsPlansModalOpen(false)}
-                  aria-label="Fechar planos"
-                  className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-lg border border-[#2b3b59] text-xl leading-none text-slate-300 hover:bg-[#1f2f50] focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:right-5 sm:top-5"
-                >
-                  ×
-                </button>
-              </header>
-
-              <div className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-8 sm:py-6">
-                <div className="mx-auto w-full max-w-5xl">
-                <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
-                <h3 className="text-sm font-extrabold text-emerald-200">Sua conta agora</h3>
-                <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
-                    <p className="text-[11px] text-slate-400">Status do acesso</p>
-                    <p className="mt-1 text-sm font-bold text-white">{billingAccessStatus === 'trial' ? 'Período gratuito ativo' : billingAccessStatus === 'active' ? 'Plano ativo' : billingAccessStatus === 'expired' ? 'Período encerrado' : billingAccessStatus === 'past_due' ? 'Pagamento em atraso' : billingAccessStatus === 'suspended' ? 'Acesso suspenso' : billingAccessStatus === 'unavailable' ? 'Validação indisponível' : 'Consultando status'}</p>
-                  </div>
-                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
-                    <p className="text-[11px] text-slate-400">Plano vinculado</p>
-                    <p className="mt-1 text-sm font-bold text-white">{subscriptionDetails?.planName || activePlan || 'Nenhum plano contratado'}</p>
-                    {subscriptionDetails?.status === 'pending' && <p className="mt-1 text-[11px] text-amber-300">Contratação criada · aguardando pagamento</p>}
-                  </div>
-                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
-                    <p className="text-[11px] text-slate-400">Período gratuito original</p>
-                    <p className="mt-1 text-sm font-bold text-white">{remainingTrialDays > 0 ? 'Dia ' + Math.min(TRIAL_LIMIT_DAYS, currentDayOfUsage) + '/' + TRIAL_LIMIT_DAYS + ' · Restam ' + remainingTrialDays + ' dias' : 'Encerrado'}</p>
-                    <p className="mt-1 text-[11px] text-slate-400">De {new Date(trialStartMs).toLocaleDateString('pt-BR')} até {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>
-                  </div>
-                </div>
-                <p className="mt-3 text-[11px] leading-relaxed text-slate-300">Estas informações vêm da validação da sua conta e permanecem visíveis nesta tela, sem iniciar contratação ou cobrança.</p>
-              </section>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <article className="flex flex-col justify-between gap-4 rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Essencial / Básico</p>
-                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
-                    <p className="mt-2 text-xs text-slate-400">Controle manual rápido do caixa.</p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
-                      <li>✓ Lançamentos manuais</li>
-                      <li>✓ Vendas, A Receber e A Pagar</li>
-                      <li>✓ Relatórios diário e semanal</li>
-                      <li>✓ Fechamento diário</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={billingAccessStatus !== 'trial'}
-                    onClick={() => {
-                      setIsPlansModalOpen(false);
-                      handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
-                    }}
-                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
-                  </button>
-                </article>
-
-                <article className="flex flex-col justify-between gap-4 rounded-xl border-2 border-sky-500/70 bg-[#0b1120] p-4">
-                  <div>
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-sky-300">Copiloto Intermediário</p>
-                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
-                    <p className="mt-2 text-xs text-slate-400">Para lançar por voz e calcular taxas.</p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
-                      <li>✓ Tudo do Essencial</li>
-                      <li>✓ Comandos de voz nos três campos</li>
-                      <li>✓ Calculadora de taxas</li>
-                      <li>✓ Relatório mensal completo</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={billingAccessStatus !== 'trial'}
-                    onClick={() => {
-                      setIsPlansModalOpen(false);
-                      handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
-                    }}
-                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
-                  </button>
-                </article>
-
-                <article className="flex flex-col justify-between gap-4 rounded-xl border border-amber-500/60 bg-[#0b1120] p-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Copiloto PRO</p>
-                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
-                    <p className="mt-2 text-xs text-slate-400">Gestão completa para o negócio.</p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
-                      <li>✓ Tudo do Intermediário</li>
-                      <li>✓ Central do Contador</li>
-                      <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
-                      <li>Open Finance em desenvolvimento · Suporte VIP conforme plano</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={billingAccessStatus !== 'trial'}
-                    onClick={() => {
-                      setIsPlansModalOpen(false);
-                      handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
-                    }}
-                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
-                  </button>
-                </article>
-                </div>
-                </div>
-              </div>
-            </section>
           </div>
         )}
 
