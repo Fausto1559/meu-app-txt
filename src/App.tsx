@@ -180,14 +180,8 @@ export default function App() {
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
-  // The Perfil panel is a diagnostic surface, not an authorization grant.
-  // Keep it visible for every signed-in user; billing actions remain owner-only
-  // in the component and are independently enforced by the API.
-  useEffect(() => {
-    if (activeNav === 'perfil' && authUserId) {
-      setIsAdminPanelOpen(true);
-    }
-  }, [activeNav, authUserId]);
+  // The Perfil → ADM WEBHOOK panel opens only on an explicit user click.
+  // This avoids an auto-open effect racing the toggle button and closing it.
 
   useEffect(() => {
     let mounted = true;
