@@ -232,6 +232,88 @@ describe('POST /api/billing/checkout', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
 
+  it('cancels only the authenticated user linked Asaas subscription and records the provider confirmation', async () => {
+    const updates: Array<{ table: string; values: any }> = [];
+    const mockSupabase = {
+      from(table: string) {
+        let payload: any;
+        const query: any = {
+          select() { return query; },
+          eq() { return query; },
+          maybeSingle: vi.fn(async () => {
+            if (table === 'billing_accounts') {
+              return { data: { current_subscription_id: 'local-subscription-1', trial_ends_at: '2026-12-24T00:00:00.000Z', access_status: 'active' }, error: null };
+            }
+            if (table === 'subscriptions') {
+              return { data: { id: 'local-subscription-1', provider_subscription_id: 'asaas-subscription-1', status: 'active', current_period_end: '2026-12-20T00:00:00.000Z', metadata: { source: 'test' } }, error: null };
+            }
+            return { data: null, error: null };
+          }),
+          update(values: any) {
+            payload = values;
+            updates.push({ table, values });
+            return query;
+          },
+          then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+            return Promise.resolve({ error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    };
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: mockSupabase,
+      user: { id: 'user-1', email: 'test@example.com', created_at: '2026-11-24T00:00:00.000Z' },
+    });
+    mockAsaasRequest.mockResolvedValue({ id: 'asaas-subscription-1', status: 'INACTIVE' });
+
+    const req = { method: 'POST', headers: {}, body: { action: 'cancel_subscription' } } as any;
+    const res = createResponse();
+    await handler(req, res);
+
+    expect(mockAsaasRequest).toHaveBeenCalledWith('/subscriptions/asaas-subscription-1', { method: 'DELETE' });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({ ok: true, canceled: true });
+    expect(updates).toHaveLength(1);
+    expect(updates[0].table).toBe('subscriptions');
+    expect(updates[0].values).toMatchObject({
+      status: 'canceled',
+      metadata: {
+        source: 'test',
+        cancellationProvider: 'asaas',
+        cancellationRequestedBy: 'user-1',
+        accessEndsAt: '2026-12-20T00:00:00.000Z',
+      },
+    });
+  });
+
+  it('does not call Asaas when the linked subscription has no provider ID', async () => {
+    const mockSupabase = {
+      from(table: string) {
+        const query: any = {
+          select() { return query; },
+          eq() { return query; },
+          maybeSingle: vi.fn(async () => table === 'billing_accounts'
+            ? { data: { current_subscription_id: 'local-subscription-2' }, error: null }
+            : { data: { id: 'local-subscription-2', provider_subscription_id: null, status: 'pending', metadata: {} }, error: null }),
+          then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+            return Promise.resolve({ error: null }).then(resolve, reject);
+          },
+        };
+        return query;
+      },
+    };
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: mockSupabase,
+      user: { id: 'user-2', email: 'test@example.com', created_at: '2026-11-24T00:00:00.000Z' },
+    });
+    const req = { method: 'POST', headers: {}, body: { action: 'cancel_subscription' } } as any;
+    const res = createResponse();
+    await handler(req, res);
+    expect(res.statusCode).toBe(409);
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+  });
+
   it('rejects an unknown plan before querying billing tables or calling Asaas', async () => {
     const from = vi.fn();
     mockGetAuthenticatedUser.mockResolvedValue({

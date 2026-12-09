@@ -130,6 +130,65 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
     expect(within(leftActions).getByRole('button', { name: 'CONCILIAR COM ASAAS' })).toBeInTheDocument();
   });
+  it('cria uma conta somente após validar a senha forte no endpoint de política', async () => {
+    window.history.replaceState({}, '', '/?login=1');
+    render(<App />);
+    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Criar conta$/i }));
+    await screen.findByRole('heading', { name: /Criar conta no Copiloto Financeiro/i });
+    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
+      target: { value: 'nova-conta@example.com' },
+    });
+    fireEvent.change(screen.getByPlaceholderText(/Crie uma senha forte/i), {
+      target: { value: 'SenhaForte123!' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('Repita a senha'), {
+      target: { value: 'SenhaForte123!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'CRIAR CONTA' }));
+
+    await waitFor(() => {
+      expect(mockSupabaseAuth.signUp).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'nova-conta@example.com',
+          password: 'SenhaForte123!',
+        }),
+      );
+    });
+  });
+
+  it('bloqueia a Central do Contador com dados da conta anterior durante troca de identidade', async () => {
+    render(<App />);
+    await waitForAppReady();
+    fireEvent.click(screen.getByRole('button', { name: /Fechamento Diário/i }));
+    await waitFor(() => expect(screen.getAllByText('R$ 100,00').length).toBeGreaterThan(0));
+
+    mockHoldCloudLoad.current = true;
+    mockCloudRecords.current = [];
+    mockCloudMachines.current = [];
+    act(() => {
+      mockSetAuthSession('SIGNED_IN', {
+        user: {
+          id: '6f29f4b8-be6a-4740-b749-28febe528f31',
+          email: 'second-account@example.com',
+        },
+      });
+    });
+    await waitFor(() => expect(mockCloudLoadResolvers.current.length).toBe(2));
+    fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
+    expect(screen.getByText(/aguarda a sincronização dos lançamentos desta conta/i)).toBeInTheDocument();
+    expect(screen.queryAllByText('R$ 100,00')).toHaveLength(0);
+
+    act(() => {
+      mockCloudLoadResolvers.current.forEach((resolve) => resolve());
+      mockCloudLoadResolvers.current = [];
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/aguarda a sincronização dos lançamentos desta conta/i)).not.toBeInTheDocument();
+    });
+  });
+
   const waitForAppReady = async () => {
     await waitFor(() => {
       expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
@@ -206,6 +265,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
       'TEST_ENV_AUTO_CONSENT',
     );
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/webhooks') {
+        return { ok: true, json: async () => ({ ok: true, compromised: false }) };
+      }
       if (url === '/api/admin/me') {
         return {
           ok: true,
@@ -773,8 +835,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Open Finance/i }));
-    const syncBtns = screen.getAllByRole('button', { name: 'Sincronizar' });
-    fireEvent.click(syncBtns[0]);
+    expect(screen.getAllByRole('button', { name: 'Indisponível' }).length).toBeGreaterThan(0);
+    expect(screen.getAllByRole('button', { name: 'Indisponível' })[0]).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Ver Relatórios Completos/i }));
@@ -792,7 +854,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   }, 90000);
 
-  it('não exibe cadastro nem recuperação de senha e mantém o acesso existente', async () => {
+  it('mostra cadastro e recuperação de senha mantendo o login existente', async () => {
     mockSupabaseAuth.signUp.mockClear();
     window.history.replaceState({}, '', '/?login=1');
 
@@ -803,10 +865,26 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Esqueci minha senha/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Criar conta/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Esqueci minha senha/i })).toBeInTheDocument();
     expect(screen.queryByText(/Definir senha/i)).not.toBeInTheDocument();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
+  });
+
+  it('solicita recuperação de senha pelo Supabase com o e-mail informado', async () => {
+    window.history.replaceState({}, '', '/?login=1');
+    render(<App />);
+    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
+    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
+      target: { value: 'faustoefiscal@gmail.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Esqueci minha senha/i }));
+    await waitFor(() => {
+      expect(mockSupabaseAuth.resetPasswordForEmail).toHaveBeenCalledWith(
+        'faustoefiscal@gmail.com',
+        expect.objectContaining({ redirectTo: expect.stringContaining('password_recovery=1') }),
+      );
+    });
   });
 
 ;

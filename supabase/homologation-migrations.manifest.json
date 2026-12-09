@@ -2,7 +2,7 @@
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
   "verifiedAgainstDatabaseOn": "2026-12-06",
-  "note": "CI file allowlist only. This does not connect to Supabase, apply SQL, or replace a remote migration registry comparison.",
+  "note": "CI file allowlist only. The cancellation entitlement migration is staged for review and has not been applied. This does not connect to Supabase or replace remote migration registry comparison.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -108,6 +108,11 @@
       "version": "20261203213617",
       "name": "add_per_user_api_rate_limit",
       "filename": "20261203213617_add_per_user_api_rate_limit.sql"
+    },
+    {
+      "version": "20261209161000",
+      "name": "preserve_paid_access_after_asaas_subscription_cancel",
+      "filename": "20261209161000_preserve_paid_access_after_asaas_subscription_cancel.sql"
     }
   ]
 }
