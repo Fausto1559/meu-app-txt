@@ -3551,12 +3551,14 @@ export default function App() {
             >
               <div className="flex items-start justify-between gap-4 mb-5">
                 <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Contratação disponível durante os 30 dias gratuitos</p>
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
                   <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
                   <p className="mt-1 text-xs sm:text-sm text-slate-300">
-                    {billingAccessStatus === 'trial'
-                      ? 'A primeira cobrança fica prevista para depois do período gratuito. A ativação depende da confirmação do pagamento pelo Asaas.'
-                      : 'Consulte os preços e recursos. Como sua situação atual não está em período gratuito validado pelo servidor, a contratação por este painel permanece bloqueada.'}
+                    {billingAccessStatus === 'active'
+                      ? 'Seu plano ' + (subscriptionDetails?.planName || activePlan || 'contratado') + ' está ativo.' + (['received', 'confirmed'].includes((subscriptionDetails?.payment?.gatewayStatus || subscriptionDetails?.payment?.status || '').toLowerCase()) ? ' O pagamento consta como confirmado.' : '') + (subscriptionDetails?.currentPeriodEnd ? ' A validade do período pago vai até ' + new Date(subscriptionDetails.currentPeriodEnd).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) + '.' : '')
+                      : billingAccessStatus === 'trial'
+                        ? 'Seu período gratuito está ativo. A primeira cobrança está prevista para depois desse prazo, se houver contratação.'
+                        : 'Consulte os preços e recursos. A contratação permanece bloqueada enquanto o status da conta não puder ser validado.'}
                   </p>
                 </div>
                 <button
@@ -3582,9 +3584,9 @@ export default function App() {
                     {subscriptionDetails?.status === 'pending' && <p className="mt-1 text-[11px] text-amber-300">Contratação criada · aguardando pagamento</p>}
                   </div>
                   <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
-                    <p className="text-[11px] text-slate-400">Período gratuito</p>
-                    <p className="mt-1 text-sm font-bold text-white">{billingAccessStatus === 'trial' ? 'Dia ' + Math.min(TRIAL_LIMIT_DAYS, currentDayOfUsage) + '/' + TRIAL_LIMIT_DAYS + ' · Restam ' + remainingTrialDays + ' dias' : billingAccessStatus === 'active' ? 'Não se aplica · plano ativo' : 'Não disponível'}</p>
-                    {billingAccessStatus === 'trial' && <p className="mt-1 text-[11px] text-slate-400">Término previsto: {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>}
+                    <p className="text-[11px] text-slate-400">Período gratuito original</p>
+                    <p className="mt-1 text-sm font-bold text-white">{remainingTrialDays > 0 ? 'Dia ' + Math.min(TRIAL_LIMIT_DAYS, currentDayOfUsage) + '/' + TRIAL_LIMIT_DAYS + ' · Restam ' + remainingTrialDays + ' dias' : 'Encerrado'}</p>
+                    <p className="mt-1 text-[11px] text-slate-400">De {new Date(trialStartMs).toLocaleDateString('pt-BR')} até {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>
                   </div>
                 </div>
                 <p className="mt-3 text-[11px] leading-relaxed text-slate-300">Estas informações vêm da validação da sua conta e permanecem visíveis nesta tela, sem iniciar contratação ou cobrança.</p>
@@ -3612,7 +3614,7 @@ export default function App() {
                     }}
                     className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675] disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : 'Contratação bloqueada'}
+                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
                   </button>
                 </article>
 
@@ -3637,7 +3639,7 @@ export default function App() {
                     }}
                     className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : 'Contratação bloqueada'}
+                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
                   </button>
                 </article>
 
@@ -3662,7 +3664,7 @@ export default function App() {
                     }}
                     className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : 'Contratação bloqueada'}
+                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
                   </button>
                 </article>
               </div>
