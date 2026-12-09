@@ -47,8 +47,10 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   onNotify,
 }) => {
   const canManageEvents = adminRole === 'owner' || adminRole === 'admin';
-  // The UI may expose controls while role validation is recovering; every API route independently enforces owner authorization.
-  const canManageBilling = adminRole === 'owner' || showBillingControls;
+  // Visibility is separate from authorization: only an owner may load or execute billing operations.
+  const isBillingOwner = adminRole === 'owner';
+  const showBillingActions = isBillingOwner || showBillingControls;
+  const canManageBilling = isBillingOwner;
   const [healthResult, setHealthResult] = useState<{
     ok: boolean;
     diagnosticVersion?: number;
@@ -344,12 +346,12 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-[220px_minmax(0,1fr)] gap-4 items-start">
         <aside aria-label="Ações administrativas Asaas" className="space-y-3 lg:sticky lg:top-4">
-          {canManageBilling && (
+          {showBillingActions && (
             <>
               <button
                 type="button"
                 onClick={() => void handleCheckHealth()}
-                disabled={healthLoading}
+                disabled={!isBillingOwner || healthLoading}
                 className="w-full rounded-xl border border-sky-500/40 bg-sky-500/15 px-4 py-3 text-left text-sm font-extrabold text-sky-200 hover:bg-sky-500/25 disabled:opacity-60"
               >
                 {healthLoading ? 'TESTANDO CONEXÃO…' : 'TESTAR CONEXÃO'}
@@ -363,7 +365,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                     void loadBillingReservations();
                   }
                 }}
-                disabled={billingReservationsLoading || reconcilingReservationId !== null}
+                disabled={!isBillingOwner || billingReservationsLoading || reconcilingReservationId !== null}
                 title={billingReservations.length === 0
                   ? 'Nenhuma reserva pendente: atualiza a fila sem criar cobrança.'
                   : billingReservations.length > 1
@@ -374,7 +376,9 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                 {reconcilingReservationId ? 'CONCILIANDO…' : 'CONCILIAR COM ASAAS'}
               </button>
               <p className="rounded-lg border border-[#243659] bg-[#0b1120] p-3 text-[11px] leading-relaxed text-slate-400">
-                Ações restritas à homologação. Não criam cobrança nem assinatura.
+                {isBillingOwner
+                  ? 'Ações restritas à homologação. Não criam cobrança nem assinatura.'
+                  : 'Comandos exibidos para localização. Execução bloqueada: somente owner confirmado pelo servidor pode operar.'}
               </p>
             </>
           )}
