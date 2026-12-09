@@ -179,10 +179,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
-    expect(await screen.findByRole('button', {
-      name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i,
-    })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeDisabled();
+    expect(screen.queryByRole('button', {
+      name: /Auditar cliente, assinatura e cobranças \\(somente leitura\\)/i,
+    })).not.toBeInTheDocument();
   });
 
   beforeEach(() => {
