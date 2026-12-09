@@ -55,10 +55,14 @@ const createFetchMock = () =>
 describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
   let fetchMock: ReturnType<typeof createFetchMock>;
 
-  const renderPanel = (adminRole: 'owner' | 'admin' | 'support' | 'analyst') =>
+  const renderPanel = (
+    adminRole: 'owner' | 'admin' | 'support' | 'analyst',
+    showBillingControls = false,
+  ) =>
     render(
       <WebhookSaasPanel
         adminRole={adminRole}
+        showBillingControls={showBillingControls}
         todayISO="2026-12-03"
         onAddRecord={vi.fn()}
         onNotify={vi.fn()}
@@ -114,13 +118,13 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeInTheDocument();
-    await screen.findByText(/Nenhuma reserva pendente para conciliar/i);
+    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeDisabled();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('admin consulta eventos e reprocessa, sem acesso aos controles de cobrança', async () => {
-    renderPanel('admin');
+  it('admin consulta eventos; os comandos de cobrança aparecem, mas permanecem bloqueados', async () => {
+    renderPanel('admin', true);
 
     await screen.findByText('PAYMENT_CONFIRMED');
 
@@ -136,7 +140,8 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
     expect(screen.getByRole('button', { name: /Reprocessar falhas/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Reprocessar.*200 OK/i })).toBeInTheDocument();
 
-    expect(screen.queryByRole('button', { name: /TESTAR CONEXÃO/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeDisabled();
     expect(screen.queryByRole('button', { name: /Auditar cliente/i })).not.toBeInTheDocument();
 
     expect(fetchMock.mock.calls.some(([url]) =>
@@ -145,9 +150,9 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
   });
 
   it.each(['support', 'analyst'] as const)(
-    '%s nao consulta dados operacionais nem apresenta controles administrativos',
+    '%s vê os comandos no Perfil, mas não consulta dados nem pode executar operações',
     async (role) => {
-      renderPanel(role);
+      renderPanel(role, true);
 
       expect(
         screen.getByRole('heading', { name: /Recebimento e processamento de eventos Asaas/i }),
@@ -157,7 +162,8 @@ describe('WebhookSaasPanel — matriz de permissões P1.28.5', () => {
       expect(mockGetSession).not.toHaveBeenCalled();
 
       expect(screen.queryByText('PAYMENT_CONFIRMED')).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /TESTAR CONEXÃO/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeDisabled();
       expect(screen.queryByRole('button', { name: /Auditar cliente/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Reprocessar/i })).not.toBeInTheDocument();
 
