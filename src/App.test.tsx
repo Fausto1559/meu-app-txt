@@ -615,7 +615,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       password: 'SenhaForteSegura123!',
       options: { emailRedirectTo: window.location.origin },
     }));
-    expect(screen.getByRole('status')).toHaveTextContent(/enviamos um e-mail para confirmar a conta/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/enviaremos um e-mail para confirmar a conta/i);
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
   });
 
