@@ -153,13 +153,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Planos e contratação/i }));
 
     expect(await screen.findByText('Assinatura ativa nesta conta')).toBeInTheDocument();
-    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fechar planos' })).toBeVisible();
-    expect(within(screen.getByRole('dialog')).getByText('Essencial Básico')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fechar planos' })).toBeVisible();
+    expect(within(screen.getByRole('main', { name: 'Escolha seu plano' })).getByText('Essencial Básico')).toBeInTheDocument();
     expect(screen.getByText('Dia 21/30 · Restam 10 dias')).toBeInTheDocument();
     expect(screen.getByText('De ' + new Date(trialStartedAt).toLocaleDateString('pt-BR') + ' até ' + new Date(trialEndsAt).toLocaleDateString('pt-BR'))).toBeInTheDocument();
     expect(screen.getByText(/O pagamento consta como confirmado/)).toBeInTheDocument();
     expect(screen.getByText(/19\/01\/2027/)).toBeInTheDocument();
-    const activePlanButtons = within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Assinatura já ativa' });
+    const activePlanButtons = within(screen.getByRole('main', { name: 'Escolha seu plano' })).getAllByRole('button', { name: 'Assinatura já ativa' });
     expect(activePlanButtons).toHaveLength(3);
     activePlanButtons.forEach((button) => expect(button).toBeDisabled());
   });
