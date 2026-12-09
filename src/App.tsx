@@ -3569,6 +3569,27 @@ export default function App() {
                 </button>
               </div>
 
+              <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+                <h3 className="text-sm font-extrabold text-emerald-200">Sua conta agora</h3>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Status do acesso</p>
+                    <p className="mt-1 text-sm font-bold text-white">{billingAccessStatus === 'trial' ? 'Período gratuito ativo' : billingAccessStatus === 'active' ? 'Plano ativo' : billingAccessStatus === 'expired' ? 'Período encerrado' : billingAccessStatus === 'past_due' ? 'Pagamento em atraso' : billingAccessStatus === 'suspended' ? 'Acesso suspenso' : billingAccessStatus === 'unavailable' ? 'Validação indisponível' : 'Consultando status'}</p>
+                  </div>
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Plano vinculado</p>
+                    <p className="mt-1 text-sm font-bold text-white">{subscriptionDetails?.planName || activePlan || 'Nenhum plano contratado'}</p>
+                    {subscriptionDetails?.status === 'pending' && <p className="mt-1 text-[11px] text-amber-300">Contratação criada · aguardando pagamento</p>}
+                  </div>
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Período gratuito</p>
+                    <p className="mt-1 text-sm font-bold text-white">{billingAccessStatus === 'trial' ? 'Dia ' + Math.min(TRIAL_LIMIT_DAYS, currentDayOfUsage) + '/' + TRIAL_LIMIT_DAYS + ' · Restam ' + remainingTrialDays + ' dias' : billingAccessStatus === 'active' ? 'Não se aplica · plano ativo' : 'Não disponível'}</p>
+                    {billingAccessStatus === 'trial' && <p className="mt-1 text-[11px] text-slate-400">Término previsto: {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>}
+                  </div>
+                </div>
+                <p className="mt-3 text-[11px] leading-relaxed text-slate-300">Estas informações vêm da validação da sua conta e permanecem visíveis nesta tela, sem iniciar contratação ou cobrança.</p>
+              </section>
+
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <article className="flex flex-col justify-between gap-4 rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
                   <div>
