@@ -173,7 +173,7 @@ export default function App() {
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
   const [passwordConfirmation, setPasswordConfirmation] = useState<string>('');
-  const [isSignUpMode, setIsSignUpMode] = useState<boolean>(false);
+  const [, setIsSignUpMode] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
@@ -729,75 +729,6 @@ export default function App() {
     }
   };
 
-  const handleCreateAccount = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    if (supabaseConfigurationReady === false) {
-      setAuthError('A conexão do Supabase não está configurada neste Preview. O cadastro foi bloqueado.');
-      return;
-    }
-    if (!email || !loginPassword || !passwordConfirmation) {
-      setAuthError('Informe e-mail, senha e confirmação de senha.');
-      return;
-    }
-    if (loginPassword !== passwordConfirmation) {
-      setAuthError('As senhas não conferem.');
-      return;
-    }
-    setIsAuthBusy(true);
-    try {
-      await enforcePasswordPolicy(loginPassword);
-      const { data, error } = await supabase.auth.signUp({
-        email,
-        password: loginPassword,
-        options: { emailRedirectTo: window.location.origin },
-      });
-      if (error) throw error;
-      setIsSignUpMode(false);
-      setLoginPassword('');
-      setPasswordConfirmation('');
-      setAuthNotice(
-        data.session
-          ? 'Conta criada. Confirme o endereço de e-mail quando solicitado para proteger o acesso.'
-          : 'Solicitação de cadastro recebida. Verifique seu e-mail para confirmar a conta antes de entrar.'
-      );
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível criar a conta.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
-  const handleSendPasswordRecovery = async () => {
-    setAuthError(null);
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    if (supabaseConfigurationReady === false) {
-      setAuthError('A conexão do Supabase não está configurada neste Preview. A recuperação foi bloqueada.');
-      return;
-    }
-    if (!email) {
-      setAuthError('Informe o e-mail da conta para solicitar a recuperação da senha.');
-      return;
-    }
-    setIsAuthBusy(true);
-    try {
-      const redirectTo = new URL(window.location.origin);
-      redirectTo.searchParams.set('password_recovery', '1');
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: redirectTo.toString(),
-      });
-      if (error) throw error;
-      setAuthNotice('Se o e-mail estiver cadastrado, enviaremos um link para redefinir a senha. Confira também o spam.');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível solicitar a recuperação da senha.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -936,6 +867,14 @@ export default function App() {
   // Modals State
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [isPlansModalOpen, setIsPlansModalOpen] = useState(false);
+  useEffect(() => {
+    if (!isPlansModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isPlansModalOpen]);
   const [newModalDefaultType, setNewModalDefaultType] =
     useState<TransactionType>('vendas');
   const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
@@ -1651,7 +1590,7 @@ export default function App() {
                     🎁 Teste Grátis por 30 Dias · Sem Fidelidade
                   </div>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
-                    {isSignUpMode ? 'Criar conta no Copiloto Financeiro' : 'Entrar no Copiloto Financeiro'}
+                    Entrar no Copiloto Financeiro
                   </h2>
                   <p className="text-xs text-slate-300">
                     Organiza · Analisa · Orienta · Acontece — Entre na sua conta para acessar seus relatórios Diário, Semanal e Mensal
@@ -1678,7 +1617,7 @@ export default function App() {
                     <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
                     <div className="h-px flex-1 bg-[#1e2d4a]" />
                   </div>
-                  <form onSubmit={isSignUpMode ? handleCreateAccount : handleLogin} className="space-y-4">
+                  <form onSubmit={handleLogin} className="space-y-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
                       <input type="email" required autoComplete="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@empresa.com.br" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
@@ -1686,36 +1625,22 @@ export default function App() {
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
                       <div className="relative">
-                        <input type={isPasswordVisible ? 'text' : 'password'} required minLength={isSignUpMode ? 12 : undefined} autoComplete={isSignUpMode ? 'new-password' : 'current-password'} value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder={isSignUpMode ? 'Crie uma senha forte (12+ caracteres)' : 'Digite sua senha'} className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                        <input type={isPasswordVisible ? 'text' : 'password'} required autoComplete="current-password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha" className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
                         <button type="button" onClick={() => setIsPasswordVisible((visible) => !visible)} aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={isPasswordVisible} className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white" tabIndex={0}>
                           {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                         </button>
                       </div>
                     </div>
-                    {isSignUpMode && (
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-300 mb-1.5">Confirme sua senha</label>
-                        <input type="password" required minLength={12} autoComplete="new-password" value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} placeholder="Repita a senha" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-                      </div>
-                    )}
                     {supabaseConfigurationReady === false && <p role="alert" className="text-xs text-rose-300">Configuração do Supabase ausente ou inválida neste Preview. Login, cadastro e sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.</p>}
                     {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
                     {authNotice && <p role="status" className="text-xs text-emerald-300">{authNotice}</p>}
                     <button type="submit" disabled={isAuthBusy || supabaseConfigurationReady === false} className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                      {isAuthBusy ? 'AGUARDE...' : isSignUpMode ? 'CRIAR CONTA' : 'ENTRAR'}
-                    </button>
-                    {!isSignUpMode && (
-                      <button type="button" onClick={handleSendPasswordRecovery} disabled={isAuthBusy || supabaseConfigurationReady === false} className="w-full rounded-lg py-2 text-xs font-semibold text-sky-300 hover:text-sky-200 disabled:opacity-50">
-                        Esqueci minha senha
-                      </button>
-                    )}
-                    <button type="button" onClick={() => { setIsSignUpMode((value) => !value); setAuthError(null); setAuthNotice(null); setLoginPassword(''); setPasswordConfirmation(''); }} disabled={isAuthBusy || supabaseConfigurationReady === false} className="w-full rounded-lg border border-[#2b3b59] py-2.5 text-xs font-semibold text-slate-200 hover:bg-[#17233d] disabled:opacity-50">
-                      {isSignUpMode ? 'Já tenho uma conta' : 'Criar conta'}
+                      {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
                     </button>
                     <button
                       type="button"
                       onClick={handleSendEmailLink}
-                      disabled={isAuthBusy || supabaseConfigurationReady === false || isSignUpMode}
+                      disabled={isAuthBusy || supabaseConfigurationReady === false}
                       className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
                     >
                       {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
@@ -3542,36 +3467,35 @@ export default function App() {
         )}
 
         {isPlansModalOpen && (
-          <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="fixed inset-0 z-[120] isolate overflow-hidden bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
             <section
               role="dialog"
               aria-modal="true"
               aria-labelledby="plans-selection-title"
-              className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#2e4372] bg-[#111a2e] p-5 sm:p-7 shadow-2xl"
+              className="relative flex w-full max-w-5xl max-h-[calc(100dvh-24px)] sm:max-h-[calc(100dvh-32px)] flex-col overflow-hidden rounded-2xl border border-[#2e4372] bg-[#111a2e] shadow-2xl"
             >
-              <div className="flex items-start justify-between gap-4 mb-5">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
-                  <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-300">
-                    {billingAccessStatus === 'active'
-                      ? 'Seu plano ' + (subscriptionDetails?.planName || activePlan || 'contratado') + ' está ativo.' + (['received', 'confirmed'].includes((subscriptionDetails?.payment?.gatewayStatus || subscriptionDetails?.payment?.status || '').toLowerCase()) ? ' O pagamento consta como confirmado.' : '') + (subscriptionDetails?.currentPeriodEnd ? ' A validade do período pago vai até ' + new Date(subscriptionDetails.currentPeriodEnd).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) + '.' : '')
-                      : billingAccessStatus === 'trial'
-                        ? 'Seu período gratuito está ativo. A primeira cobrança está prevista para depois desse prazo, se houver contratação.'
-                        : 'Consulte os preços e recursos. A contratação permanece bloqueada enquanto o status da conta não puder ser validado.'}
-                  </p>
-                </div>
+              <header className="relative shrink-0 border-b border-[#263653] px-5 py-5 pr-16 sm:px-7 sm:py-6 sm:pr-20">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
+                <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
+                <p className="mt-1 text-xs sm:text-sm text-slate-300">
+                  {billingAccessStatus === 'active'
+                    ? 'Seu plano ' + (subscriptionDetails?.planName || activePlan || 'contratado') + ' está ativo.' + (['received', 'confirmed'].includes((subscriptionDetails?.payment?.gatewayStatus || subscriptionDetails?.payment?.status || '').toLowerCase()) ? ' O pagamento consta como confirmado.' : '') + (subscriptionDetails?.currentPeriodEnd ? ' A validade do período pago vai até ' + new Date(subscriptionDetails.currentPeriodEnd).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) + '.' : '')
+                    : billingAccessStatus === 'trial'
+                      ? 'Seu período gratuito está ativo. A primeira cobrança está prevista para depois desse prazo, se houver contratação.'
+                      : 'Consulte os preços e recursos. A contratação permanece bloqueada enquanto o status da conta não puder ser validado.'}
+                </p>
                 <button
                   type="button"
                   onClick={() => setIsPlansModalOpen(false)}
                   aria-label="Fechar planos"
-                  className="shrink-0 rounded-lg border border-[#2b3b59] px-3 py-1.5 text-xl leading-none text-slate-300 hover:bg-[#1f2f50]"
+                  className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-lg border border-[#2b3b59] text-xl leading-none text-slate-300 hover:bg-[#1f2f50] focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:right-5 sm:top-5"
                 >
                   ×
                 </button>
-              </div>
+              </header>
 
-              <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-6">
+                <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
                 <h3 className="text-sm font-extrabold text-emerald-200">Sua conta agora</h3>
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
@@ -3667,6 +3591,7 @@ export default function App() {
                     {billingAccessStatus === 'trial' ? 'Contratar PRO' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
                   </button>
                 </article>
+              </div>
               </div>
             </section>
           </div>
