@@ -2341,6 +2341,15 @@ export default function App() {
               </div>
             </section>
           </div>
+        {checkoutPlan && (
+          <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
+            <BillingCheckoutModal
+              planKey={checkoutPlan}
+              onClose={() => setCheckoutPlan(null)}
+              onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
+            />
+          </React.Suspense>
+        )}
 
     );
   }
