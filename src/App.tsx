@@ -3465,14 +3465,14 @@ export default function App() {
         )}
 
         {isPlansModalOpen && (
-          <div className="fixed inset-0 z-[120] isolate overflow-hidden bg-slate-950/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="fixed inset-0 z-[120] isolate h-[100dvh] w-full overflow-hidden bg-[#0a0f1d]">
             <section
-              role="dialog"
-              aria-modal="true"
+              role="main"
               aria-labelledby="plans-selection-title"
-              className="relative flex w-full max-w-5xl max-h-[calc(100dvh-24px)] sm:max-h-[calc(100dvh-32px)] flex-col overflow-hidden rounded-2xl border border-[#2e4372] bg-[#111a2e] shadow-2xl"
+              data-testid="plans-fullscreen-page"
+              className="relative flex h-full w-full flex-col overflow-hidden bg-[#0a0f1d]"
             >
-              <header className="relative shrink-0 border-b border-[#263653] px-5 py-5 pr-16 sm:px-7 sm:py-6 sm:pr-20">
+              <header className="relative z-20 w-full shrink-0 border-b border-[#263653] bg-[#111a2e] px-5 py-5 pr-16 sm:px-8 sm:py-6 sm:pr-20">
                 <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
                 <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
                 <p className="mt-1 text-xs sm:text-sm text-slate-300">
@@ -3492,7 +3492,8 @@ export default function App() {
                 </button>
               </header>
 
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-7 sm:py-6">
+              <div className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-8 sm:py-6">
+                <div className="mx-auto w-full max-w-5xl">
                 <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
                 <h3 className="text-sm font-extrabold text-emerald-200">Sua conta agora</h3>
                 <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -3589,7 +3590,7 @@ export default function App() {
                     {billingAccessStatus === 'trial' ? 'Contratar PRO' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
                   </button>
                 </article>
-              </div>
+                </div>
               </div>
             </section>
           </div>
