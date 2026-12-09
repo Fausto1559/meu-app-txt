@@ -180,6 +180,14 @@ export default function App() {
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
+  // Keep the owner's Perfil webhook panel available after refresh/navigation.
+  // This affects visibility only; privileged actions remain authorized by the backend.
+  useEffect(() => {
+    if (activeNav === 'perfil' && authUserId && isAdminOwner) {
+      setIsAdminPanelOpen(true);
+    }
+  }, [activeNav, authUserId, isAdminOwner]);
+
   useEffect(() => {
     let mounted = true;
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
