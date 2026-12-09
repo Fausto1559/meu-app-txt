@@ -1701,8 +1701,9 @@ export default function App() {
                     className="space-y-4"
                   >
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
+                      <label htmlFor="auth-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
                       <input
+                        id="auth-email"
                         type="email"
                         required
                         autoComplete="email"
@@ -1716,9 +1717,10 @@ export default function App() {
                     {!isPasswordResetRequestMode && (
                       <>
                         <div>
-                          <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
+                          <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
                           <div className="relative">
                             <input
+                              id="auth-password"
                               type={isPasswordVisible ? 'text' : 'password'}
                               required
                               minLength={isSignUpMode ? 12 : undefined}
@@ -1742,8 +1744,9 @@ export default function App() {
                         </div>
                         {isSignUpMode && (
                           <div>
-                            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Confirme sua senha</label>
+                            <label htmlFor="auth-password-confirm" className="block text-xs font-semibold text-slate-300 mb-1.5">Confirme sua senha</label>
                             <input
+                              id="auth-password-confirm"
                               type="password"
                               required
                               minLength={12}

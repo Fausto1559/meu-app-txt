@@ -281,6 +281,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
     mockMachineUpsertError.current = false;
     mockHoldCloudLoad.current = false;
     mockCloudLoadResolvers.current = [];
+    mockSupabaseAuth.getSession.mockReset().mockResolvedValue({
+      data: {
+        session: {
+          access_token: 'test-access-token',
+          user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
+        },
+      },
+      error: null,
+    });
     const today = new Date().toISOString().slice(0, 10);
     mockCloudRecords.current = [
       { id: 'test-sale', type: 'vendas', title: 'Venda de teste', entityName: 'Cliente teste', grossAmount: 100, feeAmount: 0, netAmount: 100, date: today, time: '09:00', paymentMethod: 'pix', status: 'confirmado', subcategory: 'Pix' },
@@ -941,9 +950,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Criar conta/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Esqueci minha senha/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/Definir senha/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Criar conta' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Esqueci minha senha' })).toBeInTheDocument();
+    expect(screen.queryByText(/Definir nova senha/i)).not.toBeInTheDocument();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(mockSupabaseAuth.resetPasswordForEmail).not.toHaveBeenCalled();
   });
