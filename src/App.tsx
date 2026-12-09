@@ -173,7 +173,6 @@ export default function App() {
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [loginPassword, setLoginPassword] = useState<string>('');
   const [passwordConfirmation, setPasswordConfirmation] = useState<string>('');
-  const [, setIsSignUpMode] = useState<boolean>(false);
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
@@ -253,7 +252,6 @@ export default function App() {
 
       if (event === 'PASSWORD_RECOVERY') {
         setIsPasswordRecoveryMode(true);
-        setIsSignUpMode(false);
         setLoginPassword('');
         setPasswordConfirmation('');
       }
