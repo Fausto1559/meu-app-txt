@@ -3230,28 +3230,30 @@ export default function App() {
                     <span role="img" aria-label="Suporte">💬</span>
                     Central de Suporte & Relacionamento (Admin)
                   </button>
-                  <button
-                    type="button"
-                    aria-label="Acessar Versão Administrador (Webhooks SaaS)"
-                    aria-expanded={isAdminPanelOpen}
-                    title="Perfil · ADM WEBHOOK"
-                    onClick={() => setIsAdminPanelOpen((prev) => !prev)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 rounded-lg border border-amber-500/40 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-4 h-4" />
-                    {isAdminPanelOpen ? 'OCULTAR ADM WEBHOOK' : 'ADM WEBHOOK'}
-                  </button>
                   <span className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold bg-slate-500/10 text-slate-300 rounded-lg border border-slate-500/30">
                     🔒 Período gratuito validado pelo servidor
                   </span>
                 </>
               )}
               {/* v8 ignore stop */}
+              {authUserId && (
+                <button
+                  type="button"
+                  aria-label="Acessar Versão Administrador (Webhooks SaaS)"
+                  aria-expanded={isAdminPanelOpen}
+                  title="Perfil · ADM WEBHOOK"
+                  onClick={() => setIsAdminPanelOpen((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 rounded-lg border border-amber-500/40 cursor-pointer"
+                >
+                  <ShieldCheck className="w-4 h-4" />
+                  {isAdminPanelOpen ? 'OCULTAR ADM WEBHOOK' : 'ADM WEBHOOK'}
+                </button>
+              )}
             </div>
 
             {/* v8 ignore start */}
             {isAdminPanelOpen &&
-              isAdminAuthorized && (
+              authUserId && (
                 <div className="pt-4 border-t border-[#1e2d4a]">
                   <React.Suspense fallback={<div role="status" className="p-3 text-xs text-slate-400">Carregando painel de webhooks…</div>}>
                     <WebhookSaasPanel
