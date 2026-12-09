@@ -153,6 +153,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Planos e contratação/i }));
 
     expect(await screen.findByText('Assinatura ativa nesta conta')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByRole('button', { name: 'Fechar planos' })).toBeVisible();
     expect(within(screen.getByRole('dialog')).getByText('Essencial Básico')).toBeInTheDocument();
     expect(screen.getByText('Dia 21/30 · Restam 10 dias')).toBeInTheDocument();
     expect(screen.getByText('De ' + new Date(trialStartedAt).toLocaleDateString('pt-BR') + ' até ' + new Date(trialEndsAt).toLocaleDateString('pt-BR'))).toBeInTheDocument();
@@ -182,34 +183,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
     expect(within(leftActions).getByRole('button', { name: 'CONCILIAR COM ASAAS' })).toBeInTheDocument();
   });
-  it('cria uma conta somente após validar a senha forte no endpoint de política', async () => {
-    window.history.replaceState({}, '', '/?login=1');
-    render(<App />);
-    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
-
-    fireEvent.click(screen.getByRole('button', { name: /^Criar conta$/i }));
-    await screen.findByRole('heading', { name: /Criar conta no Copiloto Financeiro/i });
-    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
-      target: { value: 'nova-conta@example.com' },
-    });
-    fireEvent.change(screen.getByPlaceholderText(/Crie uma senha forte/i), {
-      target: { value: 'SenhaForte123!' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('Repita a senha'), {
-      target: { value: 'SenhaForte123!' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'CRIAR CONTA' }));
-
-    await waitFor(() => {
-      expect(mockSupabaseAuth.signUp).toHaveBeenCalledWith(
-        expect.objectContaining({
-          email: 'nova-conta@example.com',
-          password: 'SenhaForte123!',
-        }),
-      );
-    });
-  });
-
   it('bloqueia a Central do Contador com dados da conta anterior durante troca de identidade', async () => {
     render(<App />);
     await waitForAppReady();
@@ -911,8 +884,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   }, 90000);
 
-  it('mostra cadastro e recuperação de senha mantendo o login existente', async () => {
-    mockSupabaseAuth.signUp.mockClear();
+  it('mantém somente login por Google, senha e link mágico; oculta cadastro e recuperação na tela pública', async () => {
     window.history.replaceState({}, '', '/?login=1');
 
     render(<App />);
@@ -922,26 +894,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Criar conta/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Esqueci minha senha/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Criar conta/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Esqueci minha senha/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/Definir senha/i)).not.toBeInTheDocument();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
-  });
-
-  it('solicita recuperação de senha pelo Supabase com o e-mail informado', async () => {
-    window.history.replaceState({}, '', '/?login=1');
-    render(<App />);
-    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
-    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
-      target: { value: 'faustoefiscal@gmail.com' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: /Esqueci minha senha/i }));
-    await waitFor(() => {
-      expect(mockSupabaseAuth.resetPasswordForEmail).toHaveBeenCalledWith(
-        'faustoefiscal@gmail.com',
-        expect.objectContaining({ redirectTo: expect.stringContaining('password_recovery=1') }),
-      );
-    });
+    expect(mockSupabaseAuth.resetPasswordForEmail).not.toHaveBeenCalled();
   });
 
 ;
