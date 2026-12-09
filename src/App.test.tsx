@@ -110,6 +110,26 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByRole('heading', { name: 'Central Administrativa de Relatórios SaaS' })).toBeInTheDocument();
     });
   });
+
+  it('mostra TESTAR CONEXÃO e CONCILIAR COM ASAAS na coluna esquerda de Perfil → ADM WEBHOOK para owner', async () => {
+    render(<App />);
+    await waitForAppReady();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
+    fireEvent.click(await screen.findByRole('button', {
+      name: /Acessar Versão Administrador \(Webhooks SaaS\)/i,
+    }));
+
+    await screen.findByRole('heading', {
+      name: /Recebimento e processamento de eventos Asaas/i,
+    });
+
+    const leftActions = screen.getByRole('complementary', {
+      name: 'Ações administrativas Asaas',
+    });
+    expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
+    expect(within(leftActions).getByRole('button', { name: 'CONCILIAR COM ASAAS' })).toBeInTheDocument();
+  });
   const waitForAppReady = async () => {
     await waitFor(() => {
       expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
