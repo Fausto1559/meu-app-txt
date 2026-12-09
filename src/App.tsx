@@ -180,13 +180,14 @@ export default function App() {
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
-  // Keep the owner's Perfil webhook panel available after refresh/navigation.
-  // This affects visibility only; privileged actions remain authorized by the backend.
+  // The Perfil panel is a diagnostic surface, not an authorization grant.
+  // Keep it visible for every signed-in user; billing actions remain owner-only
+  // in the component and are independently enforced by the API.
   useEffect(() => {
-    if (activeNav === 'perfil' && authUserId && isAdminOwner) {
+    if (activeNav === 'perfil' && authUserId) {
       setIsAdminPanelOpen(true);
     }
-  }, [activeNav, authUserId, isAdminOwner]);
+  }, [activeNav, authUserId]);
 
   useEffect(() => {
     let mounted = true;
