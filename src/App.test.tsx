@@ -153,7 +153,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Planos e contratação/i }));
 
     expect(await screen.findByText('Assinatura ativa nesta conta')).toBeInTheDocument();
-    expect(screen.getByText('Essencial Básico')).toBeInTheDocument();
+    expect(within(screen.getByRole('dialog')).getByText('Essencial Básico')).toBeInTheDocument();
     expect(screen.getByText('Dia 21/30 · Restam 10 dias')).toBeInTheDocument();
     expect(screen.getByText('De ' + new Date(trialStartedAt).toLocaleDateString('pt-BR') + ' até ' + new Date(trialEndsAt).toLocaleDateString('pt-BR'))).toBeInTheDocument();
     expect(screen.getByText(/O pagamento consta como confirmado/)).toBeInTheDocument();
