@@ -112,6 +112,55 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   });
 
+  it('mostra plano pago ativo e mantém visível a contagem do período gratuito original em Planos e contratação', async () => {
+    const trialStartedAt = new Date(Date.now() - 20 * 86400000).toISOString();
+    const trialEndsAt = new Date(Date.now() + 10 * 86400000).toISOString();
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: true, json: async () => ({ ok: true, admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' } }) };
+      }
+      if (url === '/api/billing/status') {
+        return { ok: true, json: async () => ({
+          ok: true,
+          account: {
+            accessStatus: 'active',
+            trialStartedAt,
+            trialEndsAt,
+            remainingTrialDays: 10,
+            planName: 'Essencial Básico',
+            subscription: {
+              id: 'subscription-1',
+              planKey: 'essencial',
+              planName: 'Essencial Básico',
+              status: 'active',
+              value: 19.9,
+              billingType: 'PIX',
+              nextDueDate: '2026-12-19',
+              currentPeriodEnd: '2027-01-19T00:00:00.000Z',
+              gatewayStatus: 'ACTIVE',
+              providerSubscriptionId: 'sub-test-1',
+              payment: { status: 'received', gatewayStatus: 'RECEIVED', value: 19.9, billingType: 'PIX', dueDate: '2026-12-19', paymentDate: '2026-12-04', invoiceUrl: null, providerPaymentId: 'pay-test-1' },
+            },
+          },
+        }) };
+      }
+      if (url === '/api/webhooks') return { ok: true, json: async () => ({ ok: true, compromised: false }) };
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+    await waitForAppReady();
+    fireEvent.click(screen.getByRole('button', { name: /Planos e contratação/i }));
+
+    expect(await screen.findByText('Assinatura ativa nesta conta')).toBeInTheDocument();
+    expect(screen.getByText('Essencial Básico')).toBeInTheDocument();
+    expect(screen.getByText('Dia 21/30 · Restam 10 dias')).toBeInTheDocument();
+    expect(screen.getByText('De ' + new Date(trialStartedAt).toLocaleDateString('pt-BR') + ' até ' + new Date(trialEndsAt).toLocaleDateString('pt-BR'))).toBeInTheDocument();
+    expect(screen.getByText(/O pagamento consta como confirmado/)).toBeInTheDocument();
+    expect(screen.getByText(/19\/01\/2027/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assinatura já ativa' })).toBeDisabled();
+  });
+
   it('mostra TESTAR CONEXÃO e CONCILIAR COM ASAAS na coluna esquerda de Perfil → ADM WEBHOOK para owner', async () => {
     render(<App />);
     await waitForAppReady();
