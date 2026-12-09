@@ -50,8 +50,8 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   // Visibility is separate from authorization: only an owner may load or execute billing operations.
   const isBillingOwner = adminRole === 'owner';
   const showBillingActions = isBillingOwner || showBillingControls;
-  // UI visibility is not authorization. Owner-only API routes enforce the role on every request.
-  const canManageBilling = Boolean(showBillingControls);
+  // Visibility is separate from authorization: only an owner may load or execute billing operations.
+  const canManageBilling = isBillingOwner;
   const [healthResult, setHealthResult] = useState<{
     ok: boolean;
     diagnosticVersion?: number;
@@ -352,7 +352,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               <button
                 type="button"
                 onClick={() => void handleCheckHealth()}
-                disabled={healthLoading}
+                disabled={!isBillingOwner || healthLoading}
                 className="w-full rounded-xl border border-sky-500/40 bg-sky-500/15 px-4 py-3 text-left text-sm font-extrabold text-sky-200 hover:bg-sky-500/25 disabled:opacity-60"
               >
                 {healthLoading ? 'TESTANDO CONEXÃO…' : 'TESTAR CONEXÃO'}
@@ -366,7 +366,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                     void loadBillingReservations();
                   }
                 }}
-                disabled={billingReservationsLoading || reconcilingReservationId !== null}
+                disabled={!isBillingOwner || billingReservationsLoading || reconcilingReservationId !== null}
                 title={billingReservations.length === 0
                   ? 'Nenhuma reserva pendente: atualiza a fila sem criar cobrança.'
                   : billingReservations.length > 1
@@ -374,7 +374,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                     : 'Concilia somente a reserva existente selecionada.'}
                 className="w-full rounded-xl border border-amber-500/50 bg-amber-500 px-4 py-3 text-left text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:opacity-60"
               >
-                {reconcilingReservationId ? 'CONCILIANDO…' : 'CONCILIAR'}
+                {reconcilingReservationId ? 'CONCILIANDO…' : 'CONCILIAR COM ASAAS'}
               </button>
               <p className="rounded-lg border border-[#243659] bg-[#0b1120] p-3 text-[11px] leading-relaxed text-slate-400">
                 {isBillingOwner
