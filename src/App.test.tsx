@@ -168,6 +168,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
     mockHoldCloudLoad.current = true;
     mockCloudRecords.current = [];
     mockCloudMachines.current = [];
+    localStorage.setItem(
+      'copiloto_lgpd_consent_v1:6f29f4b8-be6a-4740-b749-28febe528f31',
+      'TEST_ENV_AUTO_CONSENT',
+    );
     act(() => {
       mockSetAuthSession('SIGNED_IN', {
         user: {
@@ -720,7 +724,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Zerar Todos os Campos/i })).toBeDisabled();
+      expect(screen.getByText(/Sincronizando os dados financeiros desta conta/i)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Zerar Todos os Campos/i })).not.toBeInTheDocument();
       expect(mockCloudLoadResolvers.current.length).toBeGreaterThanOrEqual(2);
     });
 
