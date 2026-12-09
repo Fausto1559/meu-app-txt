@@ -50,3 +50,14 @@ The four remaining production registry versions were recovered from project `gen
 Whitespace-normalized SQL was independently compared with the homologation counterparts; each is equivalent, but production source is retained under its own original version/name. These archive files are not runnable by the P1.27 homologation migration runner.
 
 A production archive manifest is stored at `supabase/production-migrations.manifest.json`. It documents the 12 production registry entries and points to archived source paths. It is archival metadata only; no production deployment or migration runner is configured from this branch.
+
+
+## Homologation reconciliation update — 2026-12-09
+
+The Supabase Homologation project registry contains 22 recorded migration versions: the 21-version baseline from 2026-12-06 plus `20261209185050_preserve_paid_access_after_asaas_subscription_cancel`.
+
+The original SQL source is now represented in the active homologation migration directory using the exact remote version/name pair. A read-only query confirmed the remote function definition and ACL: `anon` and `authenticated` cannot execute it; `service_role` can. The function is `SECURITY DEFINER`, owned by `postgres`, with `search_path=public`.
+
+The manifest date and filename/version allowlist were reconciled against the Homologation registry on 2026-12-09. The CI check remains a repository-only guard and does not connect to Supabase or apply migrations.
+
+Production remains a separate history and was not modified. No blanket `supabase db push` was used. Earlier paragraphs are retained as historical evidence and describe the earlier 2026-12-06 state.

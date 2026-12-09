@@ -1,6 +1,7 @@
 -- Preserve access through the already-paid billing period or remaining free trial
 -- when Asaas reports SUBSCRIPTION_INACTIVATED / SUBSCRIPTION_DELETED.
--- This migration is staged for homologation review; it is not applied by this PR.
+-- The SQL is recorded as applied in Supabase homologation under version 20261209185050.
+-- Remote function definition and execute grants were verified read-only on 2026-12-09.
 create or replace function public.apply_asaas_subscription_event(
   p_provider_subscription_id text,
   p_provider_customer_id text,
