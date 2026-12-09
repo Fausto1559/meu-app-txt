@@ -51,6 +51,7 @@ export interface SubscriptionReportDetails {
   planKey: string;
   planName: string;
   status: string;
+  currentPeriodEnd?: string | null;
   accessEndsAt?: string | null;
   gatewayStatus: string | null;
   createdAt: string | null;
