@@ -2211,6 +2211,7 @@ export default function App() {
   // Render the plans as a separate page. The dashboard is not mounted underneath it.
   if (isPlansModalOpen) {
     return (
+      <>
           <div className="flex h-[100dvh] min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0f1d]">
             <section
               role="main"
@@ -2350,7 +2351,7 @@ export default function App() {
             />
           </React.Suspense>
         )}
-
+      </>
     );
   }
 
