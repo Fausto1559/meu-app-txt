@@ -24,6 +24,7 @@ declare
 begin
   if p_provider_subscription_id is null or btrim(p_provider_subscription_id) = ''
      or p_event_time is null or p_event_id is null or btrim(p_event_id) = ''
+     or p_event_name is null or btrim(p_event_name) = ''
      or p_event_name not in ('SUBSCRIPTION_CREATED','SUBSCRIPTION_UPDATED','SUBSCRIPTION_INACTIVATED','SUBSCRIPTION_DELETED') then
     raise exception 'Invalid Asaas subscription event arguments';
   end if;
