@@ -181,6 +181,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           planKey: subscription.plan_key,
           planName: subscriptionPlanName,
           status: subscription.status,
+          currentPeriodEnd: subscription.current_period_end ?? null,
           accessEndsAt: typeof subscription.metadata?.accessEndsAt === 'string'
             ? subscription.metadata.accessEndsAt
             : null,
