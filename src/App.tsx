@@ -174,6 +174,8 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState<string>('');
   const [passwordConfirmation, setPasswordConfirmation] = useState<string>('');
   const [isPasswordRecoveryMode, setIsPasswordRecoveryMode] = useState<boolean>(false);
+  const [isSignUpMode, setIsSignUpMode] = useState<boolean>(false);
+  const [isPasswordResetRequestMode, setIsPasswordResetRequestMode] = useState<boolean>(false);
   const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
   const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
@@ -727,6 +729,55 @@ export default function App() {
     }
   };
 
+  const handleSignUp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    if (supabaseConfigurationReady === false) {
+      setAuthError('A conexão do Supabase não está configurada neste Preview. O cadastro foi bloqueado.');
+      return;
+    }
+
+    const email = loginEmail.trim().toLowerCase();
+    if (!email || !loginPassword || !passwordConfirmation) {
+      setAuthError('Informe seu e-mail, sua senha e a confirmação da senha.');
+      return;
+    }
+    if (loginPassword.length < 12) {
+      setAuthError('Use uma senha com pelo menos 12 caracteres.');
+      return;
+    }
+    if (loginPassword !== passwordConfirmation) {
+      setAuthError('As senhas não conferem.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      await enforcePasswordPolicy(loginPassword);
+      const { data, error } = await supabase.auth.signUp({
+        email,
+        password: loginPassword,
+        options: { emailRedirectTo: window.location.origin },
+      });
+      if (error) throw error;
+
+      setLoginPassword('');
+      setPasswordConfirmation('');
+      setIsSignUpMode(false);
+      if (data.session) {
+        clearLoginEntryIntent();
+        setAuthNotice('Conta criada. Seu acesso está sendo preparado com segurança.');
+      } else {
+        setAuthNotice('Se o endereço puder receber cadastro, enviaremos um e-mail para confirmar a conta. Verifique a caixa de entrada e o spam antes de entrar.');
+      }
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível concluir o cadastro.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
   const handleUpdateRecoveredPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
@@ -791,6 +842,36 @@ export default function App() {
       setAuthNotice('Link de acesso enviado. Abra sua caixa de entrada e clique no link para entrar. Confira também o spam.');
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
+    } finally {
+      setIsAuthBusy(false);
+    }
+  };
+
+  const handleSendPasswordRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setAuthNotice(null);
+    if (supabaseConfigurationReady === false) {
+      setAuthError('A conexão do Supabase não está configurada neste Preview. A recuperação foi bloqueada.');
+      return;
+    }
+
+    const email = loginEmail.trim().toLowerCase();
+    if (!email) {
+      setAuthError('Informe seu e-mail para receber o link de redefinição.');
+      return;
+    }
+
+    setIsAuthBusy(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin,
+      });
+      if (error) throw error;
+      // Keep the response identical for existing and unknown addresses to avoid account enumeration.
+      setAuthNotice('Se houver uma conta para esse endereço, enviaremos um link para redefinir a senha. Verifique a caixa de entrada e o spam.');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível solicitar a redefinição de senha.');
     } finally {
       setIsAuthBusy(false);
     }
@@ -1615,36 +1696,162 @@ export default function App() {
                     <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
                     <div className="h-px flex-1 bg-[#1e2d4a]" />
                   </div>
-                  <form onSubmit={handleLogin} className="space-y-4">
+                  <form
+                    onSubmit={isPasswordResetRequestMode ? handleSendPasswordRecovery : isSignUpMode ? handleSignUp : handleLogin}
+                    className="space-y-4"
+                  >
                     <div>
                       <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
-                      <input type="email" required autoComplete="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@empresa.com.br" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                      <input
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={loginEmail}
+                        onChange={(event) => setLoginEmail(event.target.value)}
+                        placeholder="Ex: voce@empresa.com.br"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
-                      <div className="relative">
-                        <input type={isPasswordVisible ? 'text' : 'password'} required autoComplete="current-password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha" className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-                        <button type="button" onClick={() => setIsPasswordVisible((visible) => !visible)} aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={isPasswordVisible} className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white" tabIndex={0}>
-                          {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                        </button>
-                      </div>
-                    </div>
-                    {supabaseConfigurationReady === false && <p role="alert" className="text-xs text-rose-300">Configuração do Supabase ausente ou inválida neste Preview. Login, cadastro e sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.</p>}
+
+                    {!isPasswordResetRequestMode && (
+                      <>
+                        <div>
+                          <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
+                          <div className="relative">
+                            <input
+                              type={isPasswordVisible ? 'text' : 'password'}
+                              required
+                              minLength={isSignUpMode ? 12 : undefined}
+                              autoComplete={isSignUpMode ? 'new-password' : 'current-password'}
+                              value={loginPassword}
+                              onChange={(event) => setLoginPassword(event.target.value)}
+                              placeholder={isSignUpMode ? 'Crie uma senha com 12 ou mais caracteres' : 'Digite sua senha'}
+                              className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setIsPasswordVisible((visible) => !visible)}
+                              aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'}
+                              aria-pressed={isPasswordVisible}
+                              className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white"
+                              tabIndex={0}
+                            >
+                              {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
+                            </button>
+                          </div>
+                        </div>
+                        {isSignUpMode && (
+                          <div>
+                            <label className="block text-xs font-semibold text-slate-300 mb-1.5">Confirme sua senha</label>
+                            <input
+                              type="password"
+                              required
+                              minLength={12}
+                              autoComplete="new-password"
+                              value={passwordConfirmation}
+                              onChange={(event) => setPasswordConfirmation(event.target.value)}
+                              placeholder="Repita a senha"
+                              className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                            />
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {supabaseConfigurationReady === false && (
+                      <p role="alert" className="text-xs text-rose-300">
+                        Configuração do Supabase ausente ou inválida neste Preview. Login, cadastro, recuperação e sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+                      </p>
+                    )}
                     {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
                     {authNotice && <p role="status" className="text-xs text-emerald-300">{authNotice}</p>}
-                    <button type="submit" disabled={isAuthBusy || supabaseConfigurationReady === false} className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                      {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
-                    </button>
+
                     <button
-                      type="button"
-                      onClick={handleSendEmailLink}
+                      type="submit"
                       disabled={isAuthBusy || supabaseConfigurationReady === false}
-                      className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
+                      className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
                     >
-                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                      {isAuthBusy
+                        ? 'AGUARDE...'
+                        : isPasswordResetRequestMode
+                          ? 'ENVIAR LINK DE REDEFINIÇÃO'
+                          : isSignUpMode
+                            ? 'CRIAR CONTA GRATUITA'
+                            : 'ENTRAR'}
                     </button>
+
+                    {isPasswordResetRequestMode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsPasswordResetRequestMode(false);
+                          setAuthError(null);
+                          setAuthNotice(null);
+                        }}
+                        disabled={isAuthBusy}
+                        className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm disabled:opacity-50"
+                      >
+                        Voltar para entrar
+                      </button>
+                    ) : isSignUpMode ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSignUpMode(false);
+                          setAuthError(null);
+                          setAuthNotice(null);
+                          setLoginPassword('');
+                          setPasswordConfirmation('');
+                        }}
+                        disabled={isAuthBusy}
+                        className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm disabled:opacity-50"
+                      >
+                        Já tenho uma conta
+                      </button>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleSendEmailLink}
+                          disabled={isAuthBusy || supabaseConfigurationReady === false}
+                          className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
+                        >
+                          {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                        </button>
+                        <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsPasswordResetRequestMode(true);
+                              setAuthError(null);
+                              setAuthNotice(null);
+                              setLoginPassword('');
+                            }}
+                            disabled={isAuthBusy}
+                            className="text-amber-300 hover:text-amber-200 underline disabled:opacity-50"
+                          >
+                            Esqueci minha senha
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsSignUpMode(true);
+                              setAuthError(null);
+                              setAuthNotice(null);
+                              setLoginPassword('');
+                              setPasswordConfirmation('');
+                            }}
+                            disabled={isAuthBusy}
+                            className="text-emerald-300 hover:text-emerald-200 underline disabled:opacity-50"
+                          >
+                            Criar conta
+                          </button>
+                        </div>
+                      </>
+                    )}
+
                     <div className="pt-1 text-center text-[11px] text-slate-400">
-                      🛡️ Proteção de acesso por autenticação segura.
+                      🛡️ Senhas verificadas contra vazamentos conhecidos antes do cadastro ou da redefinição.
                     </div>
                   </form>
                 </div>

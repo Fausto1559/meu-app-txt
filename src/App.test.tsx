@@ -35,7 +35,7 @@ const {
     }),
     signInWithOAuth: vi.fn(async () => ({ data: {}, error: null })),
     signInWithOtp: vi.fn(async () => ({ data: {}, error: null })),
-    signUp: vi.fn(async () => ({ data: { session }, error: null })),
+    signUp: vi.fn(async () => ({ data: { user: { id: 'new-user', email: 'new-account@example.com' }, session: null }, error: null })),
     resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
     updateUser: vi.fn(async () => ({ data: { user: session.user }, error: null })),
     signOut: vi.fn(async () => {
@@ -583,6 +583,52 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByText('Entrar no Copiloto Financeiro')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
     });
+  });
+
+  it('permite iniciar cadastro e exige confirmação de e-mail sem criar sessão antes da confirmação', async () => {
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+
+    render(<App />);
+    await screen.findByText('Entrar no Copiloto Financeiro');
+    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+    fireEvent.change(screen.getByLabelText('Seu E-mail de Acesso'), { target: { value: ' Novo@Empresa.com.br ' } });
+    const passwordInputs = screen.getAllByLabelText(/Sua Senha|Confirme sua senha/);
+    fireEvent.change(passwordInputs[0], { target: { value: 'SenhaForteSegura123!' } });
+    fireEvent.change(passwordInputs[1], { target: { value: 'SenhaForteSegura123!' } });
+    fireEvent.click(screen.getByRole('button', { name: 'CRIAR CONTA GRATUITA' }));
+
+    await waitFor(() => expect(mockSupabaseAuth.signUp).toHaveBeenCalledWith({
+      email: 'novo@empresa.com.br',
+      password: 'SenhaForteSegura123!',
+      options: { emailRedirectTo: window.location.origin },
+    }));
+    expect(screen.getByRole('status')).toHaveTextContent(/enviamos um e-mail para confirmar a conta/i);
+    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
+  });
+
+  it('solicita recuperação de senha sem revelar se o e-mail está cadastrado', async () => {
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+
+    render(<App />);
+    await screen.findByText('Entrar no Copiloto Financeiro');
+    fireEvent.click(screen.getByRole('button', { name: 'Esqueci minha senha' }));
+    fireEvent.change(screen.getByLabelText('Seu E-mail de Acesso'), { target: { value: 'conta@empresa.com.br' } });
+    fireEvent.click(screen.getByRole('button', { name: 'ENVIAR LINK DE REDEFINIÇÃO' }));
+
+    await waitFor(() => expect(mockSupabaseAuth.resetPasswordForEmail).toHaveBeenCalledWith(
+      'conta@empresa.com.br',
+      { redirectTo: window.location.origin },
+    ));
+    expect(screen.getByRole('status')).toHaveTextContent(/se houver uma conta para esse endereço/i);
+    expect(screen.getByRole('button', { name: 'Voltar para entrar' })).toBeInTheDocument();
   });
 
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
