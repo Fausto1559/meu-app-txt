@@ -158,7 +158,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByText('De ' + new Date(trialStartedAt).toLocaleDateString('pt-BR') + ' até ' + new Date(trialEndsAt).toLocaleDateString('pt-BR'))).toBeInTheDocument();
     expect(screen.getByText(/O pagamento consta como confirmado/)).toBeInTheDocument();
     expect(screen.getByText(/19\/01\/2027/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Assinatura já ativa' })).toBeDisabled();
+    const activePlanButtons = within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Assinatura já ativa' });
+    expect(activePlanButtons).toHaveLength(3);
+    activePlanButtons.forEach((button) => expect(button).toBeDisabled());
   });
 
   it('mostra TESTAR CONEXÃO e CONCILIAR COM ASAAS na coluna esquerda de Perfil → ADM WEBHOOK para owner', async () => {
