@@ -3256,7 +3256,7 @@ export default function App() {
                   <React.Suspense fallback={<div role="status" className="p-3 text-xs text-slate-400">Carregando painel de webhooks…</div>}>
                     <WebhookSaasPanel
                       adminRole={adminRole}
-                      showBillingControls
+                      showBillingControls={adminRole === 'owner'}
                       todayISO={todayISO}
                       onAddRecord={handleAddRecord}
                       onNotify={showNotification}
