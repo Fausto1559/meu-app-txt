@@ -47,7 +47,7 @@ describe('PerFinanceRecovery account settings synchronization', () => {
     perSettingsMocks.query.maybeSingle.mockResolvedValue({
       data: {
         fixed_monthly_costs: 1250.5,
-        contribution_per_sale: '62.50',
+        contribution_per_sale: 62.5,
       },
       error: null,
     });
@@ -61,8 +61,8 @@ describe('PerFinanceRecovery account settings synchronization', () => {
       expect(perSettingsMocks.query.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'user-a',
-          fixed_monthly_costs: '1250.5',
-          contribution_per_sale: '62.50',
+          fixed_monthly_costs: 1250.5,
+          contribution_per_sale: 62.5,
         }),
         { onConflict: 'user_id' },
       );
@@ -119,9 +119,48 @@ describe('PerFinanceRecovery account settings synchronization', () => {
     expect(window.localStorage.getItem('copiloto_per_settings_v1:user-b')).not.toContain('1000');
   });
 
+  it('stores blank numeric assumptions as SQL null, not invalid empty strings', async () => {
+    perSettingsMocks.query.maybeSingle.mockResolvedValue({
+      data: null,
+      error: null,
+    });
+
+    render(<PerFinanceRecovery {...baseProps} userId="user-a" />);
+
+    await waitFor(() => {
+      expect(perSettingsMocks.query.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          user_id: 'user-a',
+          fixed_monthly_costs: null,
+          contribution_per_sale: null,
+        }),
+        { onConflict: 'user_id' },
+      );
+    });
+  });
+
+  it('does not write negative numeric assumptions to the database', async () => {
+    perSettingsMocks.query.maybeSingle.mockResolvedValue({
+      data: { fixed_monthly_costs: 1200, contribution_per_sale: 60 },
+      error: null,
+    });
+
+    render(<PerFinanceRecovery {...baseProps} userId="user-a" />);
+    const fixedCosts = await screen.findByLabelText('Custos fixos mensais');
+    fireEvent.change(fixedCosts, { target: { value: '-1' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/valores numéricos iguais ou maiores que zero/i)).toBeInTheDocument();
+    });
+    expect(perSettingsMocks.query.upsert).not.toHaveBeenCalledWith(
+      expect.objectContaining({ fixed_monthly_costs: -1 }),
+      expect.anything(),
+    );
+  });
+
   it('persists edited assumptions to the matching authenticated account', async () => {
     perSettingsMocks.query.maybeSingle.mockResolvedValue({
-      data: { fixed_monthly_costs: '1200', contribution_per_sale: '60' },
+      data: { fixed_monthly_costs: '1200', contribution_per_sale: 60 },
       error: null,
     });
 
@@ -133,8 +172,8 @@ describe('PerFinanceRecovery account settings synchronization', () => {
       expect(perSettingsMocks.query.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           user_id: 'user-a',
-          fixed_monthly_costs: '1500',
-          contribution_per_sale: '60',
+          fixed_monthly_costs: 1500,
+          contribution_per_sale: 60,
         }),
         { onConflict: 'user_id' },
       );
