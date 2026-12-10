@@ -14,6 +14,8 @@ export interface MerchantDisclosureResult {
   missingFields: string[];
 }
 
+import { isValidCpfCnpj } from './asaas.js';
+
 function clean(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
@@ -32,11 +34,11 @@ export function getMerchantDisclosure(
   const contactEmail = clean(env.COPILOT_LEGAL_CONTACT_EMAIL);
   const supportContact = clean(env.COPILOT_LEGAL_SUPPORT_CONTACT);
 
-  const taxDigits = taxId.replace(/\D/g, '');
+  const validTaxId = isValidCpfCnpj(taxId);
   const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail);
   const missingFields = [
     ...(legalName.length >= 3 ? [] : ['razão social ou nome civil do fornecedor']),
-    ...([11, 14].includes(taxDigits.length) ? [] : ['CPF ou CNPJ válido do fornecedor']),
+    ...(validTaxId ? [] : ['CPF ou CNPJ válido do fornecedor']),
     ...(address.length >= 10 ? [] : ['endereço completo do fornecedor']),
     ...(validEmail ? [] : ['e-mail oficial de contato']),
     ...(supportContact.length >= 5 ? [] : ['canal oficial de atendimento']),
