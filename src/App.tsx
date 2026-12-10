@@ -1445,7 +1445,7 @@ export default function App() {
                   <strong className="text-white">Contas a Receber</strong> e{' '}
                   <strong className="text-white">Contas a Pagar</strong>, e o{' '}
                   <strong className="text-amber-400">copilotofinanc.app.br</strong> entrega na hora seu{' '}
-                  <strong className="text-emerald-400">Saldo Líquido Real</strong>, conciliação de maquininhas de cartão e relatórios prontos para o seu contador.
+                  <strong className="text-emerald-400">resumo de caixa calculado pelos lançamentos</strong>, simulação de taxas de maquininhas e exportações disponíveis no aplicativo.
                 </p>
               </div>
 
@@ -1498,7 +1498,7 @@ export default function App() {
                     📊 Diário · Semanal · Mensal
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Relatórios instantâneos de Vendas, A Receber, A Pagar e Saldo Líquido com exportação em 1 clique.
+                    Relatórios de Vendas, A Receber e A Pagar por período, com saldos calculados pelos lançamentos e exportação disponível.
                   </p>
                 </div>
                 <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 space-y-1">
@@ -1506,7 +1506,7 @@ export default function App() {
                     💳 Cartão de Crédito &amp; PIX
                   </div>
                   <p className="text-xs text-slate-300 leading-relaxed">
-                    Simulador de taxas de maquininhas, controle de fiado, cobrança cortês no WhatsApp e Central do Contador.
+                    Simulação manual de taxas de maquininhas, lembretes para revisão do usuário e exportação CSV para apoio contábil.
                   </p>
                 </div>
               </div>
@@ -1634,7 +1634,7 @@ export default function App() {
                 O Que Cada Botão do Copiloto Financeiro Faz pelo Seu Caixa
               </h2>
               <p className="text-xs sm:text-sm text-slate-300">
-                Tudo desenhado para você não perder dinheiro em taxas, não misturar contas pessoais com a empresa e fechar seu caixa em segundos:
+                Ferramentas para organizar lançamentos, revisar taxas informadas e acompanhar o caixa com base nos dados cadastrados:
               </p>
             </div>
 
@@ -1645,10 +1645,10 @@ export default function App() {
                   📊 Botão: Painel (Diário · Semanal · Mensal)
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Visão 360° + Termômetro de Caixa &amp; Saldo Líquido
+                  Resumo de Caixa por Lançamentos
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Mostra instantaneamente suas <strong>Vendas</strong>, <strong>Contas a Receber</strong>, <strong>Contas a Pagar</strong> e o <strong>Saldo Líquido Real</strong> nos períodos Diário, Semanal e Mensal, com Termômetro de Saúde Financeira e orientações práticas.
+                  Organiza <strong>Vendas</strong>, <strong>Contas a Receber</strong> e <strong>Contas a Pagar</strong> por período. Os saldos são calculados a partir dos lançamentos registrados; não representam leitura nem conciliação de saldo bancário.
                 </p>
               </div>
 
@@ -1658,10 +1658,10 @@ export default function App() {
                   🧮 Botão: Calculadora
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Margem Líquida Real &amp; Precificador Contra Prejuízo
+                  Simulador de Preço, Custos e Margem
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Calcula o preço ideal de venda descontando custo do produto, impostos, taxas de maquininha (débito, crédito à vista e parcelado de 2x a 12x) e comissão, blindando sua <strong>Margem Líquida</strong> contra prejuízo.
+                  Estima preço e margem com base nos custos, impostos, taxas e comissão informados por você. Os resultados são simulações e dependem da qualidade dos dados inseridos; não garantem lucro nem substituem conferência contábil.
                 </p>
               </div>
 
@@ -1723,30 +1723,30 @@ export default function App() {
                   🎙️ Botão: Novo Lançamento &amp; Microfone de Voz
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Lançamento Instantâneo por Voz em Vendas, A Receber e A Pagar
+                  Lançamentos por Reconhecimento de Voz do Navegador
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Basta tocar no microfone de qualquer card e falar: <em>&ldquo;Venda de R$ 250 no PIX&rdquo;</em> ou <em>&ldquo;Pagar fornecedor R$ 400&rdquo;</em>. O Copiloto preenche descrição, categoria e valor na hora.
+                  Nos campos compatíveis, toque no microfone e dite uma frase como <em>&ldquo;Venda de R$ 250 no PIX&rdquo;</em> ou <em>&ldquo;Pagar fornecedor R$ 400&rdquo;</em>. O navegador transcreve a fala e o aplicativo interpreta os campos reconhecidos; a disponibilidade depende do navegador e da permissão do microfone.
                 </p>
               </div>
 
               {/* 8. Cobrança Elegante via WhatsApp + Controle de Fiado */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-emerald-400 uppercase tracking-wider">
-                  💬 Botão: Cobrança Cortês no WhatsApp (Contas a Receber)
+                  💬 Atalho de Lembrete para WhatsApp (A Receber)
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Recuperação de Fiado, Promissória e Parcelados sem Constrangimento
+                  Apoio para preparar lembretes de recebimento
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Envie lembretes elegantes e educados de vencimento com 1 clique direto no WhatsApp do cliente, reduzindo a inadimplência e mantendo a amizade e o respeito comercial.
+                  O aplicativo prepara um texto de lembrete para revisão. Você decide se, quando e para quem enviar; o aplicativo não envia mensagens automaticamente, não confirma leitura e não garante recuperação do valor.
                 </p>
               </div>
 
               {/* 9. Perfil + Backup & Segurança LGPD */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-slate-300 uppercase tracking-wider">
-                  🔒 Botão: Perfil, Exportação CSV &amp; Blindagem LGPD
+                  🔒 Botão: Perfil, Exportação CSV &amp; Aviso de Privacidade
                 </div>
                 <div className="text-sm font-bold text-white">
                   Controle de Assinatura, Exportação e Privacidade
@@ -1806,7 +1806,7 @@ export default function App() {
           >
             <div className="text-center space-y-2 max-w-2xl mx-auto">
               <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                Planos Transparentes · 30 Dias Grátis para Testar Tudo
+                Planos com 30 Dias Grátis para Testar os Recursos Disponíveis
               </div>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-white">
                 Escolha o Plano Ideal para o Seu Negócio
