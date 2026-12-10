@@ -179,3 +179,11 @@ O formulário agora esclarece que a referência gerada é local, não número de
 ### 10.5 Decisão do gate
 
 **A Fase 2 permanece aberta.** A rodada mais recente passa no CI e melhora a precisão comercial, a proteção do checkout e a preparação da sincronização do P.E.R. Mas não substitui aplicação/teste da migration, confirmação de suporte, aprovação contábil/jurídica, teste real de cancelamento ou controle de convidados para piloto fechado. A Fase 3 também permanece sujeita às ressalvas históricas documentadas; não iniciar a validação ampla da Fase 4/5 como substituição dessas pendências.
+
+
+### 10.6 Acesso de piloto — ressalva confirmada no frontend
+
+- O fluxo de link mágico chama `signInWithOtp` com `shouldCreateUser: false`, portanto esse caminho não cria contas novas.
+- O botão Google OAuth permanece habilitado no frontend. O estado global de `disable_signup`/provisionamento no Supabase Auth não foi consultado nesta rodada. Assim, não é possível afirmar que o login Google só permitirá contas previamente convidadas.
+- Não foi implementada allowlist servidor/RLS para piloto. Não divulgar ou chamar a versão de “beta fechado por convite” antes de confirmar a configuração Auth e/ou implementar um gate de convite que cubra também OAuth e operações diretas do Data API.
+- O botão Google não foi desativado para evitar quebra de acesso do administrador/usuário existente sem plano de migração e teste.
