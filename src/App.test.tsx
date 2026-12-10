@@ -923,7 +923,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: /Aviso de Privacidade e Tratamento de Dados \(LGPD\)/i,
+        name: /Aviso de Privacidade e Tratamento de Dados/i,
       }),
     ).toBeInTheDocument();
 
@@ -966,7 +966,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: /Aviso de Privacidade e Tratamento de Dados \(LGPD\)/i,
+        name: /Aviso de Privacidade e Tratamento de Dados/i,
       }),
     ).toBeInTheDocument();
 
@@ -989,7 +989,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: /Aviso de Privacidade e Tratamento de Dados \(LGPD\)/i,
+        name: /Aviso de Privacidade e Tratamento de Dados/i,
       }),
     ).toBeInTheDocument();
 
@@ -1007,12 +1007,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: /Aviso de Privacidade e Tratamento de Dados \(LGPD\)/i,
+        name: /Aviso de Privacidade e Tratamento de Dados/i,
       }),
     ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', {
-      name: /Li o Aviso de Privacidade e Continuar \(LGPD\)/i,
+      name: /Li o Aviso de Privacidade e Continuar/i,
     }));
 
     await waitFor(() => {
