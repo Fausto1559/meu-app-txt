@@ -427,9 +427,6 @@ export default function App() {
   const [isGrowthHubOpen, setIsGrowthHubOpen] = useState<boolean>(false);
   const [supportTopic, setSupportTopic] = useState<string>('Dúvida sobre Comando de Voz');
   const [supportUserMessage, setSupportUserMessage] = useState<string>('');
-  const [supportVirtualNumber, setSupportVirtualNumber] = useState<string>(() =>
-    localStorage.getItem('copiloto_support_virtual_whatsapp_v1') || ''
-  );
 
   /* v8 ignore start */
   const isAutomatedTestEnv =
@@ -522,11 +519,6 @@ export default function App() {
   };
   const supportProtocol = `CF-${todayISO.replace(/-/g, '')}-${(userEmail || 'CLI').slice(0, 3).toUpperCase()}`;
   const toggleSupportModal = () => setIsSupportModalOpen((prev) => !prev);
-  const handleSaveVirtualWhatsapp = (val: string) => {
-    const clean = val.replace(/\D/g, '');
-    localStorage.setItem('copiloto_support_virtual_whatsapp_v1', clean);
-    setSupportVirtualNumber(clean);
-  };
   const elapsedDays = Math.floor(
     (Date.now() - trialStartMs) / (1000 * 60 * 60 * 24)
   );
@@ -2472,7 +2464,7 @@ export default function App() {
               { id: 'calculadora', label: 'Calculadora', icon: Calculator },
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-              { id: 'openfinance', label: 'Open Finance', icon: Cpu },
+              { id: 'openfinance', label: 'Open Finance · indisponível', icon: Cpu },
               ...(authUserId
                 ? [
                     ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
@@ -3666,18 +3658,18 @@ export default function App() {
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                      ● Central de Relacionamento & Cuidado ao Empreendedor
+                      ● Ajuda e contato
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#0b1120] border border-[#24334a] text-[10px] font-mono-num text-amber-300 font-bold">
-                      Protocolo #{supportProtocol}
+                      Referência local #{supportProtocol} · não é chamado
                     </span>
                   </div>
                   <h3 className="text-lg font-extrabold text-white pt-1">
-                    🤝 Estamos Aqui por Você e pelo Seu Negócio
+                    Como falar com o suporte
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
                     Sabemos o quanto o seu dia a dia é corrido e que cada centavo do seu caixa importa.
-                    Abaixo estão orientações de autoatendimento. Para falar com a equipe, use o canal de contato configurado ao final desta janela. O prazo de resposta depende da disponibilidade da equipe e não é definido pelo aplicativo.
+                    O aplicativo não registra chamados nem confirma o recebimento de mensagens. O botão abaixo apenas abre o seu programa de e-mail com uma mensagem preparada; você precisa revisar e enviar. A caixa de entrada e o prazo de resposta ainda não foram verificados.
                   </p>
                 </div>
                 <button
@@ -3759,43 +3751,18 @@ export default function App() {
                 />
 
                 {isAdminAuthorized && (
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-1.5">
-                    <label className="block text-[11px] font-bold text-amber-300">
-                      ⚙️ Configurador Admin: Número do WhatsApp Virtual da Central (com DDI 55 + DDD)
-                    </label>
-                    <input
-                      type="text"
-                      value={supportVirtualNumber}
-                      onChange={(e) => handleSaveVirtualWhatsapp(e.target.value)}
-                      placeholder="Ex: 5511999999999 (Número Virtual / WhatsApp Business)"
-                      className="w-full px-3 py-2 rounded-lg bg-[#0b1120] border border-[#1e2d4a] text-xs text-white"
-                    />
-                    <p className="text-[10px] text-slate-400">
-                      Dica: Coloque aqui o seu Número Virtual (WhatsApp Business com eSIM ou Número Fixo Virtual). O cliente falará apenas com o número virtual sem nunca ver seu número pessoal!
-                    </p>
-                  </div>
                 )}
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <a
-                    href={
-                      supportVirtualNumber
-                        ? `https://wa.me/${supportVirtualNumber}?text=${encodeURIComponent(
-                            `Olá, Equipe de Relacionamento Copiloto Financeiro! 🤝\n\n• Protocolo: #${supportProtocol}\n• Conta: ${userEmail}\n• Plano: ${activePlan || `Período Grátis (Dia ${currentDayOfUsage}/30)`}\n• Tema: ${supportTopic}\n• Mensagem: ${supportUserMessage || 'Gostaria de auxílio personalizado neste tema.'}\n\nAguardo retorno, muito obrigado!`
-                          )}`
-                        : `mailto:contato@copilotofinanc.app.br?subject=${encodeURIComponent(
-                            `[Protocolo #${supportProtocol}] ${supportTopic} - ${userEmail}`
-                          )}&body=${encodeURIComponent(
-                            `Olá, Equipe de Relacionamento Copiloto Financeiro!\n\n• Protocolo: #${supportProtocol}\n• Conta: ${userEmail}\n• Plano: ${activePlan || `Dia ${currentDayOfUsage}/30 Grátis`}\n• Tema: ${supportTopic}\n• Mensagem: ${supportUserMessage || 'Gostaria de auxílio personalizado neste tema.'}\n`
-                          )}`
-                    }
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs text-center transition-colors cursor-pointer"
+                    href={`mailto:contato@copilotofinanc.app.br?subject=${encodeURIComponent(
+                      `[Referência local ${supportProtocol}] ${supportTopic} - ${userEmail}`
+                    )}&body=${encodeURIComponent(
+                      `Olá,\n\n• Referência local: ${supportProtocol} (não é número de chamado)\n• Conta: ${userEmail}\n• Plano: ${activePlan || `Dia ${currentDayOfUsage}/30 grátis`}\n• Tema: ${supportTopic}\n• Mensagem: ${supportUserMessage || 'Gostaria de orientação sobre o aplicativo.'}\n\nEsta mensagem foi preparada pelo aplicativo. Vou revisar e enviar pelo meu programa de e-mail.\n`
+                    )}`}
+                    className="flex-1 py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs text-center transition-colors cursor-pointer"
                   >
-                    {supportVirtualNumber
-                      ? `📲 Enviar Protocolo #${supportProtocol} via WhatsApp Oficial`
-                      : `✉️ Enviar Protocolo #${supportProtocol} para Central de Relacionamento`}
+                    ✉️ Abrir mensagem de e-mail
                   </a>
                   <button
                     type="button"
