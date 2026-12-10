@@ -731,12 +731,12 @@ export default function App() {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
           emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
         },
       });
       if (error) throw error;
-      setAuthNotice('Link de acesso enviado. Abra sua caixa de entrada e clique no link para entrar. Confira também o spam.');
+      setAuthNotice('Link enviado. Se for seu primeiro acesso, sua conta será criada após confirmar o e-mail. Se já tiver conta, o mesmo link libera sua entrada. Confira também o spam.');
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
     } finally {
@@ -1605,8 +1605,11 @@ export default function App() {
                       disabled={isAuthBusy || supabaseConfigurationReady === false}
                       className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
                     >
-                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Criar conta ou entrar sem senha: receber link por e-mail'}
                     </button>
+                    <p className="text-[11px] text-slate-400 text-center leading-relaxed">
+                      Primeiro acesso? O link confirma seu e-mail e cria sua conta. Já tem cadastro? O mesmo link abre seu acesso.
+                    </p>
                   </form>
                 </div>
               </div>
