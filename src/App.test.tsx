@@ -1068,7 +1068,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       });
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Link de acesso enviado/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Link enviado/i);
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
