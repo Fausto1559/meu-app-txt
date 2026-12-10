@@ -207,3 +207,16 @@ A existência do Asaas e do checkout não é autorização para cobrar. As trava
 O Mapa de Negócio e Produto foi aprovado como base de trabalho, e o código passou no CI. Porém, identidade empresarial/responsável, enquadramento fiscal, documentação final, suporte e testes reais ainda não possuem as evidências necessárias para um gate formal de encerramento.
 
 **Próxima sequência conforme o Plano Mestre:** completar os itens de Fase 2, depois submeter/encerrar formalmente Fase 3 e só então executar a validação ampla de Fase 4 e o gate de segurança da Fase 5. Não pular etapas.
+
+
+## 10. Atualização de evidências — 10/12/2026
+
+- **Branch/commit:** `homologacao/f2-verdade-oferta-2026-12-10` / `4425602dd1dc6a992387404325d59ef493b592ed`.
+- **CI:** workflow `48553515903` concluído `success`, incluindo verificação de rotas, migrations allowlisted, TypeScript, suíte automatizada completa e build.
+- **P.E.R.:** sincronização por usuário preparada na aplicação; migration `20261210130000_create_per_user_settings_with_rls.sql` presente no repositório e manifesto, mas **não aplicada** ao Supabase remoto. O histórico remoto continua na migration `20261209185050`; persistência cross-device ainda não foi runtime-testada.
+- **Supabase homologação:** `ACTIVE_HEALTHY`, sa-east-1, PostgreSQL 17.11. O Security Advisor ainda sinaliza proteção nativa contra senhas vazadas desativada. A tabela `api_user_rate_limits` aparece como RLS enabled/no policy; a migration revoga grants aos papéis clientes e concede operações somente a service_role, portanto o alerta é informativo e deve ser revisitado junto aos grants após alterações.
+- **Suporte:** o app informa que o contato abre o programa de e-mail do próprio usuário; referência local não é ticket, não existe confirmação de recebimento nem SLA. O mailbox `contato@copilotofinanc.app.br` continua sem verificação real porque não foi conectado a Hostinger Mail/Gmail nesta sessão.
+- **Vercel:** zero env vars vinculadas à branch; Preview não criado. Asaas cancellation apenas coberto por mocks, sem teste Sandbox com conta descartável.
+- **Segurança operacional:** produção intocada; nenhum deploy, merge, PR, DNS, environment, segredo, banco remoto, migration aplicada, cobrança, cancelamento, reembolso ou webhook POST nesta rodada.
+
+**Decisão:** CI aprovado não equivale a aprovação do gate Fase 2, nem autoriza lançamento comercial ou convite de usuários para um piloto “fechado” sem controle de allowlist. O gate segue aberto.
