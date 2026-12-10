@@ -15,12 +15,15 @@ const PLAN_LABELS: Record<PlanKey, string> = {
   pro: 'Copiloto PRO — R$ 39,90/mês',
 };
 
-const TERMS_VERSION = '2026-12-10-draft-1';
-const PRIVACY_NOTICE_VERSION = '2026-12-10-draft-1';
+const TERMS_VERSION = ((import.meta as any).env?.VITE_PUBLIC_TERMS_VERSION || '2026-12-10-draft-1').trim();
+const PRIVACY_NOTICE_VERSION = ((import.meta as any).env?.VITE_PUBLIC_PRIVACY_VERSION || '2026-12-10-draft-1').trim();
+const areDocumentsDraft = (version: string) => /draft|minuta|rascunho/i.test(version);
 const publicTermsUrl = (import.meta as any).env?.VITE_PUBLIC_TERMS_URL;
 const publicPrivacyUrl = (import.meta as any).env?.VITE_PUBLIC_PRIVACY_URL;
 const publicContractsReady =
   (import.meta as any).env?.VITE_PUBLIC_CONTRACTS_APPROVED === 'true' &&
+  !areDocumentsDraft(TERMS_VERSION) &&
+  !areDocumentsDraft(PRIVACY_NOTICE_VERSION) &&
   typeof publicTermsUrl === 'string' &&
   /^https:\/\//i.test(publicTermsUrl) &&
   typeof publicPrivacyUrl === 'string' &&
