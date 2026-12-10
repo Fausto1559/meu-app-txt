@@ -395,7 +395,7 @@ export const LiveVoiceCopilotWidget: React.FC<LiveVoiceCopilotWidgetProps> = ({
           setStatusText(err);
         } else if (listening) {
           setStatusText(
-            'Ouvindo! Fale por exemplo: "Venda de 300 reais" ou "Apagar Contas a Pagar".'
+            'Ouvindo pelo recurso de reconhecimento de voz do navegador. Fale, por exemplo: "Venda de 300 reais" ou "Apagar Contas a Pagar".'
           );
         }
       }
@@ -420,7 +420,7 @@ export const LiveVoiceCopilotWidget: React.FC<LiveVoiceCopilotWidgetProps> = ({
         </div>
         <div className="min-w-0">
           <div className="text-xs font-bold text-white flex items-center gap-2">
-            <span>Assistente de Voz em Tempo Real (Gemini Live)</span>
+            <span>Comandos de voz pelo navegador</span>
             <span aria-hidden="true" className="text-slate-500">
               ·
             </span>
@@ -444,12 +444,12 @@ export const LiveVoiceCopilotWidget: React.FC<LiveVoiceCopilotWidgetProps> = ({
         {isConnected ? (
           <>
             <MicOff className="w-4 h-4" />
-            Encerrar Conversa Live
+            Parar comando de voz
           </>
         ) : (
           <>
             <Mic className="w-4 h-4" />
-            Conversar por Voz (Live)
+            Iniciar comando de voz
           </>
         )}
       </button>
