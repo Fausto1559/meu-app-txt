@@ -37,6 +37,14 @@ function parsePositiveNumber(value: string): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
+function parseOptionalAmount(value: string): number | null | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed.replace(',', '.'));
+  if (!Number.isFinite(parsed) || parsed < 0) return undefined;
+  return Math.round(parsed * 100) / 100;
+}
+
 function isOverdue(record: FinancialRecord, referenceDate: string): boolean {
   return record.status === 'atrasado' ||
     (record.status !== 'confirmado' && record.date < referenceDate);
@@ -156,6 +164,13 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
       return;
     }
 
+    const fixedMonthlyCostsValue = parseOptionalAmount(settings.fixedMonthlyCosts);
+    const contributionPerSaleValue = parseOptionalAmount(settings.contributionPerSale);
+    if (fixedMonthlyCostsValue === undefined || contributionPerSaleValue === undefined) {
+      setSettingsSyncState('error');
+      return;
+    }
+
     setSettingsSyncState('saving');
     const timer = window.setTimeout(() => {
       void Promise.resolve(
@@ -163,8 +178,8 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
           .from('per_user_settings')
           .upsert({
             user_id: userId,
-            fixed_monthly_costs: settings.fixedMonthlyCosts,
-            contribution_per_sale: settings.contributionPerSale,
+            fixed_monthly_costs: fixedMonthlyCostsValue,
+            contribution_per_sale: contributionPerSaleValue,
             updated_at: new Date().toISOString(),
           }, { onConflict: 'user_id' })
       )
@@ -429,7 +444,10 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
           <p className="mt-2 text-[10px] leading-relaxed text-slate-400" role="status" aria-live="polite">
             {settingsLoadState === 'loading'
               ? 'Carregando suas premissas salvas na conta…'
-              : settingsSyncState === 'saving'
+              : parseOptionalAmount(settings.fixedMonthlyCosts) === undefined ||
+                parseOptionalAmount(settings.contributionPerSale) === undefined
+                ? 'Informe valores numéricos iguais ou maiores que zero para sincronizar.'
+                : settingsSyncState === 'saving'
               ? 'Sincronizando suas premissas com a conta…'
               : settingsSyncState === 'saved'
                 ? 'Premissas salvas na sua conta e disponíveis nos dispositivos conectados.'
