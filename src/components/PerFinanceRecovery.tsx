@@ -55,12 +55,28 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
   const [settingsReadyUserId, setSettingsReadyUserId] = useState<string | null>(null);
   const [remoteSettingsAvailable, setRemoteSettingsAvailable] = useState(false);
   const [settingsRetryCounter, setSettingsRetryCounter] = useState(0);
+  const [settingsDirty, setSettingsDirty] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
+    const preserveLocalChanges = Boolean(
+      userId &&
+      settingsDirty &&
+      settingsReadyUserId === userId &&
+      settingsRetryCounter > 0
+    );
     setSettingsLoadState(userId && supabaseConfigurationReady ? 'loading' : 'ready');
+
+    if (preserveLocalChanges) {
+      setRemoteSettingsAvailable(true);
+      setSettingsReadyUserId(userId);
+      setSettingsLoadState('ready');
+      return () => { cancelled = true; };
+    }
+
     setSettingsReadyUserId(null);
     setRemoteSettingsAvailable(false);
+    setSettingsDirty(false);
     setSettings(readSettings(storageKey));
 
     if (!userId) {
@@ -99,6 +115,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                   : '',
             };
             setSettings(remoteSettings);
+            setSettingsDirty(false);
             try {
               window.localStorage.setItem(storageKey, JSON.stringify(remoteSettings));
             } catch {
@@ -141,16 +158,19 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
 
     setSettingsSyncState('saving');
     const timer = window.setTimeout(() => {
-      void supabase
-        .from('per_user_settings')
-        .upsert({
-          user_id: userId,
-          fixed_monthly_costs: settings.fixedMonthlyCosts,
-          contribution_per_sale: settings.contributionPerSale,
-          updated_at: new Date().toISOString(),
-        }, { onConflict: 'user_id' })
+      void Promise.resolve(
+        supabase
+          .from('per_user_settings')
+          .upsert({
+            user_id: userId,
+            fixed_monthly_costs: settings.fixedMonthlyCosts,
+            contribution_per_sale: settings.contributionPerSale,
+            updated_at: new Date().toISOString(),
+          }, { onConflict: 'user_id' })
+      )
         .then(({ error }) => {
           setSettingsSyncState(error ? 'error' : 'saved');
+          if (!error) setSettingsDirty(false);
         })
         .catch(() => setSettingsSyncState('error'));
     }, 350);
@@ -357,7 +377,10 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 min="0"
                 step="0.01"
                 value={settings.fixedMonthlyCosts}
-                onChange={(event) => setSettings((current) => ({ ...current, fixedMonthlyCosts: event.target.value }))}
+                onChange={(event) => {
+                  setSettingsDirty(true);
+                  setSettings((current) => ({ ...current, fixedMonthlyCosts: event.target.value }));
+                }}
                 className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
                 placeholder="Ex.: 3500"
               />
@@ -370,7 +393,10 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 min="0"
                 step="0.01"
                 value={settings.contributionPerSale}
-                onChange={(event) => setSettings((current) => ({ ...current, contributionPerSale: event.target.value }))}
+                onChange={(event) => {
+                  setSettingsDirty(true);
+                  setSettings((current) => ({ ...current, contributionPerSale: event.target.value }));
+                }}
                 className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
                 placeholder="Ex.: 35"
               />
