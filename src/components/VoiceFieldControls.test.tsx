@@ -187,7 +187,7 @@ describe('VoiceFieldControls - 100% Cobertura Total', () => {
         onClearFieldValue={onClearFieldValue}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Conversar por Voz/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Iniciar comando de voz/i }));
     fireEvent.click(screen.getByRole('button', { name: /Parar comando de voz/i }));
 
     const frases = [
@@ -200,7 +200,7 @@ describe('VoiceFieldControls - 100% Cobertura Total', () => {
       'excluir tudo',
     ];
     for (const f of frases) {
-      fireEvent.click(screen.getByRole('button', { name: /Conversar por Voz/i }));
+      fireEvent.click(screen.getByRole('button', { name: /Iniciar comando de voz/i }));
       act(() => {
         mockInstance.onresult?.({ results: [[{ transcript: f }]] });
       });
