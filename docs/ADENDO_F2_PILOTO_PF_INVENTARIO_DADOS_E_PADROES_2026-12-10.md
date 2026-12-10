@@ -220,3 +220,8 @@ O Mapa de Negócio e Produto foi aprovado como base de trabalho, e o código pas
 - **Segurança operacional:** produção intocada; nenhum deploy, merge, PR, DNS, environment, segredo, banco remoto, migration aplicada, cobrança, cancelamento, reembolso ou webhook POST nesta rodada.
 
 **Decisão:** CI aprovado não equivale a aprovação do gate Fase 2, nem autoriza lançamento comercial ou convite de usuários para um piloto “fechado” sem controle de allowlist. O gate segue aberto.
+
+
+### 10.1.1 Autenticação e controle de convidados — ressalva
+
+No código desta branch, o login por link mágico usa `shouldCreateUser: false`, mas Google OAuth permanece disponível. A configuração global do Supabase Auth que impediria novos cadastros não foi verificada. Não há allowlist server-side/RLS implementada. Portanto, a expressão “piloto fechado por convite” ainda não é comprovada: antes de convidar participantes, confirmar o bloqueio global de novos usuários ou implementar allowlist que cubra OAuth e acesso direto a dados. O botão Google não foi removido nesta rodada para não prejudicar o acesso do administrador existente.
