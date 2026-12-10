@@ -12,6 +12,9 @@ const PLANS = {
 type PlanKey = keyof typeof PLANS;
 type BillingType = 'PIX' | 'BOLETO';
 
+const TERMS_VERSION = '2026-12-10-draft-1';
+const PRIVACY_NOTICE_VERSION = '2026-12-10-draft-1';
+
 // Runtime marker makes the deployed function revision verifiable independently of the frontend bundle.
 const CHECKOUT_RUNTIME_REVISION = 'checkout-reconcile-2026-11-30-v2';
 
@@ -208,6 +211,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
+
+    // Fail closed: internal draft documents are not approved for public contracting.
+    // Subscription cancellation is handled above and remains available to existing customers.
+    if (process.env.COPILOTO_PUBLIC_CONTRACTS_APPROVED !== 'true') {
+      return sendError(res, 503, 'A contratação está temporariamente indisponível enquanto os documentos e a identificação do fornecedor aguardam aprovação.');
+    }
+    if (
+      body.contractAccepted !== true ||
+      body.termsVersion !== TERMS_VERSION ||
+      body.privacyVersion !== PRIVACY_NOTICE_VERSION
+    ) {
+      return sendError(res, 400, 'O aceite dos documentos contratuais está ausente ou desatualizado. Revise os documentos e confirme novamente.');
+    }
+
+    const contractAcceptance = {
+      termsVersion: TERMS_VERSION,
+      privacyVersion: PRIVACY_NOTICE_VERSION,
+      acceptedAt: new Date().toISOString(),
+      acceptanceMethod: 'explicit_checkout_checkbox',
+      planKey,
+      monthlyValue: plan.value,
+      billingType,
+    };
 
     // Validate environment and credentials before creating any local reservation.
     try {
@@ -497,7 +523,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         billing_type: billingType,
         value: plan.value,
         next_due_date: dateOnly(dueDate),
-        metadata: { externalReference, checkoutReservation: true },
+        metadata: { externalReference, checkoutReservation: true, contractAcceptance },
         updated_at: new Date().toISOString(),
       })
       .select('id')
@@ -542,7 +568,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({
               status: 'canceled',
               canceled_at: now,
-              metadata: { externalReference, checkoutReservation: false, checkoutResult: 'multiple_remote_customers_found', reconciledAt: now },
+              metadata: { externalReference, checkoutReservation: false, checkoutResult: 'multiple_remote_customers_found', reconciledAt: now, contractAcceptance },
               updated_at: now,
             })
             .eq('id', reservation.id)
@@ -582,7 +608,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .update({
             status: 'canceled',
             canceled_at: new Date().toISOString(),
-            metadata: { externalReference, checkoutReservation: false, checkoutResult: 'customer_lookup_failed_before_create', providerHttpStatus: failure.providerHttpStatus, providerError: failure.providerError },
+            metadata: { externalReference, checkoutReservation: false, checkoutResult: 'customer_lookup_failed_before_create', providerHttpStatus: failure.providerHttpStatus, providerError: failure.providerError, contractAcceptance },
             updated_at: new Date().toISOString(),
           })
           .eq('id', reservation.id)
@@ -622,6 +648,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               checkoutAttemptAt: now,
               providerHttpStatus: failure.providerHttpStatus,
               providerError: failure.providerError,
+              contractAcceptance,
             },
             updated_at: now,
           })
@@ -637,7 +664,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!createdCustomer?.id) {
         await supabase.from('subscriptions')
           .update({
-            metadata: { externalReference, checkoutReservation: true, checkoutResult: 'customer_missing_provider_id', checkoutAttemptAt: new Date().toISOString() },
+            metadata: { externalReference, checkoutReservation: true, checkoutResult: 'customer_missing_provider_id', checkoutAttemptAt: new Date().toISOString(), contractAcceptance },
             updated_at: new Date().toISOString(),
           })
           .eq('id', reservation.id)
@@ -659,7 +686,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (customerSaveError) {
         await supabase.from('subscriptions')
           .update({
-            metadata: { externalReference, checkoutReservation: true, checkoutResult: 'customer_created_unlinked', checkoutAttemptAt: new Date().toISOString() },
+            metadata: { externalReference, checkoutReservation: true, checkoutResult: 'customer_created_unlinked', checkoutAttemptAt: new Date().toISOString(), contractAcceptance },
             updated_at: new Date().toISOString(),
           })
           .eq('id', reservation.id)
@@ -718,6 +745,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             checkoutAttemptAt: now,
             providerHttpStatus: failure.providerHttpStatus,
             providerError: failure.providerError,
+            contractAcceptance,
           },
           updated_at: now,
         })
@@ -741,6 +769,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             checkoutReservation: true,
             checkoutResult: 'missing_provider_id',
             checkoutAttemptAt: new Date().toISOString(),
+            contractAcceptance,
           },
           updated_at: new Date().toISOString(),
         })
@@ -755,7 +784,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         provider_subscription_id: createdSubscription.id,
         provider_customer_id: customerId,
         next_due_date: createdSubscription.nextDueDate || dateOnly(dueDate),
-        metadata: { externalReference, checkoutReservation: false },
+        metadata: { externalReference, checkoutReservation: false, contractAcceptance },
         updated_at: new Date().toISOString(),
       })
       .eq('id', reservation.id)
