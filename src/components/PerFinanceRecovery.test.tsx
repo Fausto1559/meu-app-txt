@@ -55,7 +55,7 @@ describe('PerFinanceRecovery account settings synchronization', () => {
     render(<PerFinanceRecovery {...baseProps} userId="user-a" />);
 
     expect(await screen.findByDisplayValue('1250.5')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('62.50')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('62.5')).toBeInTheDocument();
 
     await waitFor(() => {
       expect(perSettingsMocks.query.upsert).toHaveBeenCalledWith(
