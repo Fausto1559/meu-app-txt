@@ -174,7 +174,7 @@ describe('VoiceFieldControls - 100% Cobertura Total', () => {
         onClearFieldValue={onClearFieldValue}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /Conversar por Voz/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Iniciar comando de voz/i }));
     unmount();
 
     win.SpeechRecognition = function () {
@@ -188,7 +188,7 @@ describe('VoiceFieldControls - 100% Cobertura Total', () => {
       />
     );
     fireEvent.click(screen.getByRole('button', { name: /Conversar por Voz/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Encerrar Conversa Live/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Parar comando de voz/i }));
 
     const frases = [
       'venda de 300 reais',
