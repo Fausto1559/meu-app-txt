@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { mockGetAuthenticatedUser, mockAsaasRequest, mockGetAsaasEnvironment, mockIsValidCpfCnpj, MockAsaasApiError } = vi.hoisted(() => {
+const { mockGetAuthenticatedUser, mockAsaasRequest, mockGetAsaasEnvironment, mockIsValidCpfCnpj, mockGetMerchantDisclosure, MockAsaasApiError } = vi.hoisted(() => {
   class MockAsaasApiError extends Error {
     readonly status: number;
     constructor(message: string, status: number) {
@@ -13,6 +13,7 @@ const { mockGetAuthenticatedUser, mockAsaasRequest, mockGetAsaasEnvironment, moc
     mockAsaasRequest: vi.fn(),
     mockGetAsaasEnvironment: vi.fn(() => 'sandbox'),
     mockIsValidCpfCnpj: vi.fn(() => true),
+    mockGetMerchantDisclosure: vi.fn(() => ({ ready: true, missingFields: [], merchant: { legalName: 'Empresa Teste Ltda.', taxId: '529.982.247-25', address: 'Rua Teste, 100, Centro, São Paulo/SP, CEP 01000-000', contactEmail: 'juridico@example.com', supportContact: 'WhatsApp (11) 99999-9999' } })),
     MockAsaasApiError,
   };
 });
@@ -20,6 +21,7 @@ const { mockGetAuthenticatedUser, mockAsaasRequest, mockGetAsaasEnvironment, moc
 vi.mock('../../../api/_lib/userAuth.js', () => ({
   getAuthenticatedUser: mockGetAuthenticatedUser,
 }));
+vi.mock('../../../api/_lib/merchantDisclosure.js', () => ({ CURRENT_CONTRACT_VERSION: '2026-12-10-v1', getMerchantDisclosure: mockGetMerchantDisclosure }));
 vi.mock('../../../api/_lib/asaas.js', () => ({
   AsaasApiError: MockAsaasApiError,
   asaasRequest: mockAsaasRequest,
@@ -204,6 +206,7 @@ describe('POST /api/billing/checkout', () => {
     vi.clearAllMocks();
     mockGetAuthenticatedUser.mockResolvedValue(null);
     mockIsValidCpfCnpj.mockReturnValue(true);
+    mockGetMerchantDisclosure.mockReturnValue({ ready: true, missingFields: [], merchant: { legalName: 'Empresa Teste Ltda.', taxId: '529.982.247-25', address: 'Rua Teste, 100, Centro, São Paulo/SP, CEP 01000-000', contactEmail: 'juridico@example.com', supportContact: 'WhatsApp (11) 99999-9999' } });
   });
 
   afterEach(() => {
@@ -271,7 +274,7 @@ describe('POST /api/billing/checkout', () => {
     const res = createResponse();
     await handler(req, res);
 
-    expect(mockAsaasRequest).toHaveBeenCalledWith('/subscriptions/asaas-subscription-1', { method: 'DELETE' });
+    expect(mockAsaasRequest).toHaveBeenCalledWith('/subscriptions/asaas-subscription-1', { method: 'PUT', body: JSON.stringify({ status: 'INACTIVE' }) });
     expect(res.statusCode).toBe(200);
     expect(res.body).toMatchObject({ ok: true, canceled: true });
     expect(updates).toHaveLength(1);
@@ -354,7 +357,7 @@ describe('POST /api/billing/checkout', () => {
     const req = {
       method: 'POST',
       headers: {},
-      body: { planKey: 'essencial', billingType: 'CREDIT_CARD', customerName: 'Cliente Teste', cpfCnpj: '52998224725' },
+      body: { planKey: 'essencial', contractVersion: '2026-12-10-v1', contractAccepted: true, billingType: 'CREDIT_CARD', customerName: 'Cliente Teste', cpfCnpj: '52998224725' },
     } as any;
     const res = createResponse();
 
@@ -384,7 +387,7 @@ describe('POST /api/billing/checkout', () => {
     const req = {
       method: 'POST',
       headers: {},
-      body: { planKey: 'essencial', billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '12345678900' },
+      body: { planKey: 'essencial', contractVersion: '2026-12-10-v1', contractAccepted: true, billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '12345678900' },
     } as any;
     const res = createResponse();
 
@@ -418,6 +421,8 @@ describe('POST /api/billing/checkout', () => {
       headers: {},
       body: {
         planKey: 'essencial',
+        contractVersion: '2026-12-10-v1',
+        contractAccepted: true,
         billingType: 'PIX',
         customerName: 'Cliente Teste',
         cpfCnpj: '52998224725',
@@ -458,6 +463,8 @@ describe('POST /api/billing/checkout', () => {
       headers: {},
       body: {
         planKey: 'essencial',
+        contractVersion: '2026-12-10-v1',
+        contractAccepted: true,
         billingType: 'PIX',
         customerName: 'Cliente Concorrente',
         cpfCnpj: '52998224725',
@@ -512,6 +519,8 @@ describe('POST /api/billing/checkout', () => {
       headers: {},
       body: {
         planKey: 'essencial',
+        contractVersion: '2026-12-10-v1',
+        contractAccepted: true,
         billingType: 'PIX',
         customerName: 'Cliente Recuperado',
         cpfCnpj: '52998224725',
