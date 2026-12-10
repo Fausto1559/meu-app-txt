@@ -205,6 +205,8 @@ describe('POST /api/billing/checkout', () => {
     mockGetAuthenticatedUser.mockResolvedValue(null);
     mockIsValidCpfCnpj.mockReturnValue(true);
     vi.stubEnv('COPILOTO_PUBLIC_CONTRACTS_APPROVED', 'true');
+    vi.stubEnv('COPILOTO_APPROVED_TERMS_VERSION', 'test-terms-v1');
+    vi.stubEnv('COPILOTO_APPROVED_PRIVACY_VERSION', 'test-privacy-v1');
   });
 
   afterEach(() => {
@@ -234,13 +236,37 @@ describe('POST /api/billing/checkout', () => {
       headers: {},
       body: {
         planKey: 'essencial', billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '52998224725',
-        contractAccepted: true, termsVersion: '2026-12-10-draft-1', privacyVersion: '2026-12-10-draft-1',
+        contractAccepted: true, termsVersion: 'test-terms-v1', privacyVersion: 'test-privacy-v1',
       },
     } as any;
     const res = createResponse();
     await handler(req, res);
     expect(res.statusCode).toBe(503);
     expect(res.body).toMatchObject({ ok: false, error: expect.stringContaining('documentos') });
+    expect(from).not.toHaveBeenCalled();
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the approval flag is true but contract versions remain drafts', async () => {
+    vi.stubEnv('COPILOTO_APPROVED_TERMS_VERSION', '2026-12-10-draft-1');
+    vi.stubEnv('COPILOTO_APPROVED_PRIVACY_VERSION', '2026-12-10-draft-1');
+    const from = vi.fn();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: { from },
+      user: { id: 'user-draft-documents-001', email: 'draft-documents@example.com', created_at: '2026-11-24T00:00:00.000Z' },
+    });
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial', billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '52998224725',
+        contractAccepted: true, termsVersion: '2026-12-10-draft-1', privacyVersion: '2026-12-10-draft-1',
+      },
+    } as any;
+    const res = createResponse();
+    await handler(req, res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toMatchObject({ ok: false, error: expect.stringContaining('documentos finais') });
     expect(from).not.toHaveBeenCalled();
     expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
@@ -256,7 +282,7 @@ describe('POST /api/billing/checkout', () => {
       headers: {},
       body: {
         planKey: 'essencial', billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '52998224725',
-        contractAccepted: true, termsVersion: 'obsolete-version', privacyVersion: '2026-12-10-draft-1',
+        contractAccepted: true, termsVersion: 'obsolete-version', privacyVersion: 'test-privacy-v1',
       },
     } as any;
     const res = createResponse();
@@ -468,8 +494,8 @@ describe('POST /api/billing/checkout', () => {
         customerName: 'Cliente Teste',
         cpfCnpj: '52998224725',
         contractAccepted: true,
-        termsVersion: '2026-12-10-draft-1',
-        privacyVersion: '2026-12-10-draft-1',
+        termsVersion: 'test-terms-v1',
+        privacyVersion: 'test-privacy-v1',
       },
     } as any;
     const res = createResponse();
@@ -511,8 +537,8 @@ describe('POST /api/billing/checkout', () => {
         customerName: 'Cliente Concorrente',
         cpfCnpj: '52998224725',
         contractAccepted: true,
-        termsVersion: '2026-12-10-draft-1',
-        privacyVersion: '2026-12-10-draft-1',
+        termsVersion: 'test-terms-v1',
+        privacyVersion: 'test-privacy-v1',
       },
     } as any);
 
@@ -568,8 +594,8 @@ describe('POST /api/billing/checkout', () => {
         customerName: 'Cliente Recuperado',
         cpfCnpj: '52998224725',
         contractAccepted: true,
-        termsVersion: '2026-12-10-draft-1',
-        privacyVersion: '2026-12-10-draft-1',
+        termsVersion: 'test-terms-v1',
+        privacyVersion: 'test-privacy-v1',
       },
     } as any;
     const res = createResponse();
