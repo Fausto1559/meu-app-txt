@@ -181,6 +181,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
     settingsLoadState,
     settingsReadyUserId,
     remoteSettingsAvailable,
+    settingsRetryCounter,
     storageKey,
     userId,
   ]);
@@ -377,6 +378,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 min="0"
                 step="0.01"
                 value={settings.fixedMonthlyCosts}
+                disabled={settingsLoadState === 'loading'}
                 onChange={(event) => {
                   setSettingsDirty(true);
                   setSettings((current) => ({ ...current, fixedMonthlyCosts: event.target.value }));
@@ -393,6 +395,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 min="0"
                 step="0.01"
                 value={settings.contributionPerSale}
+                disabled={settingsLoadState === 'loading'}
                 onChange={(event) => {
                   setSettingsDirty(true);
                   setSettings((current) => ({ ...current, contributionPerSale: event.target.value }));
@@ -424,7 +427,9 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
             </p>
           )}
           <p className="mt-2 text-[10px] leading-relaxed text-slate-400" role="status" aria-live="polite">
-            {settingsSyncState === 'saving'
+            {settingsLoadState === 'loading'
+              ? 'Carregando suas premissas salvas na conta…'
+              : settingsSyncState === 'saving'
               ? 'Sincronizando suas premissas com a conta…'
               : settingsSyncState === 'saved'
                 ? 'Premissas salvas na sua conta e disponíveis nos dispositivos conectados.'
