@@ -1936,7 +1936,7 @@ export default function App() {
               <strong className="text-emerald-400 block">
                 1. Finalidade e Minimização de Dados (Art. 6º, I e III da LGPD)
               </strong>
-              Os dados tratados incluem e-mail e identificador da conta, lançamentos financeiros, configurações de simulação, informações necessárias à cobrança e, somente quando você autorizar, eventos técnicos mínimos de uso. Não solicitamos senhas bancárias e não vendemos dados pessoais. Para operar o serviço, dados estritamente necessários podem ser tratados por fornecedores de infraestrutura, autenticação, envio de e-mails e cobrança, incluindo Supabase, Vercel, Resend e Asaas.
+              Os dados tratados incluem e-mail e identificador da conta, lançamentos financeiros, configurações de simulação, informações necessárias à cobrança e, somente quando você autorizar, eventos técnicos mínimos de uso. Não solicitamos senhas bancárias e não vendemos dados pessoais. Para operar o serviço, dados estritamente necessários podem ser tratados por fornecedores de infraestrutura, autenticação, envio de e-mails e cobrança, incluindo Supabase, Vercel, Resend e Asaas. Quando você ativa o microfone, o reconhecimento de voz é fornecido pelo navegador ou pelo ambiente do dispositivo. O aplicativo recebe a transcrição para interpretar o comando, mas não grava nem mantém o áudio original. O processamento do áudio pode variar conforme o navegador e seu fornecedor, cujos termos e avisos de privacidade também devem ser consultados.
             </div>
             <div>
               <strong className="text-amber-400 block">
@@ -1964,7 +1964,7 @@ export default function App() {
             />
             <span>
               <strong className="block text-sky-300">Compartilhamento opcional de métricas de uso</strong>
-              Autorizo o registro de eventos mínimos de utilização (sessões, comandos de voz, lançamentos, calculadora e reprodução do vídeo) para melhorar o serviço e gerar indicadores agregados. É opcional, pode ser revogado e não inclui o conteúdo dos meus lançamentos nem o áudio/transcrição da minha voz.
+              Autorizo o registro de eventos mínimos de utilização (sessões, acionamento de comandos de voz, uso da calculadora e reprodução do vídeo) para melhorar o serviço e gerar indicadores agregados. É opcional e pode ser revogado. A telemetria do aplicativo não registra o conteúdo dos lançamentos, o áudio ou a transcrição dos comandos.
             </span>
           </label>
 
@@ -2098,7 +2098,7 @@ export default function App() {
             <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-2xl p-5 flex flex-col justify-between space-y-4">
               <div className="space-y-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                  1. Essencial / Básico
+                  1. Essencial Básico
                 </span>
                 <div className="text-2xl font-extrabold text-white">
                   R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span>
@@ -2127,10 +2127,10 @@ export default function App() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold uppercase tracking-wider text-sky-400">
-                    2. Copiloto / Intermediário
+                    2. Copiloto Intermediário
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300 text-[10px] font-bold">
-                    VOZ + CALCULADORA
+                    VOZ DO NAVEGADOR + CALCULADORA
                   </span>
                 </div>
                 <div className="text-2xl font-extrabold text-white">
@@ -2141,10 +2141,10 @@ export default function App() {
                 </p>
                 <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
                   <li>✓ Tudo do Plano Essencial incluso</li>
-                  <li>✓ 🎙️ Lançamento por Comando de Voz nos 3 campos</li>
-                  <li>✓ 🧮 Calculadora de Taxas com Comando de Voz</li>
-                  <li>✓ 📊 Relatório Mensal Completo (Bruto x Líquido)</li>
-                  <li>✓ 🔊 Assistente Copiloto de Voz em Tempo Real</li>
+                  <li>✓ 🎙️ Reconhecimento de voz nativo do navegador nos campos compatíveis</li>
+                  <li>✓ 🧮 Calculadora de taxas com digitação e ditado por voz do navegador</li>
+                  <li>✓ 📊 Indicadores calculados a partir dos lançamentos da conta</li>
+                  <li>✓ Interpretação dos comandos após a transcrição do navegador</li>
                 </ul>
               </div>
               <button
@@ -2164,18 +2164,18 @@ export default function App() {
                     3. Copiloto PRO
                   </span>
                   <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">
-                    100% LIBERADO
+                    RECURSOS DESTA VERSÃO
                   </span>
                 </div>
                 <div className="text-2xl font-extrabold text-white">
                   R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Gestão completa com Central do Contador e Integrações.
+                  Fechamento de caixa, relatórios e exportações disponíveis nesta versão.
                 </p>
                 <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
                   <li>✓ Tudo do Plano Intermediário incluso</li>
-                  <li>✓ 🛡️ Central do Contador (Exportação CSV e PDF)</li>
+                  <li>✓ 🛡️ Central do Contador (Exportação CSV)</li>
                   <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
                   <li>Open Finance: indisponível nesta versão</li>
                   <li>Suporte pelo canal de contato exibido no aplicativo; sem SLA prioritário publicado</li>
