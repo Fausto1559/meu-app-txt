@@ -12,8 +12,12 @@ const PLANS = {
 type PlanKey = keyof typeof PLANS;
 type BillingType = 'PIX' | 'BOLETO';
 
-const TERMS_VERSION = (process.env.COPILOTO_APPROVED_TERMS_VERSION || '2026-12-10-draft-1').trim();
-const PRIVACY_NOTICE_VERSION = (process.env.COPILOTO_APPROVED_PRIVACY_VERSION || '2026-12-10-draft-1').trim();
+function getApprovedContractVersions() {
+  return {
+    termsVersion: (process.env.COPILOTO_APPROVED_TERMS_VERSION || '2026-12-10-draft-1').trim(),
+    privacyVersion: (process.env.COPILOTO_APPROVED_PRIVACY_VERSION || '2026-12-10-draft-1').trim(),
+  };
+}
 const isDraftContractVersion = (version: string) => /draft|minuta|rascunho/i.test(version);
 
 // Runtime marker makes the deployed function revision verifiable independently of the frontend bundle.
@@ -213,26 +217,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
 
+    // Read approval versions at request time so runtime configuration is authoritative.
+    const approvedVersions = getApprovedContractVersions();
+
     // Fail closed: internal draft documents are not approved for public contracting.
     // Subscription cancellation is handled above and remains available to existing customers.
     if (
       process.env.COPILOTO_PUBLIC_CONTRACTS_APPROVED !== 'true' ||
-      isDraftContractVersion(TERMS_VERSION) ||
-      isDraftContractVersion(PRIVACY_NOTICE_VERSION)
+      isDraftContractVersion(approvedVersions.termsVersion) ||
+      isDraftContractVersion(approvedVersions.privacyVersion)
     ) {
       return sendError(res, 503, 'A contratação está temporariamente indisponível enquanto os documentos finais e a identificação do fornecedor não estiverem aprovados.');
     }
     if (
       body.contractAccepted !== true ||
-      body.termsVersion !== TERMS_VERSION ||
-      body.privacyVersion !== PRIVACY_NOTICE_VERSION
+      body.termsVersion !== approvedVersions.termsVersion ||
+      body.privacyVersion !== approvedVersions.privacyVersion
     ) {
       return sendError(res, 400, 'O aceite dos documentos contratuais está ausente ou desatualizado. Revise os documentos e confirme novamente.');
     }
 
     const contractAcceptance = {
-      termsVersion: TERMS_VERSION,
-      privacyVersion: PRIVACY_NOTICE_VERSION,
+      termsVersion: approvedVersions.termsVersion,
+      privacyVersion: approvedVersions.privacyVersion,
       acceptedAt: new Date().toISOString(),
       acceptanceMethod: 'explicit_checkout_checkbox',
       planKey,
