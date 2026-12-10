@@ -12,8 +12,9 @@ const PLANS = {
 type PlanKey = keyof typeof PLANS;
 type BillingType = 'PIX' | 'BOLETO';
 
-const TERMS_VERSION = '2026-12-10-draft-1';
-const PRIVACY_NOTICE_VERSION = '2026-12-10-draft-1';
+const TERMS_VERSION = (process.env.COPILOTO_APPROVED_TERMS_VERSION || '2026-12-10-draft-1').trim();
+const PRIVACY_NOTICE_VERSION = (process.env.COPILOTO_APPROVED_PRIVACY_VERSION || '2026-12-10-draft-1').trim();
+const isDraftContractVersion = (version: string) => /draft|minuta|rascunho/i.test(version);
 
 // Runtime marker makes the deployed function revision verifiable independently of the frontend bundle.
 const CHECKOUT_RUNTIME_REVISION = 'checkout-reconcile-2026-11-30-v2';
@@ -214,8 +215,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Fail closed: internal draft documents are not approved for public contracting.
     // Subscription cancellation is handled above and remains available to existing customers.
-    if (process.env.COPILOTO_PUBLIC_CONTRACTS_APPROVED !== 'true') {
-      return sendError(res, 503, 'A contratação está temporariamente indisponível enquanto os documentos e a identificação do fornecedor aguardam aprovação.');
+    if (
+      process.env.COPILOTO_PUBLIC_CONTRACTS_APPROVED !== 'true' ||
+      isDraftContractVersion(TERMS_VERSION) ||
+      isDraftContractVersion(PRIVACY_NOTICE_VERSION)
+    ) {
+      return sendError(res, 503, 'A contratação está temporariamente indisponível enquanto os documentos finais e a identificação do fornecedor não estiverem aprovados.');
     }
     if (
       body.contractAccepted !== true ||
