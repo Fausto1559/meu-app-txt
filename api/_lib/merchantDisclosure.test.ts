@@ -14,7 +14,7 @@ describe('public merchant disclosure', () => {
   it('accepts a complete supplier identity and publishes a fixed contract version', () => {
     const result = getMerchantDisclosure({
       COPILOT_LEGAL_ENTITY_NAME: 'Empresa Exemplo Ltda.',
-      COPILOT_LEGAL_ENTITY_TAX_ID: '12.345.678/0001-90',
+      COPILOT_LEGAL_ENTITY_TAX_ID: '529.982.247-25',
       COPILOT_LEGAL_ENTITY_ADDRESS: 'Rua Exemplo, 100, Centro, São Paulo/SP, CEP 01000-000',
       COPILOT_LEGAL_CONTACT_EMAIL: 'juridico@example.com',
       COPILOT_LEGAL_SUPPORT_CONTACT: 'WhatsApp (11) 99999-9999',
