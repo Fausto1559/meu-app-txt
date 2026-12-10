@@ -204,6 +204,7 @@ describe('POST /api/billing/checkout', () => {
     vi.clearAllMocks();
     mockGetAuthenticatedUser.mockResolvedValue(null);
     mockIsValidCpfCnpj.mockReturnValue(true);
+    vi.stubEnv('COPILOTO_PUBLIC_CONTRACTS_APPROVED', 'true');
   });
 
   afterEach(() => {
@@ -219,6 +220,51 @@ describe('POST /api/billing/checkout', () => {
     expect(res.statusCode).toBe(405);
     expect(res.headers.Allow).toBe('POST');
     expect(mockGetAuthenticatedUser).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when public contract approval is absent before database or Asaas access', async () => {
+    vi.stubEnv('COPILOTO_PUBLIC_CONTRACTS_APPROVED', 'false');
+    const from = vi.fn();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: { from },
+      user: { id: 'user-contract-gate-001', email: 'contract-gate@example.com', created_at: '2026-11-24T00:00:00.000Z' },
+    });
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial', billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '52998224725',
+        contractAccepted: true, termsVersion: '2026-12-10-draft-1', privacyVersion: '2026-12-10-draft-1',
+      },
+    } as any;
+    const res = createResponse();
+    await handler(req, res);
+    expect(res.statusCode).toBe(503);
+    expect(res.body).toMatchObject({ ok: false, error: expect.stringContaining('documentos') });
+    expect(from).not.toHaveBeenCalled();
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects stale contract versions before database or Asaas access', async () => {
+    const from = vi.fn();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: { from },
+      user: { id: 'user-contract-version-001', email: 'contract-version@example.com', created_at: '2026-11-24T00:00:00.000Z' },
+    });
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial', billingType: 'PIX', customerName: 'Cliente Teste', cpfCnpj: '52998224725',
+        contractAccepted: true, termsVersion: 'obsolete-version', privacyVersion: '2026-12-10-draft-1',
+      },
+    } as any;
+    const res = createResponse();
+    await handler(req, res);
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toMatchObject({ ok: false, error: expect.stringContaining('aceite') });
+    expect(from).not.toHaveBeenCalled();
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
 
   it('rejects a missing authenticated session before any billing access', async () => {
@@ -421,6 +467,9 @@ describe('POST /api/billing/checkout', () => {
         billingType: 'PIX',
         customerName: 'Cliente Teste',
         cpfCnpj: '52998224725',
+        contractAccepted: true,
+        termsVersion: '2026-12-10-draft-1',
+        privacyVersion: '2026-12-10-draft-1',
       },
     } as any;
     const res = createResponse();
@@ -461,6 +510,9 @@ describe('POST /api/billing/checkout', () => {
         billingType: 'PIX',
         customerName: 'Cliente Concorrente',
         cpfCnpj: '52998224725',
+        contractAccepted: true,
+        termsVersion: '2026-12-10-draft-1',
+        privacyVersion: '2026-12-10-draft-1',
       },
     } as any);
 
@@ -515,6 +567,9 @@ describe('POST /api/billing/checkout', () => {
         billingType: 'PIX',
         customerName: 'Cliente Recuperado',
         cpfCnpj: '52998224725',
+        contractAccepted: true,
+        termsVersion: '2026-12-10-draft-1',
+        privacyVersion: '2026-12-10-draft-1',
       },
     } as any;
     const res = createResponse();
