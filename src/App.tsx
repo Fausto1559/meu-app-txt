@@ -560,12 +560,12 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `copiloto-backup-${todayISO}.json`;
+    a.download = `copiloto-exportacao-financeira-${todayISO}.json`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showNotification('Backup de lançamentos e simulações (.JSON) exportado com sucesso!');
+    showNotification('Arquivo de dados financeiros e simulações (.JSON) exportado.');
   };
 
   const handleImportMultiDeviceBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -583,13 +583,13 @@ export default function App() {
         if (Array.isArray(parsed.records)) {
           void persistFinancialRecordsSnapshot(
             parsed.records as FinancialRecord[],
-            'Lançamentos do backup gravados e confirmados na nuvem.'
+            'Lançamentos importados e confirmados na nuvem.'
           );
         }
         if (Array.isArray(parsed.machines)) {
           void persistCardMachinesSnapshot(
             parsed.machines as CardMachine[],
-            'Configuração das simulações do backup gravada e confirmada na nuvem.'
+            'Configuração das simulações importada e confirmada na nuvem.'
           );
         }
         if (!Array.isArray(parsed.records) && !Array.isArray(parsed.machines)) {
@@ -1691,29 +1691,29 @@ export default function App() {
                 </p>
               </div>
 
-              {/* 5. Open Finance */}
+              {/* 5. Open Finance: disponibilidade comunicada sem prometer integração inexistente */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-indigo-400 uppercase tracking-wider">
-                  🏦 Botão: Open Finance
+                  🏦 Open Finance · indisponível nesta versão
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Sincronização Bancária &amp; PIX Automático
+                  Integração bancária por parceiro habilitado
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Conecta e concilia movimentações dos principais bancos (Itaú, Bradesco, Nubank, Banco do Brasil, Santander, Caixa e Cora) para bater cada PIX e transferência com o seu caixa real.
+                  A conexão bancária ainda não está disponível. Nenhuma conta é conectada, nenhum dado bancário é sincronizado e nenhuma conciliação automática ocorre nesta versão. A futura oferta dependerá de parceiro habilitado, consentimento específico e validação de segurança.
                 </p>
               </div>
 
-              {/* 6. Conectar Maquininhas */}
+              {/* 6. Simulação de maquininhas: sem alegar integração com adquirentes */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-purple-400 uppercase tracking-wider">
-                  💳 Botão: Conectar Maquininhas
+                  💳 Calculadora e simulação de maquininhas
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Auditoria de Taxas (Stone, Rede, Cielo, PagBank, Mercado Pago, SumUp)
+                  Cenários de taxas e prazos de repasse
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Importa lotes de vendas das maquininhas, desconta automaticamente a taxa MDR de cada operadora e mostra o <strong>Valor Bruto vs. Valor Líquido Real</strong> que cai na conta.
+                  Compare cenários com as taxas e prazos informados por você. Esta versão não importa lotes automaticamente nem se conecta às APIs de Stone, Rede, Cielo, PagBank, Mercado Pago ou SumUp.
                 </p>
               </div>
 
@@ -1749,10 +1749,10 @@ export default function App() {
                   🔒 Botão: Perfil, Exportação CSV &amp; Blindagem LGPD
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Controle de Assinatura, Planilhas Excel e Sigilo Total
+                  Controle de Assinatura, Exportação e Privacidade
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Exporte seus relatórios Diário, Semanal ou Mensal em planilhas compatíveis com Excel, gerencie seus dados com proteção 100% em conformidade com a <strong>LGPD (Lei nº 13.709/2018)</strong>.
+                  Exporte seus relatórios e consulte o aviso de privacidade para entender como os dados são tratados, armazenados e compartilhados com os fornecedores necessários à operação do serviço.
                 </p>
               </div>
             </div>
@@ -1780,7 +1780,7 @@ export default function App() {
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-2xl p-6 flex flex-col justify-between space-y-5">
                 <div className="space-y-2.5">
                   <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    1. Plano Essencial / Básico
+                    1. Essencial Básico
                   </div>
                   <div className="text-3xl font-extrabold text-white">
                     R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span>
@@ -1808,7 +1808,7 @@ export default function App() {
               <div className="bg-[#0b1120] border-2 border-amber-500 rounded-2xl p-6 flex flex-col justify-between space-y-5 relative shadow-xl">
                 <div className="space-y-2.5">
                   <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
-                    ★ Mais Escolhido · 2. Plano Profissional (Voz + IA)
+                    2. Copiloto Intermediário
                   </div>
                   <div className="text-3xl font-extrabold text-amber-400">
                     R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span>
@@ -1818,7 +1818,7 @@ export default function App() {
                   </p>
                   <ul className="text-xs text-slate-200 space-y-2 pt-2">
                     <li>✓ <strong>Tudo do Essencial + Comando de Voz</strong></li>
-                    <li>✓ Conciliação de Maquininhas de Cartão</li>
+                    <li>✓ Calculadora e simulação de taxas de maquininhas</li>
                     <li>✓ Termômetro de Caixa &amp; Saldo Líquido Real</li>
                     <li>✓ Cobrança Elegante via WhatsApp</li>
                   </ul>
@@ -1836,19 +1836,19 @@ export default function App() {
               <div className="bg-[#0b1120] border border-emerald-500/40 rounded-2xl p-6 flex flex-col justify-between space-y-5">
                 <div className="space-y-2.5">
                   <div className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                    3. Plano Empresarial VIP
+                    3. Copiloto PRO
                   </div>
                   <div className="text-3xl font-extrabold text-white">
                     R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Gestão avançada com relatórios, DRE e Central do Contador.
+                    Gestão avançada com relatórios gerenciais e exportações disponíveis nesta versão.
                   </p>
                   <ul className="text-xs text-slate-300 space-y-2 pt-2">
-                    <li>✓ <strong>Tudo do Profissional + recursos avançados</strong></li>
+                    <li>✓ <strong>Tudo do Copiloto Intermediário + recursos avançados</strong></li>
                     <li>✓ Fechamento Diário de Caixa e DRE Mensal</li>
                     <li>✓ Central do Contador (Exportação Fiscal)</li>
-                    <li>✓ Suporte Prioritário WhatsApp VIP</li>
+                    <li>✓ Recursos de fechamento e relatórios gerenciais</li>
                   </ul>
                 </div>
                 <button
@@ -1876,16 +1876,16 @@ export default function App() {
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div className="space-y-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-                Conformidade Legal · Lei Federal nº 13.709/2018 (LGPD)
+              <span className="px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-[10px] font-bold uppercase tracking-wider text-sky-300">
+                Aviso de Privacidade · LGPD (Lei nº 13.709/2018)
               </span>
               <h1 className="text-lg sm:text-xl font-extrabold text-white">
-                Termo de Privacidade, Sigilo Financeiro e Proteção de Dados (LGPD)
+                Aviso de Privacidade e Tratamento de Dados
               </h1>
               <p className="text-xs text-slate-300">
-                Bem-vindo(a), <strong className="text-white">{userEmail}</strong>! Antes de iniciar o uso do{' '}
+                Bem-vindo(a), <strong className="text-white">{userEmail}</strong>! Antes de usar o{' '}
                 <strong className="text-amber-300">Copiloto Financeiro (copilotofinanc.app.br)</strong>,
-                confirme ciência dos seus direitos e garantias de proteção de dados:
+                leia como os dados são tratados e quais canais estão disponíveis para solicitações:
               </p>
             </div>
           </div>
@@ -1899,7 +1899,7 @@ export default function App() {
             </div>
             <div>
               <strong className="text-amber-400 block">
-                2. Armazenamento Soberano e Segurança Técnica (Art. 46 da LGPD)
+                2. Armazenamento e Segurança Técnica (Art. 46 da LGPD)
               </strong>
               Os lançamentos são sincronizados com o Supabase e associados à conta autenticada; o navegador também mantém cache local em armazenamento do dispositivo. HTTPS/TLS protege a transmissão dos dados, mas o cache do navegador não é criptografado pela aplicação em repouso. Mantenha seu dispositivo protegido e encerre a sessão ao usar computadores compartilhados.
             </div>
@@ -1933,7 +1933,7 @@ export default function App() {
               onClick={() => { void handleAcceptLgpd(); }}
               className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
             >
-              ✅ Li e Concordo com a Proteção de Dados (LGPD) — Acessar Painel
+              ✅ Li o Aviso de Privacidade e Continuar
             </button>
             <button
               type="button"
@@ -3493,10 +3493,10 @@ export default function App() {
                 onClick={handleExportMultiDeviceBackup}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 rounded-lg border border-sky-500/40 cursor-pointer"
               >
-                ☁️ Exportar lançamentos e simulações (.JSON)
+                ☁️ Exportar dados financeiros e simulações (.JSON)
               </button>
               <label className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 rounded-lg border border-indigo-500/40 cursor-pointer">
-                <span>🔄 Restaurar / Sincronizar Backup (.JSON)</span>
+                <span>🔄 Importar lançamentos e simulações (.JSON)</span>
                 <input
                   type="file"
                   accept=".json,application/json"
@@ -3509,7 +3509,7 @@ export default function App() {
                 onClick={handleReviewLgpdModal}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 rounded-lg border border-emerald-500/40 cursor-pointer"
               >
-                🛡️ Termo de Conformidade LGPD (Lei 13.709/2018)
+                🛡️ Aviso de Privacidade e Dados (LGPD)
               </button>
               <button
                 type="button"
@@ -3636,7 +3636,7 @@ export default function App() {
                   </h3>
                   <p className="text-xs text-slate-300 leading-relaxed">
                     Sabemos o quanto o seu dia a dia é corrido e que cada centavo do seu caixa importa.
-                    Abaixo estão respostas imediatas para você não perder nem 1 minuto — e, se precisar da nossa equipe, você será atendido com total prioridade e respeito.
+                    Abaixo estão orientações de autoatendimento. Para falar com a equipe, use o canal de contato configurado ao final desta janela. O prazo de resposta depende da disponibilidade da equipe e não é definido pelo aplicativo.
                   </p>
                 </div>
                 <button
@@ -3653,22 +3653,22 @@ export default function App() {
                 <div className="p-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] flex items-center gap-2">
                   <span>🛡️</span>
                   <div>
-                    <strong className="text-white block">Sigilo Total</strong>
-                    <span className="text-slate-400">Dados 100% protegidos</span>
+                    <strong className="text-white block">Privacidade</strong>
+                    <span className="text-slate-400">Consulte o aviso sobre o tratamento de dados</span>
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] flex items-center gap-2">
                   <span>⚡</span>
                   <div>
-                    <strong className="text-white block">Retorno Ágil</strong>
-                    <span className="text-slate-400">Prioridade ao lojista</span>
+                    <strong className="text-white block">Autoatendimento</strong>
+                    <span className="text-slate-400">Orientações disponíveis no aplicativo</span>
                   </div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] flex items-center gap-2">
                   <span>❤️</span>
                   <div>
-                    <strong className="text-white block">Atendimento Humano</strong>
-                    <span className="text-slate-400">De empreendedor p/ empreendedor</span>
+                    <strong className="text-white block">Canal de contato</strong>
+                    <span className="text-slate-400">WhatsApp configurado ou e-mail</span>
                   </div>
                 </div>
               </div>
@@ -3676,7 +3676,7 @@ export default function App() {
               {/* Autoatendimento Instantâneo (Filtra 90% dos chamados) */}
               <div className="space-y-2.5 text-xs">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 block">
-                  Soluções Imediatas (Em 5 Segundos):
+                  Guias de autoatendimento:
                 </span>
                 <div className="p-3 rounded-xl bg-[#0b1120] border border-[#1e2d4a]">
                   <strong className="text-amber-400 block mb-0.5">1. Como lançar por Comando de Voz?</strong>
