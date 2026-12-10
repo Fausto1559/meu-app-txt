@@ -2,7 +2,7 @@
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
   "verifiedAgainstDatabaseOn": "2026-12-09",
-  "note": "CI file allowlist only. Read-only reconciliation confirms the cancellation-entitlement SQL is recorded as applied in the homologation project's remote migration registry under version 20261209185050. This guard does not connect to Supabase or execute SQL.",
+  "note": "CI file allowlist only. Read-only reconciliation confirms the cancellation-entitlement SQL is recorded as applied in the homologation project's remote migration registry under version 20261209185050. This guard does not connect to Supabase or execute SQL. P.E.R. assumptions synchronization migration is queued in the repository allowlist only; it has not been applied to the remote homologation database.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -113,6 +113,11 @@
       "version": "20261209185050",
       "name": "preserve_paid_access_after_asaas_subscription_cancel",
       "filename": "20261209185050_preserve_paid_access_after_asaas_subscription_cancel.sql"
+    },
+    {
+      "version": "20261210130000",
+      "name": "create_per_user_settings_with_rls",
+      "filename": "20261210130000_create_per_user_settings_with_rls.sql"
     }
   ]
 }
