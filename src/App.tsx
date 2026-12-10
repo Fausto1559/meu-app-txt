@@ -3750,9 +3750,6 @@ export default function App() {
                   className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-xs text-white placeholder-slate-500"
                 />
 
-                {isAdminAuthorized && (
-                )}
-
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <a
                     href={`mailto:contato@copilotofinanc.app.br?subject=${encodeURIComponent(
