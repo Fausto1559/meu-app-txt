@@ -15,6 +15,17 @@ const PLAN_LABELS: Record<PlanKey, string> = {
   pro: 'Copiloto PRO — R$ 39,90/mês',
 };
 
+const TERMS_VERSION = '2026-12-10-draft-1';
+const PRIVACY_NOTICE_VERSION = '2026-12-10-draft-1';
+const publicTermsUrl = (import.meta as any).env?.VITE_PUBLIC_TERMS_URL;
+const publicPrivacyUrl = (import.meta as any).env?.VITE_PUBLIC_PRIVACY_URL;
+const publicContractsReady =
+  (import.meta as any).env?.VITE_PUBLIC_CONTRACTS_APPROVED === 'true' &&
+  typeof publicTermsUrl === 'string' &&
+  /^https:\/\//i.test(publicTermsUrl) &&
+  typeof publicPrivacyUrl === 'string' &&
+  /^https:\/\//i.test(publicPrivacyUrl);
+
 export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
   planKey,
   onClose,
@@ -51,7 +62,15 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ planKey, customerName, cpfCnpj, billingType }),
+        body: JSON.stringify({
+          planKey,
+          customerName,
+          cpfCnpj,
+          billingType,
+          contractAccepted,
+          termsVersion: TERMS_VERSION,
+          privacyVersion: PRIVACY_NOTICE_VERSION,
+        }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) {
@@ -86,7 +105,19 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-white text-xl" aria-label="Fechar">×</button>
         </div>
 
-        {result ? (
+        {!publicContractsReady ? (
+          <div className="space-y-4">
+            <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2">
+              <p className="text-sm font-bold text-amber-200">Contratação temporariamente indisponível</p>
+              <p className="text-xs leading-relaxed text-slate-300">
+                Os Termos de Uso e o Aviso de Privacidade ainda são minutas internas. A identificação do fornecedor e a revisão jurídica não foram aprovadas para oferta pública. Nenhuma cobrança ou assinatura será criada nesta etapa.
+              </p>
+            </div>
+            <button type="button" onClick={onClose} className="w-full rounded-xl bg-[#24334a] py-3 text-sm font-semibold text-slate-200">
+              Fechar
+            </button>
+          </div>
+        ) : result ? (
           <div className="space-y-3">
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
               <p className="text-sm font-bold text-emerald-300">{result.message}</p>
@@ -114,13 +145,21 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
               </div>
             </fieldset>
             <section className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3 space-y-2">
-              <h3 className="text-xs font-bold text-white">Resumo da contratação</h3>
-              <p className="text-[11px] leading-relaxed text-slate-300">Plano: {PLAN_LABELS[planKey]}. A assinatura tem renovação mensal pela forma de pagamento selecionada. O período gratuito é de até 30 dias contados da criação da conta; a primeira cobrança é programada após esse período, se ainda vigente. O acesso pago depende da confirmação do pagamento pelo Asaas.</p>
-              <p className="text-[11px] leading-relaxed text-slate-300">Você poderá solicitar o cancelamento da recorrência na área Perfil. O pedido será enviado ao Asaas para interromper cobranças futuras; seus lançamentos financeiros não serão apagados.</p>
+              <h3 className="text-xs font-bold text-white">Resumo pré-contratual</h3>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                Plano: {PLAN_LABELS[planKey]}. A contratação é recorrente mensal pela forma de pagamento escolhida. O período gratuito é de até 30 dias a partir da criação da conta; a primeira cobrança é programada para depois desse período, se ainda vigente. O plano pago depende da confirmação do pagamento pelo Asaas.
+              </p>
+              <p className="text-[11px] leading-relaxed text-slate-300">
+                O cancelamento da recorrência poderá ser solicitado na área Perfil após a contratação. O pedido é enviado ao Asaas; os lançamentos financeiros não são apagados.
+              </p>
+              <div className="flex flex-col gap-1 text-[11px]">
+                <a href={publicTermsUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">Ler Termos de Uso — {TERMS_VERSION}</a>
+                <a href={publicPrivacyUrl} target="_blank" rel="noopener noreferrer" className="text-sky-300 underline">Ler Aviso de Privacidade — {PRIVACY_NOTICE_VERSION}</a>
+              </div>
             </section>
             <label className="flex items-start gap-2 text-[11px] text-slate-300">
               <input type="checkbox" checked={contractAccepted} onChange={(event) => setContractAccepted(event.target.checked)} className="mt-0.5 accent-amber-500" />
-              <span>Li e compreendi o valor mensal, a renovação recorrente, o início da cobrança após o período gratuito e a forma de solicitar cancelamento.</span>
+              <span>Li os documentos indicados acima e aceito expressamente os Termos de Uso e o Aviso de Privacidade nas versões exibidas. Compreendi o preço mensal, a recorrência, o período gratuito e a forma de solicitar cancelamento.</span>
             </label>
             {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p>}
             <div className="flex gap-2">
