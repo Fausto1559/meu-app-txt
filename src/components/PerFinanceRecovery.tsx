@@ -54,6 +54,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
   const [settingsSyncState, setSettingsSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
   const [settingsReadyUserId, setSettingsReadyUserId] = useState<string | null>(null);
   const [remoteSettingsAvailable, setRemoteSettingsAvailable] = useState(false);
+  const [settingsRetryCounter, setSettingsRetryCounter] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -88,8 +89,14 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
         } else {
           if (data) {
             const remoteSettings = {
-              fixedMonthlyCosts: typeof data.fixed_monthly_costs === 'string' ? data.fixed_monthly_costs : '',
-              contributionPerSale: typeof data.contribution_per_sale === 'string' ? data.contribution_per_sale : '',
+              fixedMonthlyCosts:
+                typeof data.fixed_monthly_costs === 'number' || typeof data.fixed_monthly_costs === 'string'
+                  ? String(data.fixed_monthly_costs)
+                  : '',
+              contributionPerSale:
+                typeof data.contribution_per_sale === 'number' || typeof data.contribution_per_sale === 'string'
+                  ? String(data.contribution_per_sale)
+                  : '',
             };
             setSettings(remoteSettings);
             try {
@@ -116,7 +123,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
 
     void loadRemoteSettings();
     return () => { cancelled = true; };
-  }, [storageKey, userId]);
+  }, [storageKey, userId, settingsRetryCounter]);
 
   useEffect(() => {
     if (settingsLoadState !== 'ready') return;
@@ -400,6 +407,15 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                   : 'Premissas salvas neste navegador. A sincronização entre dispositivos exige uma conta conectada e configuração disponível.'}
             {' '}A média do valor da venda usa vendas confirmadas e reais do mês.
           </p>
+          {settingsSyncState === 'error' && userId && (
+            <button
+              type="button"
+              onClick={() => setSettingsRetryCounter((value) => value + 1)}
+              className="mt-2 text-[11px] font-bold text-sky-300 underline underline-offset-2"
+            >
+              Tentar sincronizar novamente
+            </button>
+          )}
         </section>
 
         <section className="rounded-xl border border-[#263653] bg-[#0b1120] p-4" aria-labelledby="per-leaks-title">
