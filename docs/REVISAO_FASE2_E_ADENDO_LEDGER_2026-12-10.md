@@ -141,3 +141,41 @@ O Mapa de Negócio e Produto foi aprovado pelo usuário como base de trabalho. F
 - Produção permaneceu intocada.
 
 **Conclusão:** a branch de homologação passou no CI e agora impede novas contratações enquanto documentos e identidade empresarial estiverem em minuta/sem aprovação. A correção melhora a segurança comercial e a veracidade da oferta, mas não elimina as dependências externas nem encerra formalmente a Fase 2.
+
+
+## 10. Atualização de evidências — 10/12/2026, revisão final da rodada
+
+**Head da branch:** `4425602dd1dc6a992387404325d59ef493b592ed`  
+**GitHub Actions:** workflow `48553515903` — `success`.  
+**Etapas:** instalação locked; verificação de rotas Vercel; verificação do manifesto de migrations; TypeScript; suíte automatizada completa; build.  
+**Ambiente:** nenhuma implantação foi criada.
+
+### 10.1 P.E.R. — persistência preparada, não ativada no banco remoto
+
+- O componente lê as premissas de `per_user_settings` por `user_id`, mantém cache local por usuário e exibe estados de carregamento, sincronização e falha.
+- Valores vazios são convertidos em SQL `NULL`; valores numéricos são gravados como numeric; valores negativos/inválidos não são enviados.
+- Testes cobrem leitura numérica, fallback local, isolamento de cache por usuário, salvamento, valores vazios e rejeição de negativos.
+- A migration `20261210130000_create_per_user_settings_with_rls.sql` cria a tabela, RLS com `auth.uid() = user_id` em `USING` e `WITH CHECK`, revoga `PUBLIC/anon` e concede apenas operações necessárias a `authenticated`.
+- A migration está na branch e no manifesto, mas não está aplicada. A consulta read-only ao projeto Supabase homologação confirmou histórico remoto até `20261209185050`, sem `20261210130000`. Portanto, o estado de sincronização entre dispositivos ainda não foi comprovado em execução real.
+
+### 10.2 Estado remoto Supabase — leitura somente
+
+- Projeto `eerqeimqzkgdpvutjfhm`: `ACTIVE_HEALTHY`, região `sa-east-1`, PostgreSQL 17.11.
+- Security Advisor: `auth_leaked_password_protection` permanece warning; proteção nativa contra senhas vazadas está desativada. A documentação Supabase indica disponibilidade desse recurso no plano Pro ou superior. A política local de senha/consulta HIBP do repositório não equivale a essa configuração nativa do Supabase Auth.
+- Advisor `rls_enabled_no_policy` na tabela `api_user_rate_limits`: informação, não classificada como vulnerabilidade confirmada. A migration existente revoga privilégios de `PUBLIC/anon/authenticated` e concede acesso somente a `service_role`; a ausência de policy para clientes é intencional para essa tabela de servidor. Revalidar os grants após qualquer alteração futura.
+- Não houve DDL, migration, policy, grant, mudança de Auth setting ou escrita no banco remoto nesta rodada.
+
+### 10.3 Suporte e contato
+
+O formulário agora esclarece que a referência gerada é local, não número de ticket; removeu o número virtual de WhatsApp configurável em localStorage e informa que o botão apenas abre o aplicativo de e-mail do usuário. Não há ticket criado no servidor, nem confirmação de entrega/recebimento, nem SLA. O endereço `contato@copilotofinanc.app.br` permanece não verificado por ausência de caixa postal conectada e teste real. Hostinger Mail e Gmail foram identificados como opções de conexão, mas nenhuma conta foi conectada ou mensagem enviada.
+
+### 10.4 Vercel, Preview, Asaas e produção
+
+- A consulta de variáveis Vercel filtrada pela branch retornou zero variáveis vinculadas a `homologacao/f2-verdade-oferta-2026-12-10`.
+- Não foi criado Preview nem deployment; a integração runtime do P.E.R. e as telas atualizadas não foram verificadas em navegador/serviços conectados.
+- Cancelamento Asaas foi revisado e possui testes automatizados com mocks, mas continua sem teste ponta a ponta em conta descartável Sandbox.
+- Não foram criadas cobranças/assinaturas, não foi cancelada assinatura, não houve webhook POST, não houve chamada de Open Finance, não houve alteração de DNS/secrets/environment, nenhum merge/PR/promoção e produção permaneceu intocada.
+
+### 10.5 Decisão do gate
+
+**A Fase 2 permanece aberta.** A rodada mais recente passa no CI e melhora a precisão comercial, a proteção do checkout e a preparação da sincronização do P.E.R. Mas não substitui aplicação/teste da migration, confirmação de suporte, aprovação contábil/jurídica, teste real de cancelamento ou controle de convidados para piloto fechado. A Fase 3 também permanece sujeita às ressalvas históricas documentadas; não iniciar a validação ampla da Fase 4/5 como substituição dessas pendências.
