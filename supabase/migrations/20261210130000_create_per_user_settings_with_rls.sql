@@ -18,5 +18,5 @@ create policy "Users manage their own PER settings"
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
 
-revoke all on table public.per_user_settings from anon;
+revoke all on table public.per_user_settings from public, anon;
 grant select, insert, update on table public.per_user_settings to authenticated;
