@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { AsaasApiError, asaasRequest, getAsaasEnvironment, isValidCpfCnpj } from '../_lib/asaas.js';
 import { resolveAsaasCustomerRecovery } from '../_lib/asaasCustomerRecovery.js';
+import { CURRENT_CONTRACT_VERSION, getMerchantDisclosure } from '../_lib/merchantDisclosure.js';
 
 const PLANS = {
   essencial: { name: 'Essencial Básico', value: 19.90 },
@@ -119,12 +120,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       try {
-        await asaasRequest(`/subscriptions/${encodeURIComponent(subscription.provider_subscription_id)}`, {
-          method: 'DELETE',
-        });
+        const providerResult = await asaasRequest<{ status?: string }>(
+          `/subscriptions/${encodeURIComponent(subscription.provider_subscription_id)}`,
+          { method: 'PUT', body: JSON.stringify({ status: 'INACTIVE' }) },
+        );
+        if (providerResult?.status !== 'INACTIVE') {
+          return sendError(res, 502, 'O Asaas não confirmou a inativação da recorrência. O estado local foi preservado para conciliação.');
+        }
       } catch (error) {
-        // A missing remote subscription is already inactive; reconcile its local status.
-        if (!(error instanceof AsaasApiError) || error.status !== 404) {
+        {
           const failure = describeAsaasFailure(error);
           console.error('Cancelamento Asaas não confirmado:', {
             providerHttpStatus: failure.providerHttpStatus,
@@ -208,6 +212,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
+
+    const merchantDisclosure = getMerchantDisclosure();
+    if (!merchantDisclosure.ready || !merchantDisclosure.merchant) {
+      return res.status(503).json({
+        ok: false,
+        code: 'MERCHANT_DISCLOSURE_INCOMPLETE',
+        error: 'A contratação está temporariamente bloqueada enquanto a identificação legal e os canais oficiais do fornecedor não forem configurados.',
+        missingFields: merchantDisclosure.missingFields,
+      });
+    }
+    if (body.contractAccepted !== true || body.contractVersion !== CURRENT_CONTRACT_VERSION) {
+      return sendError(res, 400, 'Leia e aceite a versão vigente do resumo contratual antes de contratar.');
+    }
+    const contractAcceptedAt = new Date().toISOString();
 
     // Validate environment and credentials before creating any local reservation.
     try {
@@ -497,7 +515,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         billing_type: billingType,
         value: plan.value,
         next_due_date: dateOnly(dueDate),
-        metadata: { externalReference, checkoutReservation: true },
+        metadata: {
+          externalReference,
+          checkoutReservation: true,
+          contractVersion: CURRENT_CONTRACT_VERSION,
+          contractAcceptedAt,
+          contractAcceptedBy: user.id,
+        },
         updated_at: new Date().toISOString(),
       })
       .select('id')
@@ -755,7 +779,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         provider_subscription_id: createdSubscription.id,
         provider_customer_id: customerId,
         next_due_date: createdSubscription.nextDueDate || dateOnly(dueDate),
-        metadata: { externalReference, checkoutReservation: false },
+        metadata: {
+          externalReference,
+          checkoutReservation: false,
+          contractVersion: CURRENT_CONTRACT_VERSION,
+          contractAcceptedAt,
+          contractAcceptedBy: user.id,
+        },
         updated_at: new Date().toISOString(),
       })
       .eq('id', reservation.id)
@@ -766,10 +796,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (subscriptionSaveError || !localSubscription) {
       console.error('Falha ao vincular assinatura Asaas à reserva:', subscriptionSaveError?.message);
       try {
-        await asaasRequest(`/subscriptions/${encodeURIComponent(createdSubscription.id)}`, { method: 'DELETE' });
+        const inactiveResult = await asaasRequest<{ status?: string }>(
+          `/subscriptions/${encodeURIComponent(createdSubscription.id)}`,
+          { method: 'PUT', body: JSON.stringify({ status: 'INACTIVE' }) },
+        );
+        if (inactiveResult?.status !== 'INACTIVE') {
+          throw new Error('O Asaas não confirmou a inativação da assinatura sem vínculo local.');
+        }
         await supabase.from('subscriptions').delete().eq('id', reservation.id).eq('user_id', user.id);
       } catch (cancelError) {
-        console.error('Falha ao cancelar assinatura sem vínculo local:', cancelError instanceof Error ? cancelError.message : 'erro desconhecido');
+        console.error('Falha ao inativar assinatura sem vínculo local:', cancelError instanceof Error ? cancelError.message : 'erro desconhecido');
       }
       return sendError(res, 503, 'A assinatura foi criada no gateway, mas não foi possível concluir o vínculo local. O sistema tentou cancelar a assinatura para evitar cobrança sem vínculo.');
     }
