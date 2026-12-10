@@ -1758,6 +1758,47 @@ export default function App() {
             </div>
           </section>
 
+          {/* P.E.R. como proposta central e capacidade realmente presente no Painel */}
+          <section
+            aria-labelledby="per-product-title"
+            className="rounded-2xl border border-emerald-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-4"
+          >
+            <div className="max-w-3xl space-y-2">
+              <p className="text-xs font-extrabold uppercase tracking-widest text-emerald-300">
+                Núcleo do Copiloto Financeiro
+              </p>
+              <h2 id="per-product-title" className="text-2xl sm:text-3xl font-extrabold text-white">
+                P.E.R. — Ponto de Equilíbrio e Recuperação
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-300">
+                O P.E.R. organiza o Painel em três movimentos: Monitorar, Recuperar e Agir Agora. A análise utiliza os lançamentos financeiros reais sincronizados na conta e exclui dados de demonstração; não pressupõe conexão bancária nem declara valores recuperados sem confirmação.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-4">
+                <h3 className="text-sm font-extrabold text-sky-300">1. Monitorar</h3>
+                <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                  Acompanhe vendas confirmadas, contas quitadas, recebimentos em aberto e concentrações de despesas para revisar.
+                </p>
+              </article>
+              <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-4">
+                <h3 className="text-sm font-extrabold text-amber-300">2. Recuperar</h3>
+                <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                  Identifique recebíveis em aberto ou vencidos e confira possíveis ralos financeiros antes de classificar qualquer valor como recuperado.
+                </p>
+              </article>
+              <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-4">
+                <h3 className="text-sm font-extrabold text-rose-300">3. Agir Agora</h3>
+                <p className="mt-2 text-xs leading-relaxed text-slate-300">
+                  Transforme alertas em revisão de lançamentos e providências do empreendedor; pagamentos, cancelamentos e contestações continuam sob autorização humana.
+                </p>
+              </article>
+            </div>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              O ponto de equilíbrio usa custos fixos e contribuição média por venda informados pelo usuário. As estimativas dependem da qualidade e da classificação dos lançamentos; não são aconselhamento contábil nem garantia de recuperação.
+            </p>
+          </section>
+
           {/* Seção Oficial de Planos na Landing Page: R$ 19,90 · R$ 29,90 · R$ 39,90 */}
           <section
             id="planos-copiloto"
@@ -1814,13 +1855,13 @@ export default function App() {
                     R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span>
                   </div>
                   <p className="text-xs text-slate-300">
-                    Para lojistas e comércios que querem lançar tudo por voz em segundos.
+                    Para lojistas e comércios que querem registrar lançamentos por voz, conforme suporte do navegador e permissão do microfone.
                   </p>
                   <ul className="text-xs text-slate-200 space-y-2 pt-2">
-                    <li>✓ <strong>Tudo do Essencial + Comando de Voz</strong></li>
+                    <li>✓ <strong>Tudo do Essencial + comando de voz pelo navegador</strong></li>
                     <li>✓ Calculadora e simulação de taxas de maquininhas</li>
-                    <li>✓ Termômetro de Caixa &amp; Saldo Líquido Real</li>
-                    <li>✓ Cobrança Elegante via WhatsApp</li>
+                    <li>✓ Indicadores de caixa e valores líquidos calculados pelos lançamentos</li>
+                    <li>✓ Atalho para cobrança por mensagem no WhatsApp (sem integração de pagamento)</li>
                   </ul>
                 </div>
                 <button
@@ -1846,9 +1887,9 @@ export default function App() {
                   </p>
                   <ul className="text-xs text-slate-300 space-y-2 pt-2">
                     <li>✓ <strong>Tudo do Copiloto Intermediário + recursos avançados</strong></li>
-                    <li>✓ Fechamento Diário de Caixa e DRE Mensal</li>
-                    <li>✓ Central do Contador (Exportação Fiscal)</li>
-                    <li>✓ Recursos de fechamento e relatórios gerenciais</li>
+                    <li>✓ Fechamento Diário de Caixa</li>
+                    <li>✓ Central do Contador com exportação CSV</li>
+                    <li>✓ Relatórios gerenciais disponíveis no aplicativo</li>
                   </ul>
                 </div>
                 <button
@@ -2136,8 +2177,8 @@ export default function App() {
                   <li>✓ Tudo do Plano Intermediário incluso</li>
                   <li>✓ 🛡️ Central do Contador (Exportação CSV e PDF)</li>
                   <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
-                  <li>Open Finance: em desenvolvimento, indisponível nesta versão</li>
-                  <li>✓ 👑 Suporte Prioritário VIP</li>
+                  <li>Open Finance: indisponível nesta versão</li>
+                  <li>Suporte pelo canal de contato exibido no aplicativo; sem SLA prioritário publicado</li>
                 </ul>
               </div>
               <button
@@ -2291,7 +2332,7 @@ export default function App() {
                       <li>✓ Tudo do Intermediário</li>
                       <li>✓ Central do Contador</li>
                       <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
-                      <li>Open Finance em desenvolvimento · Suporte VIP conforme plano</li>
+                      <li>Open Finance indisponível nesta versão; suporte pelo canal de contato exibido no aplicativo</li>
                     </ul>
                   </div>
                   <button
