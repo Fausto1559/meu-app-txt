@@ -353,6 +353,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                   checkoutReservation: false,
                   checkoutResult: 'subscription_recovered_after_inconclusive_response',
                   reconciledAt,
+                  ...(existingSubscription.plan_key === planKey ? { contractAcceptance } : {}),
                 },
                 updated_at: reconciledAt,
               })
@@ -700,7 +701,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('subscriptions')
       .update({
         provider_customer_id: customerId,
-        metadata: { externalReference, checkoutReservation: true },
+        metadata: { externalReference, checkoutReservation: true, contractAcceptance },
         updated_at: new Date().toISOString(),
       })
       .eq('id', reservation.id)
