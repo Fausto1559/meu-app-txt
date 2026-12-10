@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { FinancialRecord, TransactionType } from '../types/finance';
+import { supabase, supabaseConfigurationReady } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { buildPerAnalysis, calculateBreakEven } from '../utils/perAnalysis';
 
@@ -49,14 +50,113 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
 }) => {
   const storageKey = `copiloto_per_settings_v1:${userId || 'local'}`;
   const [settings, setSettings] = useState<PerSettings>(() => readSettings(storageKey));
+  const [settingsLoadState, setSettingsLoadState] = useState<'loading' | 'ready'>('loading');
+  const [settingsSyncState, setSettingsSyncState] = useState<'local' | 'saving' | 'saved' | 'error'>('local');
+  const [settingsReadyUserId, setSettingsReadyUserId] = useState<string | null>(null);
+  const [remoteSettingsAvailable, setRemoteSettingsAvailable] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    setSettingsLoadState(userId && supabaseConfigurationReady ? 'loading' : 'ready');
+    setSettingsReadyUserId(null);
+    setRemoteSettingsAvailable(false);
+    setSettings(readSettings(storageKey));
+
+    if (!userId) {
+      setSettingsSyncState('local');
+      return () => { cancelled = true; };
+    }
+
+    if (!supabaseConfigurationReady) {
+      setSettingsSyncState('local');
+      setSettingsReadyUserId(userId);
+      return () => { cancelled = true; };
+    }
+
+    const loadRemoteSettings = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('per_user_settings')
+          .select('fixed_monthly_costs, contribution_per_sale')
+          .eq('user_id', userId)
+          .maybeSingle();
+
+        if (cancelled) return;
+        if (error) {
+          setSettingsSyncState('error');
+          setRemoteSettingsAvailable(false);
+        } else {
+          if (data) {
+            const remoteSettings = {
+              fixedMonthlyCosts: typeof data.fixed_monthly_costs === 'string' ? data.fixed_monthly_costs : '',
+              contributionPerSale: typeof data.contribution_per_sale === 'string' ? data.contribution_per_sale : '',
+            };
+            setSettings(remoteSettings);
+            try {
+              window.localStorage.setItem(storageKey, JSON.stringify(remoteSettings));
+            } catch {
+              // Remote settings remain authoritative for this session.
+            }
+          }
+          setRemoteSettingsAvailable(true);
+          setSettingsSyncState(data ? 'saved' : 'local');
+        }
+      } catch {
+        if (!cancelled) {
+          setRemoteSettingsAvailable(false);
+          setSettingsSyncState('error');
+        }
+      } finally {
+        if (!cancelled) {
+          setSettingsReadyUserId(userId);
+          setSettingsLoadState('ready');
+        }
+      }
+    };
+
+    void loadRemoteSettings();
+    return () => { cancelled = true; };
+  }, [storageKey, userId]);
+
+  useEffect(() => {
+    if (settingsLoadState !== 'ready') return;
+
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(settings));
     } catch {
-      // The P.E.R. remains usable for this session when browser storage is blocked.
+      // Local storage is a cache; the cloud copy remains the source for signed-in users.
     }
-  }, [settings, storageKey]);
+
+    if (!userId || !supabaseConfigurationReady || settingsReadyUserId !== userId || !remoteSettingsAvailable) {
+      if (!userId || !supabaseConfigurationReady) setSettingsSyncState('local');
+      return;
+    }
+
+    setSettingsSyncState('saving');
+    const timer = window.setTimeout(() => {
+      void supabase
+        .from('per_user_settings')
+        .upsert({
+          user_id: userId,
+          fixed_monthly_costs: settings.fixedMonthlyCosts,
+          contribution_per_sale: settings.contributionPerSale,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'user_id' })
+        .then(({ error }) => {
+          setSettingsSyncState(error ? 'error' : 'saved');
+        })
+        .catch(() => setSettingsSyncState('error'));
+    }, 350);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    settings,
+    settingsLoadState,
+    settingsReadyUserId,
+    remoteSettingsAvailable,
+    storageKey,
+    userId,
+  ]);
 
   const analysis = useMemo(
     () => buildPerAnalysis(records, referenceDate),
@@ -290,8 +390,15 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
               Preencha os dois valores para calcular o ponto de equilíbrio. Nenhum custo ou margem será presumido pelo sistema.
             </p>
           )}
-          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-            A média do valor da venda usa vendas confirmadas e reais do mês. Esses dois parâmetros ficam salvos somente neste navegador e neste usuário.
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-400" role="status" aria-live="polite">
+            {settingsSyncState === 'saving'
+              ? 'Sincronizando suas premissas com a conta…'
+              : settingsSyncState === 'saved'
+                ? 'Premissas salvas na sua conta e disponíveis nos dispositivos conectados.'
+                : settingsSyncState === 'error'
+                  ? 'Não foi possível confirmar a sincronização. Os valores locais foram preservados; tente novamente quando a conexão estiver disponível.'
+                  : 'Premissas salvas neste navegador. A sincronização entre dispositivos exige uma conta conectada e configuração disponível.'}
+            {' '}A média do valor da venda usa vendas confirmadas e reais do mês.
           </p>
         </section>
 
