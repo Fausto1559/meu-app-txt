@@ -15,8 +15,6 @@ import {
   DollarSign,
   FileSpreadsheet,
   FileText,
-  Eye,
-  EyeOff,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -111,6 +109,7 @@ export const STORAGE_KEY_MACHINES = 'copiloto_financeiro_machines_v1';
 export const STORAGE_KEY_TRIAL_START = 'copiloto_financeiro_trial_start_v1';
 export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
+const AUTH_LINK_NOTICE = 'Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.';
 
 const LGPD_CONSENT_STORAGE_KEY_PREFIX = 'copiloto_lgpd_consent_v1:';
 const LEGACY_LGPD_CONSENT_STORAGE_KEY = 'copiloto_lgpd_consent_v1';
@@ -170,8 +169,6 @@ export default function App() {
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
   const [loginEmail, setLoginEmail] = useState<string>('');
-  const [loginPassword, setLoginPassword] = useState<string>('');
-  const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
   const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
   const [subscriptionCancellationError, setSubscriptionCancellationError] = useState<string | null>(null);
@@ -640,17 +637,6 @@ export default function App() {
     setActiveNav('relatorios-saas');
   };
 
-  const clearLoginEntryIntent = () => {
-    const loginUrl = new URL(window.location.href);
-    loginUrl.searchParams.delete('login');
-    window.history.replaceState(
-      window.history.state,
-      '',
-      `${loginUrl.pathname}${loginUrl.search}${loginUrl.hash}`
-    );
-    setForceLoginScreen(false);
-  };
-
   const handleGoogleLogin = async () => {
     setAuthError(null);
     if (supabaseConfigurationReady === false) {
@@ -693,32 +679,8 @@ export default function App() {
     }
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSendEmailLink = async (e: React.FormEvent) => {
     e.preventDefault();
-    setAuthError(null);
-    if (supabaseConfigurationReady === false) {
-      setAuthError('A conexão do Supabase não está configurada neste Preview. O login foi bloqueado.');
-      return;
-    }
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    if (!email || !loginPassword) {
-      setAuthError('Informe seu e-mail e sua senha.');
-      return;
-    }
-    setIsAuthBusy(true);
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password: loginPassword });
-      if (error) throw error;
-      clearLoginEntryIntent();
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
-  const handleSendEmailLink = async () => {
     setAuthError(null);
     if (supabaseConfigurationReady === false) {
       setAuthError('A conexão do Supabase não está configurada neste Preview. O envio do link foi bloqueado.');
@@ -739,12 +701,12 @@ export default function App() {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
           emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
         },
       });
       if (error) throw error;
-      setAuthNotice('Link de acesso enviado. Abra sua caixa de entrada e clique no link para entrar. Confira também o spam.');
+      setAuthNotice(AUTH_LINK_NOTICE);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
     } finally {
@@ -767,7 +729,6 @@ export default function App() {
       setAdminRole(null);
       setIsAdminPanelOpen(false);
       setCloudReadyUserId(null);
-      setLoginPassword('');
     } catch {
       setAuthError('Não foi possível conectar para encerrar a sessão. Tente novamente.');
     }
@@ -1550,7 +1511,7 @@ export default function App() {
                     <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
                     <div className="h-px flex-1 bg-[#1e2d4a]" />
                   </div>
-                  <form onSubmit={handleLogin} className="space-y-4">
+                  <form onSubmit={handleSendEmailLink} className="space-y-4">
                     <div>
                       <label htmlFor="auth-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
                       <input
@@ -1565,55 +1526,25 @@ export default function App() {
                       />
                     </div>
 
-                    <div>
-                      <label htmlFor="auth-password" className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
-                      <div className="relative">
-                        <input
-                          id="auth-password"
-                          type={isPasswordVisible ? 'text' : 'password'}
-                          required
-                          autoComplete="current-password"
-                          value={loginPassword}
-                          onChange={(event) => setLoginPassword(event.target.value)}
-                          placeholder="Digite sua senha"
-                          className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setIsPasswordVisible((visible) => !visible)}
-                          aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'}
-                          aria-pressed={isPasswordVisible}
-                          className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white"
-                          tabIndex={0}
-                        >
-                          {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                        </button>
-                      </div>
-                    </div>
+                    {authNotice ? (
+                      <p role="status" className="text-xs leading-relaxed text-emerald-300">{AUTH_LINK_NOTICE}</p>
+                    ) : (
+                      <p className="text-xs leading-relaxed text-slate-300">{AUTH_LINK_NOTICE}</p>
+                    )}
 
                     {supabaseConfigurationReady === false && (
                       <p role="alert" className="text-xs text-rose-300">
-                        Configuração do Supabase ausente ou inválida neste Preview. Login, link por e-mail e sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+                        Configuração do Supabase ausente ou inválida neste Preview. O login por e-mail e a sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
                       </p>
                     )}
                     {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
-                    {authNotice && <p role="status" className="text-xs text-emerald-300">{authNotice}</p>}
 
                     <button
                       type="submit"
                       disabled={isAuthBusy || supabaseConfigurationReady === false}
                       className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
                     >
-                      {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={handleSendEmailLink}
-                      disabled={isAuthBusy || supabaseConfigurationReady === false}
-                      className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
-                    >
-                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Enviar link seguro por e-mail'}
                     </button>
                   </form>
                 </div>
