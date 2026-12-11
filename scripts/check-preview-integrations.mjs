@@ -15,6 +15,16 @@ function pass(message) {
   console.info(`[preview-integrations] OK: ${message}`);
 }
 
+function normalizeWebhookUrl(value) {
+  let result = value;
+  while (result.endsWith('/')) result = result.slice(0, -1);
+  return result;
+}
+
+function hasWhitespace(value) {
+  return Array.from(value).some((character) => character.trim() === '');
+}
+
 function projectRefFromUrl(value) {
   try {
     const url = new URL(value);
@@ -103,7 +113,7 @@ async function main() {
   }
 
   const webhook = webhooks.find((item) =>
-    typeof item?.url === 'string' && item.url.replace(/\\/+$/, '') === EXPECTED_WEBHOOK_URL
+    typeof item?.url === 'string' && normalizeWebhookUrl(item.url) === EXPECTED_WEBHOOK_URL
   );
   if (!webhook) {
     fail('The expected Sandbox webhook URL is not registered in the authenticated Asaas account.');
@@ -124,7 +134,7 @@ async function main() {
   pass('Asaas Sandbox webhook exists, is enabled, has an active queue, API v3, sequential delivery, and required events.');
 
   const webhookToken = process.env.ASAAS_WEBHOOK_TOKEN || '';
-  if (webhookToken.length < 32 || webhookToken.length > 255 || /\\s/.test(webhookToken) || webhookToken === asaasKey) {
+  if (webhookToken.length < 32 || webhookToken.length > 255 || hasWhitespace(webhookToken) || webhookToken === asaasKey) {
     fail('The webhook auth token is missing, too short, contains whitespace, or reuses the Asaas API key.');
     return;
   }
