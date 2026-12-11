@@ -1082,4 +1082,29 @@ describe('App.tsx - 100% Cobertura Total', () => {
     window.history.replaceState({}, '', '/');
   });
 
+  it('respeita o intervalo retornado pelo Supabase e impede reenvio repetido', async () => {
+    window.history.replaceState({}, '', '/?login=1');
+    mockSupabaseAuth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: { message: 'For security purposes, you can only request this after 49 seconds.' },
+    } as any);
+    render(<App />);
+
+    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
+    fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\\.com\\.br/i), {
+      target: { value: 'faustoefiscal@gmail.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Por segurança, aguarde 49 segundos antes de solicitar outro link.',
+    );
+    expect(await screen.findByRole('button', { name: /AGUARDE 49s/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: /AGUARDE 49s/i }));
+    expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledTimes(1);
+
+    window.history.replaceState({}, '', '/');
+  });
+
 });

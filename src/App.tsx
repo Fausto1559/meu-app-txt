@@ -739,7 +739,7 @@ export default function App() {
       if (error) {
         const providerMessage = error.message || '';
         if (/rate.?limit|too many emails|over_email_send_rate_limit|security purposes/i.test(providerMessage)) {
-          const secondsMatch = providerMessage.match(/(?:after|in)\\s+(\\d+)\\s+seconds?/i);
+          const secondsMatch = providerMessage.match(/(?:after|in)\s+(\d+)\s+seconds?/i);
           const waitSeconds = Math.max(1, Math.min(300, Number(secondsMatch?.[1]) || AUTH_OTP_COOLDOWN_SECONDS));
           setAuthCooldownEmail(email);
           setAuthCooldownUntil(Date.now() + waitSeconds * 1000);
