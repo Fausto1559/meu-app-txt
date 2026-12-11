@@ -139,7 +139,8 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/customers', expect.anything());
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/payments', expect.anything());
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/subscriptions', expect.anything());
-  })
+  });
+
   it('verifies the webhook token against the current deployment without persisting an event', async () => {
     const res = createResponse();
     await handler({ method: 'GET', headers: {} } as any, res as any);
@@ -189,5 +190,4 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
   });
-;
 });
