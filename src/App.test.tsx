@@ -1091,7 +1091,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
-    fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\\.com\\.br/i), {
+    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
       target: { value: 'faustoefiscal@gmail.com' },
     });
     fireEvent.click(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i }));
