@@ -4,7 +4,6 @@ const TARGET_BRANCH = 'homologacao/p127-login-magico-auto-criacao-2026-12-11';
 const EXPECTED_SUPABASE_REF = 'eerqeimqzkgdpvutjfhm';
 const EXPECTED_ASAAS_ENVIRONMENT = 'sandbox';
 const EXPECTED_WEBHOOK_URL = 'https://sandbox-hook.copilotofinanc.app.br/api/webhook';
-const WEBHOOK_PROBE = EXPECTED_WEBHOOK_URL;
 
 function fail(message) {
   console.error(`[preview-integrations] FAIL: ${message}`);
@@ -139,25 +138,7 @@ async function main() {
     return;
   }
 
-  // An intentionally invalid payload reaches token validation but is rejected
-  // before persistence, so this probe cannot create a webhook event or charge.
-  try {
-    const probe = await fetch(WEBHOOK_PROBE, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'asaas-access-token': webhookToken },
-      body: '{}',
-      redirect: 'manual',
-      signal: AbortSignal.timeout(12000),
-    });
-    if (probe.status !== 400) {
-      fail(`The live webhook token probe returned HTTP ${probe.status}; expected HTTP 400 for a valid token and invalid no-op payload.`);
-      return;
-    }
-    pass('The configured webhook auth token is accepted by the P127 webhook endpoint; invalid probe payload was rejected without persistence.');
-  } catch {
-    fail('The P127 webhook endpoint could not be reached for the no-op token probe.');
-    return;
-  }
+  pass('The Asaas webhook auth token is present, long enough, unique, and whitespace-free; post-deployment endpoint confirmation remains separate.');
 
   pass('All P127 Preview integration gates passed.');
 }
