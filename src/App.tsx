@@ -110,6 +110,7 @@ export const STORAGE_KEY_TRIAL_START = 'copiloto_financeiro_trial_start_v1';
 export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
 const AUTH_LINK_NOTICE = 'Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.';
+const AUTH_OTP_COOLDOWN_SECONDS = 60;
 
 const LGPD_CONSENT_STORAGE_KEY_PREFIX = 'copiloto_lgpd_consent_v1:';
 const LEGACY_LGPD_CONSENT_STORAGE_KEY = 'copiloto_lgpd_consent_v1';
@@ -168,11 +169,37 @@ export default function App() {
   const [isAuthBusy, setIsAuthBusy] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authCooldownEmail, setAuthCooldownEmail] = useState<string | null>(null);
+  const [authCooldownUntil, setAuthCooldownUntil] = useState<number | null>(null);
+  const [authCooldownSeconds, setAuthCooldownSeconds] = useState(0);
   const [loginEmail, setLoginEmail] = useState<string>('');
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
   const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
   const [subscriptionCancellationError, setSubscriptionCancellationError] = useState<string | null>(null);
   const activeAuthUserIdRef = useRef<string | null>(null);
+  const authCooldownActive =
+    authCooldownEmail === loginEmail.trim().toLowerCase() && authCooldownSeconds > 0;
+
+  useEffect(() => {
+    if (!authCooldownEmail || !authCooldownUntil) {
+      setAuthCooldownSeconds(0);
+      return;
+    }
+
+    const refreshCooldown = () => {
+      const remaining = Math.max(0, Math.ceil((authCooldownUntil - Date.now()) / 1000));
+      setAuthCooldownSeconds(remaining);
+      if (remaining === 0) {
+        setAuthCooldownEmail(null);
+        setAuthCooldownUntil(null);
+      }
+    };
+
+    refreshCooldown();
+    const timer = window.setInterval(refreshCooldown, 1000);
+    return () => window.clearInterval(timer);
+  }, [authCooldownEmail, authCooldownUntil]);
+
   // ?login=1 abre a tela de autenticação mesmo quando já existe uma sessão salva.
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -692,6 +719,10 @@ export default function App() {
       setAuthError('Informe seu e-mail para receber o link de acesso.');
       return;
     }
+    if (authCooldownEmail === email && authCooldownSeconds > 0) {
+      setAuthError(`Por segurança, aguarde ${authCooldownSeconds} segundos antes de solicitar outro link.`);
+      return;
+    }
 
     setIsAuthBusy(true);
     try {
@@ -705,7 +736,19 @@ export default function App() {
           emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
         },
       });
-      if (error) throw error;
+      if (error) {
+        const providerMessage = error.message || '';
+        if (/rate.?limit|too many emails|over_email_send_rate_limit|security purposes/i.test(providerMessage)) {
+          const secondsMatch = providerMessage.match(/(?:after|in)\\s+(\\d+)\\s+seconds?/i);
+          const waitSeconds = Math.max(1, Math.min(300, Number(secondsMatch?.[1]) || AUTH_OTP_COOLDOWN_SECONDS));
+          setAuthCooldownEmail(email);
+          setAuthCooldownUntil(Date.now() + waitSeconds * 1000);
+          throw new Error(`Por segurança, aguarde ${waitSeconds} segundos antes de solicitar outro link.`);
+        }
+        throw error;
+      }
+      setAuthCooldownEmail(email);
+      setAuthCooldownUntil(Date.now() + AUTH_OTP_COOLDOWN_SECONDS * 1000);
       setAuthNotice(AUTH_LINK_NOTICE);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
@@ -1532,6 +1575,12 @@ export default function App() {
                       <p className="text-xs leading-relaxed text-slate-300">{AUTH_LINK_NOTICE}</p>
                     )}
 
+                    {authCooldownActive && (
+                      <p className="text-xs leading-relaxed text-amber-200">
+                        Por segurança, aguarde {authCooldownSeconds} segundos antes de solicitar outro link.
+                      </p>
+                    )}
+
                     {supabaseConfigurationReady === false && (
                       <p role="alert" className="text-xs text-rose-300">
                         Configuração do Supabase ausente ou inválida neste Preview. O login por e-mail e a sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
@@ -1541,10 +1590,10 @@ export default function App() {
 
                     <button
                       type="submit"
-                      disabled={isAuthBusy || supabaseConfigurationReady === false}
+                      disabled={isAuthBusy || supabaseConfigurationReady === false || authCooldownActive}
                       className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
                     >
-                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Enviar link seguro por e-mail'}
+                      {isAuthBusy ? 'ENVIANDO LINK...' : authCooldownActive ? `AGUARDE ${authCooldownSeconds}s` : 'Enviar link seguro por e-mail'}
                     </button>
                   </form>
                 </div>

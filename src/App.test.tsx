@@ -1075,6 +1075,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(mockSupabaseAuth.signInWithPassword).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AGUARDE 60s/i })).toBeDisabled();
+    expect(screen.getByText(/Por segurança, aguarde 60 segundos antes de solicitar outro link/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');
