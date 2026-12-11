@@ -23,7 +23,7 @@ describe('public merchant disclosure', () => {
     expect(result.ready).toBe(true);
     expect(result.missingFields).toEqual([]);
     expect(result.merchant?.legalName).toBe('Empresa Exemplo Ltda.');
-    expect(result.merchant?.taxId).toBe('12.345.678/0001-90');
+    expect(result.merchant?.taxId).toBe('529.982.247-25');
     expect(CURRENT_CONTRACT_VERSION).toBe('2026-12-10-v1');
   });
 
