@@ -1,8 +1,8 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-09",
-  "note": "CI file allowlist only. Read-only reconciliation confirms the cancellation-entitlement SQL is recorded as applied in the homologation project's remote migration registry under version 20261209185050. This guard does not connect to Supabase or execute SQL.",
+  "verifiedAgainstDatabaseOn": "2026-12-11",
+  "note": "CI file allowlist reconciled with the Supabase Homologation registry on 2026-12-11. The guard does not connect to Supabase or execute SQL.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -113,6 +113,16 @@
       "version": "20261209185050",
       "name": "preserve_paid_access_after_asaas_subscription_cancel",
       "filename": "20261209185050_preserve_paid_access_after_asaas_subscription_cancel.sql"
+    },
+    {
+      "version": "20261210143832",
+      "name": "create_per_user_settings_with_rls",
+      "filename": "20261210143832_create_per_user_settings_with_rls.sql"
+    },
+    {
+      "version": "20261211221636",
+      "name": "revoke_excess_per_user_settings_privileges",
+      "filename": "20261211221636_revoke_excess_per_user_settings_privileges.sql"
     }
   ]
 }

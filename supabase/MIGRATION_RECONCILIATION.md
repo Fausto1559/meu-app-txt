@@ -61,3 +61,20 @@ The original SQL source is now represented in the active homologation migration 
 The manifest date and filename/version allowlist were reconciled against the Homologation registry on 2026-12-09. The CI check remains a repository-only guard and does not connect to Supabase or apply migrations.
 
 Production remains a separate history and was not modified. No blanket `supabase db push` was used. Earlier paragraphs are retained as historical evidence and describe the earlier 2026-12-06 state.
+
+## Homologation P.E.R. settings hardening — 2026-12-11
+
+The homologation registry was reconciled with the existing migration
+`20261210143832_create_per_user_settings_with_rls`, which had been applied
+remotely but was missing from the active P127 branch and its CI allowlist.
+
+A follow-up migration, `20261211221636_revoke_excess_per_user_settings_privileges`,
+was applied to the Homologation project. It revokes all table privileges from
+`public`, `anon`, and `authenticated`, then grants only SELECT, INSERT, and
+UPDATE to `authenticated`. The existing row-level security policy continues
+to restrict those operations to the authenticated user's own `user_id`.
+A read-only privilege check after application confirmed SELECT/INSERT/UPDATE
+true and DELETE/TRUNCATE/TRIGGER/REFERENCES false for `authenticated`.
+
+Production project `genbxhvhmrgyflptnrpi` was not modified. No production
+migration, deployment, DNS, secret, credential, or billing change was made.

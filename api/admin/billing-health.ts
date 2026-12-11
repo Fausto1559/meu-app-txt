@@ -97,6 +97,82 @@ function diagnoseAsaasFailure(error: unknown): HealthCheck {
   };
 }
 
+async function verifyWebhookToken(): Promise<HealthCheck> {
+  const token = process.env.ASAAS_WEBHOOK_TOKEN || '';
+  const apiKey = process.env.ASAAS_API_KEY || '';
+  if (!token) {
+    return {
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_MISSING',
+      detail: 'ASAAS_WEBHOOK_TOKEN não está disponível neste deployment Preview.',
+      httpStatus: null,
+    };
+  }
+  if (token.length < 32 || token.length > 255 || token !== token.trim() ||
+      Array.from(token).some((character) => character.trim() === '') || token === apiKey) {
+    return {
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_INVALID',
+      detail: 'O token do webhook não atende aos requisitos de tamanho, formato e separação da chave API.',
+      httpStatus: null,
+    };
+  }
+
+  const deploymentHost = process.env.VERCEL_URL;
+  if (!deploymentHost) {
+    return {
+      ok: false,
+      code: 'WEBHOOK_ENDPOINT_UNAVAILABLE',
+      detail: 'A URL interna desta implantação não está disponível para validar o webhook.',
+      httpStatus: null,
+    };
+  }
+
+  try {
+    const endpoint = new URL('/api/webhook', `https://${deploymentHost}`);
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'asaas-access-token': token,
+      },
+      body: '{}',
+      redirect: 'manual',
+      signal: AbortSignal.timeout(10000),
+    });
+
+    if (response.status === 400) {
+      return {
+        ok: true,
+        code: 'ASAAS_WEBHOOK_TOKEN_OK',
+        detail: 'O token foi aceito pelo endpoint desta implantação; o payload de teste inválido foi recusado antes de gravar qualquer evento.',
+        httpStatus: 400,
+      };
+    }
+    if (response.status === 401) {
+      return {
+        ok: false,
+        code: 'ASAAS_WEBHOOK_TOKEN_REJECTED',
+        detail: 'O endpoint recusou o token configurado. A credencial do webhook não corresponde à usada pelo runtime.',
+        httpStatus: 401,
+      };
+    }
+    return {
+      ok: false,
+      code: 'ASAAS_WEBHOOK_PROBE_UNEXPECTED',
+      detail: `O endpoint do webhook respondeu HTTP ${response.status}; era esperado HTTP 400 para um payload inválido autenticado.`,
+      httpStatus: response.status,
+    };
+  } catch {
+    return {
+      ok: false,
+      code: 'ASAAS_WEBHOOK_PROBE_NETWORK_ERROR',
+      detail: 'Não foi possível alcançar o endpoint interno do webhook para validar o token.',
+      httpStatus: null,
+    };
+  }
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -178,6 +254,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       httpStatus: checks.asaas.httpStatus ?? null,
     }));
   }
+
+  checks.webhook = await verifyWebhookToken();
 
   return res.status(200).json({
     ok: Object.values(checks).every((check) => check.ok),

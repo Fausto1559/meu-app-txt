@@ -201,7 +201,7 @@ function createCustomerRecoverySupabase() {
   return { supabase, calls, getStoredCustomerId: () => storedCustomerId };
 }
 
-describe('POST /api/billing/checkout', () => {
+describe('GET/POST /api/billing/checkout', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetAuthenticatedUser.mockResolvedValue(null);
@@ -213,14 +213,60 @@ describe('POST /api/billing/checkout', () => {
     vi.unstubAllEnvs();
   });
 
-  it('rejects methods other than POST before authenticating', async () => {
+  it('returns the public supplier identity and contract version without requiring a session', async () => {
     const req = { method: 'GET', headers: {} } as any;
     const res = createResponse();
 
     await handler(req, res);
 
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      ok: true,
+      ready: true,
+      missingFields: [],
+      merchant: {
+        legalName: 'Empresa Teste Ltda.',
+        taxId: '529.982.247-25',
+        address: 'Rua Teste, 100, Centro, São Paulo/SP, CEP 01000-000',
+        contactEmail: 'juridico@example.com',
+        supportContact: 'WhatsApp (11) 99999-9999',
+      },
+      contractVersion: '2026-12-10-v1',
+    });
+    expect(res.headers['Cache-Control']).toBe('no-store, max-age=0');
+    expect(mockGetAuthenticatedUser).not.toHaveBeenCalled();
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+  });
+
+  it('returns missing supplier fields without inventing a legal identity', async () => {
+    mockGetMerchantDisclosure.mockReturnValue({
+      ready: false,
+      merchant: null,
+      missingFields: ['CPF ou CNPJ válido do fornecedor'],
+    } as any);
+    const req = { method: 'GET', headers: {} } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      ok: true,
+      ready: false,
+      merchant: null,
+      missingFields: ['CPF ou CNPJ válido do fornecedor'],
+    });
+    expect(mockGetAuthenticatedUser).not.toHaveBeenCalled();
+  });
+
+  it('rejects methods other than GET or POST before authenticating', async () => {
+    const req = { method: 'DELETE', headers: {} } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
     expect(res.statusCode).toBe(405);
-    expect(res.headers.Allow).toBe('POST');
+    expect(res.headers.Allow).toBe('GET, POST');
     expect(mockGetAuthenticatedUser).not.toHaveBeenCalled();
   });
 
@@ -399,6 +445,41 @@ describe('POST /api/billing/checkout', () => {
       error: 'Informe nome e CPF/CNPJ válidos para o cadastro de cobrança.',
     });
     expect(from).not.toHaveBeenCalled();
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+  });
+
+  it('rejects checkout unless the user accepted the exact current contract version', async () => {
+    const from = vi.fn();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: { from },
+      user: {
+        id: 'user-contract-consent-001',
+        email: 'contract-consent@example.com',
+        created_at: '2026-11-24T00:00:00.000Z',
+      },
+    });
+
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial',
+        billingType: 'PIX',
+        customerName: 'Cliente Teste',
+        cpfCnpj: '52998224725',
+        contractAccepted: false,
+        contractVersion: 'old-contract-version',
+      },
+    } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      ok: false,
+      error: 'Leia e aceite a versão vigente do resumo contratual antes de contratar.',
+    });
     expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
 

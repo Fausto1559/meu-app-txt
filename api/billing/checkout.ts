@@ -14,7 +14,7 @@ type PlanKey = keyof typeof PLANS;
 type BillingType = 'PIX' | 'BOLETO';
 
 // Runtime marker makes the deployed function revision verifiable independently of the frontend bundle.
-const CHECKOUT_RUNTIME_REVISION = 'checkout-reconcile-2026-11-30-v2';
+const CHECKOUT_RUNTIME_REVISION = 'checkout-merchant-disclosure-2026-12-11-v1';
 
 function sendError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -82,8 +82,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
+  if (req.method === 'GET') {
+    const disclosure = getMerchantDisclosure();
+    return res.status(200).json({
+      ok: true,
+      ...disclosure,
+      contractVersion: CURRENT_CONTRACT_VERSION,
+    });
+  }
+
   if (req.method !== 'POST') {
-    res.setHeader('Allow', 'POST');
+    res.setHeader('Allow', 'GET, POST');
     return sendError(res, 405, 'Method Not Allowed');
   }
 

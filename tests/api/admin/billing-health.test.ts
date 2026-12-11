@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockRequireAdmin, mockGetAdminSupabase, mockAsaasRequest, mockGetAsaasEnvironment } = vi.hoisted(() => ({
   mockRequireAdmin: vi.fn(),
@@ -42,6 +42,10 @@ function setupSupabase() {
 describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VERCEL_URL', 'p127-preview.example.vercel.app');
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '0123456789abcdef0123456789abcdef');
+    vi.stubEnv('ASAAS_API_KEY', '$aact_hmlg_test_key');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 400 })));
     mockRequireAdmin.mockResolvedValue({ userId: 'owner-test', role: 'owner' });
     mockGetAsaasEnvironment.mockReturnValue('sandbox');
     setupSupabase();
@@ -135,5 +139,55 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/customers', expect.anything());
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/payments', expect.anything());
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/subscriptions', expect.anything());
+  });
+
+  it('verifies the webhook token against the current deployment without persisting an event', async () => {
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: true,
+      code: 'ASAAS_WEBHOOK_TOKEN_OK',
+      httpStatus: 400,
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      new URL('https://p127-preview.example.vercel.app/api/webhook'),
+      expect.objectContaining({
+        method: 'POST',
+        body: '{}',
+        redirect: 'manual',
+      }),
+    );
+    expect(JSON.stringify(res.body)).not.toContain('0123456789abcdef0123456789abcdef');
+  });
+
+  it('reports a rejected webhook token without exposing it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 401 })));
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_REJECTED',
+      httpStatus: 401,
+    });
+    expect(JSON.stringify(res.body)).not.toContain('0123456789abcdef0123456789abcdef');
+  });
+
+  it('fails closed when the webhook token is missing', async () => {
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '');
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_MISSING',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 });
