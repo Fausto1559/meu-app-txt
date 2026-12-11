@@ -1076,7 +1076,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /AGUARDE [0-9]+s/i })).toBeDisabled();
-    expect(screen.getByText(/Por segurança, aguarde \\d+ segundos antes de solicitar outro link/i)).toBeInTheDocument();
+    expect(screen.getByText(/Por segurança, aguarde [0-9]+ segundos antes de solicitar outro link/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');
