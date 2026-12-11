@@ -284,7 +284,8 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
       ['Situação da assinatura', describeSubscriptionStatus(subscription.status)],
       ['Situação no Asaas', subscription.gatewayStatus || 'Não consultada'],
       ['Forma de pagamento', subscription.payment?.billingType || subscription.billingType || 'Não informado'],
-      ['Vencimento da cobrança', formatSubscriptionDate(subscription.payment?.dueDate || subscription.nextDueDate)],
+      ['Vencimento da cobrança', formatSubscriptionDate(subscription.payment?.dueDate)],
+      ['Próximo ciclo da assinatura', formatSubscriptionDate(subscription.gatewayNextDueDate)],
       ['Situação do pagamento', paymentStatus],
       ['Valor da última cobrança', subscription.payment ? formatBRL(Number(subscription.payment.value)) : 'Não registrada'],
       ['Data do pagamento', formatSubscriptionDate(subscription.payment?.paymentDate)],
@@ -1169,7 +1170,11 @@ export const ReportsSection: React.FC<ReportsSectionProps> = ({
                   </tr>
                   <tr>
                     <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Vencimento da cobrança</th>
-                    <td className="px-3 py-2.5 text-slate-100">{formatSubscriptionDate(subscription.payment?.dueDate || subscription.nextDueDate)}</td>
+                    <td className="px-3 py-2.5 text-slate-100">{formatSubscriptionDate(subscription.payment?.dueDate)}</td>
+                  </tr>
+                  <tr>
+                    <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Próximo ciclo da assinatura</th>
+                    <td className="px-3 py-2.5 text-slate-100">{formatSubscriptionDate(subscription.gatewayNextDueDate)}</td>
                   </tr>
                   <tr>
                     <th className="bg-[#0b1120] px-3 py-2.5 font-medium text-slate-400">Valor da última cobrança</th>

@@ -2210,6 +2210,36 @@ export default function App() {
                     <p className="mt-1 text-[11px] text-slate-400">De {new Date(trialStartMs).toLocaleDateString('pt-BR')} até {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>
                   </div>
                 </div>
+                {subscriptionDetails && (
+                  <div aria-label="Datas e situação da assinatura" className="mt-3 grid grid-cols-1 gap-2 rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3 text-xs sm:grid-cols-3">
+                    <div>
+                      <p className="text-slate-400">Vencimento da cobrança</p>
+                      <p className="mt-1 font-bold text-white">
+                        {subscriptionDetails.payment?.dueDate
+                          ? new Date(subscriptionDetails.payment.dueDate + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+                          : 'Nenhuma cobrança emitida'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-400">Próximo ciclo da assinatura</p>
+                      <p className="mt-1 font-bold text-white">
+                        {subscriptionDetails.gatewayNextDueDate
+                          ? new Date(subscriptionDetails.gatewayNextDueDate + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+                          : 'Não confirmado pelo Asaas'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-slate-400">Situação da cobrança</p>
+                      <p className={['confirmed', 'received'].includes((subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || '').toLowerCase()) ? 'mt-1 font-bold text-emerald-300' : 'mt-1 font-bold text-amber-300'}>
+                        {['confirmed', 'received'].includes((subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || '').toLowerCase())
+                          ? 'Recebida'
+                          : (subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || '').toLowerCase() === 'pending'
+                            ? 'Pendente'
+                            : subscriptionDetails.payment?.gatewayStatus || subscriptionDetails.payment?.status || 'Aguardando cobrança'}
+                      </p>
+                    </div>
+                  </div>
+                )}
                 <p className="mt-3 text-[11px] leading-relaxed text-slate-300">Estas informações vêm da validação da sua conta e permanecem visíveis nesta tela, sem iniciar contratação ou cobrança.</p>
               </section>
 
