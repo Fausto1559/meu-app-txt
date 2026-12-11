@@ -903,7 +903,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Receber link de acesso por e-mail/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Criar conta' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Esqueci minha senha' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Senhas verificadas contra vazamentos conhecidos/i)).not.toBeInTheDocument();
@@ -1045,7 +1045,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
 
-  it('envia link mágico sem criar conta e mantém o login por senha sem exibir cadastro', async () => {
+  it('envia link de acesso por e-mail e mantém o login por senha para contas existentes', async () => {
     window.history.replaceState({}, '', '/?login=1');
     render(<App />);
 
@@ -1056,19 +1056,19 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\.com\.br/i), {
       target: { value: 'faustoefiscal@gmail.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Receber link de acesso por e-mail/i }));
 
     await waitFor(() => {
       expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledWith({
         email: 'faustoefiscal@gmail.com',
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
           emailRedirectTo: window.location.origin,
         },
       });
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Link de acesso enviado/i);
+    expect(screen.getByRole('status')).toHaveTextContent(/Enviaremos um link seguro/i);
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
