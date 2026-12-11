@@ -3394,9 +3394,17 @@ export default function App() {
                     </div>
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="text-slate-400">Vencimento da cobrança</span>
-                      <strong className="text-white">{(subscriptionDetails.payment?.dueDate || subscriptionDetails.nextDueDate)
-                        ? new Date((subscriptionDetails.payment?.dueDate || subscriptionDetails.nextDueDate || '') + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
-                        : 'Não informado'}</strong>
+                      <strong className="text-white">{subscriptionDetails.payment?.dueDate
+                        ? new Date(subscriptionDetails.payment.dueDate + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+                        : 'Nenhuma cobrança emitida'}</strong>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <span className="text-slate-400">Próximo ciclo da assinatura</span>
+                      <strong className="text-white">
+                        {subscriptionDetails.gatewayNextDueDate
+                          ? new Date(subscriptionDetails.gatewayNextDueDate + 'T00:00:00Z').toLocaleDateString('pt-BR', { timeZone: 'UTC' })
+                          : 'Não confirmado pelo Asaas'}
+                      </strong>
                     </div>
                     <div className="flex flex-wrap justify-between gap-2">
                       <span className="text-slate-400">Situação do pagamento</span>

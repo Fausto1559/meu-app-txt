@@ -141,6 +141,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
 
         let gatewayStatus: string | null = null;
+        let gatewayNextDueDate: string | null = null;
         let gatewayPaymentStatus: string | null = null;
         let gatewayPaymentDate: string | null = null;
         let gatewayInvoiceUrl: string | null = null;
@@ -148,10 +149,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Se o Asaas estiver indisponível, os dados locais continuam visíveis.
         if (subscription.provider_subscription_id) {
           try {
-            const remoteSubscription = await asaasRequest<{ status?: string }>(
-              `/subscriptions/${encodeURIComponent(subscription.provider_subscription_id)}`,
+            const remoteSubscription = await asaasRequest<{ status?: string; nextDueDate?: string }>(
+              \`/subscriptions/\${encodeURIComponent(subscription.provider_subscription_id)}\`,
             );
             gatewayStatus = remoteSubscription.status || null;
+            const candidateNextDueDate = remoteSubscription.nextDueDate || '';
+            if (/^\d{4}-\d{2}-\d{2}$/.test(candidateNextDueDate) &&
+                Number.isFinite(Date.parse(candidateNextDueDate))) {
+              gatewayNextDueDate = candidateNextDueDate;
+            }
           } catch (error) {
             console.warn('Consulta de leitura da assinatura no Asaas indisponível:', error instanceof Error ? error.message : 'erro desconhecido');
           }
@@ -186,6 +192,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ? subscription.metadata.accessEndsAt
             : null,
           gatewayStatus,
+          gatewayNextDueDate,
           value: subscription.value,
           billingType: subscription.billing_type,
           nextDueDate: subscription.next_due_date,

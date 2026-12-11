@@ -54,6 +54,7 @@ export interface SubscriptionReportDetails {
   currentPeriodEnd?: string | null;
   accessEndsAt?: string | null;
   gatewayStatus: string | null;
+  gatewayNextDueDate?: string | null;
   createdAt: string | null;
   value: number;
   billingType: string | null;

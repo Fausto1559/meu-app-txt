@@ -135,11 +135,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
               status: 'active',
               value: 19.9,
               billingType: 'PIX',
-              nextDueDate: '2026-12-19',
+              nextDueDate: '2027-01-19',
+              gatewayNextDueDate: '2027-02-19',
               currentPeriodEnd: '2027-01-19T00:00:00.000Z',
               gatewayStatus: 'ACTIVE',
               providerSubscriptionId: 'sub-test-1',
-              payment: { status: 'received', gatewayStatus: 'RECEIVED', value: 19.9, billingType: 'PIX', dueDate: '2026-12-19', paymentDate: '2026-12-04', invoiceUrl: null, providerPaymentId: 'pay-test-1' },
+              payment: { status: 'pending', gatewayStatus: 'PENDING', value: 19.9, billingType: 'PIX', dueDate: '2027-01-19', paymentDate: null, invoiceUrl: null, providerPaymentId: 'pay-test-1' },
             },
           },
         }) };
@@ -157,8 +158,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(within(screen.getByRole('main', { name: 'Escolha seu plano' })).getByText('Essencial Básico')).toBeInTheDocument();
     expect(screen.getByText('Dia 21/30 · Restam 10 dias')).toBeInTheDocument();
     expect(screen.getByText('De ' + new Date(trialStartedAt).toLocaleDateString('pt-BR') + ' até ' + new Date(trialEndsAt).toLocaleDateString('pt-BR'))).toBeInTheDocument();
-    expect(screen.getByText(/O pagamento consta como confirmado/)).toBeInTheDocument();
-    expect(screen.getByText(/19\/01\/2027/)).toBeInTheDocument();
+    expect(screen.queryByText(/O pagamento consta como confirmado/)).not.toBeInTheDocument();
+    expect(screen.getByText('Vencimento da cobrança')).toBeInTheDocument();
+    expect(screen.getAllByText(/19\/01\/2027/).length).toBeGreaterThan(0);
+    expect(screen.getByText('Próximo ciclo da assinatura')).toBeInTheDocument();
+    expect(screen.getByText('19/02/2027')).toBeInTheDocument();
+    expect(screen.getByText('Pendente')).toBeInTheDocument();
     const activePlanButtons = within(screen.getByRole('main', { name: 'Escolha seu plano' })).getAllByRole('button', { name: 'Assinatura já ativa' });
     expect(activePlanButtons).toHaveLength(3);
     activePlanButtons.forEach((button) => expect(button).toBeDisabled());

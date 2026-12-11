@@ -498,10 +498,35 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                   ? <div className="text-xs text-slate-400">Nenhum cliente retornado.</div>
                   : (asaasAuditResult.remote.customers).map((item: any) => (
                     <div key={item.id} className="text-xs text-slate-300 font-mono break-all">
-                      {item.id} · referência exata: {item.externalReferenceMatches ? 'sim' : 'não'} · e-mail correspondente: {item.emailMatches ? 'sim' : 'não'}
+                      <div className="font-mono break-all">{item.id}</div>
+                      <div className="text-slate-400">
+                        {item.localLinked
+                          ? 'Vínculo local confirmado'
+                          : item.externalReferenceMatches
+                            ? 'Referência exata do usuário'
+                            : item.emailMatches
+                              ? 'Mesmo e-mail, mas sem referência exata · não vinculado automaticamente'
+                              : 'Sem correspondência exata'}
+                      </div>
+                      <div className="text-slate-400">
+                        Assinaturas: {Number(item.subscriptionCount ?? 0)} ({Number(item.activeSubscriptionCount ?? 0)} ativa(s)) ·
+                        Cobranças: {Number(item.paymentCount ?? 0)} ({Number(item.paidPaymentCount ?? 0)} paga(s))
+                      </div>
+                      <div className="text-slate-500">
+                        Status das cobranças: {(item.paymentStatuses || []).join(', ') || 'nenhum retornado'} ·
+                        Busca completa: {item.relatedSearchComplete === false ? 'não' : 'sim'}
+                      </div>
                     </div>
                   ))}
               </div>
+              {(asaasAuditResult.remote?.customers || []).some((item: any) =>
+                item.emailMatches && !item.externalReferenceMatches && !item.localLinked
+              ) && (
+                <div role="status" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-100">
+                  Há cadastro(s) encontrado(s) somente pelo e-mail, sem referência exata nem vínculo local.
+                  A auditoria mostra assinaturas e cobranças associadas, mas não faz associação nem exclusão automática por coincidência de e-mail.
+                </div>
+              )}
               <div className="space-y-2">
                 <div className="text-xs font-semibold text-slate-300">Assinaturas</div>
                 {(asaasAuditResult.remote?.subscriptions || []).length === 0

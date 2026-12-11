@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { requireAdmin } from '../_lib/adminAuth.js';
 import { getAdminSupabase } from '../_lib/adminSupabase.js';
 import { asaasRequest, getAsaasEnvironment } from '../_lib/asaas.js';
+import { summarizeAsaasCustomerRelationship } from '../_lib/asaasAuditCustomerSummary.js';
 
 type AsaasList<T> = { data?: T[]; totalCount?: number };
 type AsaasCustomer = {
@@ -201,11 +202,34 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  const safeCustomers = [...customers.values()].map(item => ({
-    id: item.id ?? null,
-    externalReferenceMatches: item.externalReference === userId,
-    emailMatches: (item.email ?? '').toLowerCase() === email,
-  }));
+  const subscriptionQueriesByCustomer = new Map(relatedSubscriptionQueries.map(item => [item.customerId, item]));
+  const paymentQueriesByCustomer = new Map(relatedPaymentQueries.map(item => [item.customerId, item]));
+  const safeCustomers = [...customers.values()].map(item => {
+    const customerId = item.id ?? '';
+    const subscriptionQuery = subscriptionQueriesByCustomer.get(customerId);
+    const paymentQuery = paymentQueriesByCustomer.get(customerId);
+    const subscriptionList = subscriptionQuery?.result.ok ? subscriptionQuery.result.result : null;
+    const paymentList = paymentQuery?.result.ok ? paymentQuery.result.result : null;
+    const subscriptionsForCustomer = subscriptionList?.data ?? [];
+    const paymentsForCustomer = paymentList?.data ?? [];
+    const summary = summarizeAsaasCustomerRelationship({
+      customer: item,
+      subscriptions: subscriptionsForCustomer,
+      payments: paymentsForCustomer,
+      userId,
+      email,
+      localCustomerId: localCustomerResult.data?.provider_customer_id ?? null,
+    });
+    const subscriptionSearchComplete = Boolean(subscriptionList) &&
+      (typeof subscriptionList?.totalCount === 'number'
+        ? subscriptionList.totalCount <= subscriptionsForCustomer.length
+        : subscriptionsForCustomer.length < 100);
+    const paymentSearchComplete = Boolean(paymentList) &&
+      (typeof paymentList?.totalCount === 'number'
+        ? paymentList.totalCount <= paymentsForCustomer.length
+        : paymentsForCustomer.length < 100);
+    return { ...summary, relatedSearchComplete: subscriptionSearchComplete && paymentSearchComplete };
+  });
   const safeSubscriptions = [...subscriptions.values()].map(item => ({
     id: item.id ?? null,
     customerId: item.customer ?? null,
@@ -284,8 +308,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       subscriptions: safeSubscriptions,
       payments: safePayments,
       incompleteSearches: [
-        ...relatedSubscriptionQueries.filter(item => !item.result.ok).map(item => `subscriptions_by_customer:${item.customerId}`),
-        ...relatedPaymentQueries.filter(item => !item.result.ok).map(item => `payments_by_customer:${item.customerId}`),
+        ...relatedSubscriptionQueries.filter(item => !item.result.ok ||
+          (typeof item.result.result.totalCount === 'number'
+            ? item.result.result.totalCount > (item.result.result.data ?? []).length
+            : (item.result.result.data ?? []).length >= 100),
+        ).map(item => `subscriptions_by_customer:${item.customerId}`),
+        ...relatedPaymentQueries.filter(item => !item.result.ok ||
+          (typeof item.result.result.totalCount === 'number'
+            ? item.result.result.totalCount > (item.result.result.data ?? []).length
+            : (item.result.result.data ?? []).length >= 100),
+        ).map(item => `payments_by_customer:${item.customerId}`),
         ...relatedSubscriptionPaymentQueries.filter(item => !item.result.ok).map(item => `payments_by_subscription:${item.subscriptionId}`),
       ],
       listLimitPerQuery: 100,
