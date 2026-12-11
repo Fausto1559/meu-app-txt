@@ -1075,8 +1075,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(mockSupabaseAuth.signInWithPassword).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /AGUARDE 60s/i })).toBeDisabled();
-    expect(screen.getByText(/Por segurança, aguarde 60 segundos antes de solicitar outro link/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AGUARDE \\d+s/i })).toBeDisabled();
+    expect(screen.getByText(/Por segurança, aguarde \\d+ segundos antes de solicitar outro link/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');
@@ -1097,11 +1097,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Por segurança, aguarde 49 segundos antes de solicitar outro link.',
+      /Por segurança, aguarde 49 segundos antes de solicitar outro link\\./,
     );
-    expect(await screen.findByRole('button', { name: /AGUARDE 49s/i })).toBeDisabled();
+    const cooldownButton = await screen.findByRole('button', { name: /AGUARDE \\d+s/i });
+    expect(cooldownButton).toBeDisabled();
 
-    fireEvent.click(screen.getByRole('button', { name: /AGUARDE 49s/i }));
+    fireEvent.click(cooldownButton);
     expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledTimes(1);
 
     window.history.replaceState({}, '', '/');

@@ -743,12 +743,14 @@ export default function App() {
           const waitSeconds = Math.max(1, Math.min(300, Number(secondsMatch?.[1]) || AUTH_OTP_COOLDOWN_SECONDS));
           setAuthCooldownEmail(email);
           setAuthCooldownUntil(Date.now() + waitSeconds * 1000);
+          setAuthCooldownSeconds(waitSeconds);
           throw new Error(`Por segurança, aguarde ${waitSeconds} segundos antes de solicitar outro link.`);
         }
         throw error;
       }
       setAuthCooldownEmail(email);
       setAuthCooldownUntil(Date.now() + AUTH_OTP_COOLDOWN_SECONDS * 1000);
+      setAuthCooldownSeconds(AUTH_OTP_COOLDOWN_SECONDS);
       setAuthNotice(AUTH_LINK_NOTICE);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
