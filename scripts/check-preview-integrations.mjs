@@ -18,8 +18,10 @@ function pass(message) {
 function projectRefFromUrl(value) {
   try {
     const url = new URL(value);
-    const match = /^([a-z0-9]{20})\\.supabase\\.co$/i.exec(url.hostname);
-    return url.protocol === 'https:' ? match?.[1] ?? null : null;
+    const hostname = url.hostname.toLowerCase();
+    const suffix = '.supabase.co';
+    const ref = hostname.endsWith(suffix) ? hostname.slice(0, -suffix.length) : '';
+    return url.protocol === 'https:' && ref.length === 20 && /^[a-z0-9]+$/.test(ref) ? ref : null;
   } catch {
     return null;
   }
