@@ -150,7 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (subscription.provider_subscription_id) {
           try {
             const remoteSubscription = await asaasRequest<{ status?: string; nextDueDate?: string }>(
-              \`/subscriptions/\${encodeURIComponent(subscription.provider_subscription_id)}\`,
+              `/subscriptions/${encodeURIComponent(subscription.provider_subscription_id)}`,
             );
             gatewayStatus = remoteSubscription.status || null;
             const candidateNextDueDate = remoteSubscription.nextDueDate || '';
