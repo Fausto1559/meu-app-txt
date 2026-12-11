@@ -54,6 +54,9 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
 
   useEffect(() => {
     let cancelled = false;
+    setContractAccepted(false);
+    setResult(null);
+    setError(null);
     if (!planKey) {
       setMerchantInfo(null);
       setMerchantInfoError(null);
@@ -97,6 +100,9 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
     setError(null);
 
     try {
+      if (!contractAccepted) {
+        throw new Error('Confirme a leitura e o aceite antes de contratar.');
+      }
       if (!merchantInfo?.ready || !merchantInfo.merchant || !merchantInfo.contractVersion) {
         throw new Error('A contratação permanece bloqueada até que a identificação legal do fornecedor seja validada.');
       }
@@ -116,7 +122,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
           customerName,
           cpfCnpj,
           billingType,
-          contractAccepted: true,
+          contractAccepted,
           contractVersion: merchantInfo.contractVersion,
         }),
       });

@@ -448,6 +448,41 @@ describe('GET/POST /api/billing/checkout', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalled();
   });
 
+  it('rejects checkout unless the user accepted the exact current contract version', async () => {
+    const from = vi.fn();
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase: { from },
+      user: {
+        id: 'user-contract-consent-001',
+        email: 'contract-consent@example.com',
+        created_at: '2026-11-24T00:00:00.000Z',
+      },
+    });
+
+    const req = {
+      method: 'POST',
+      headers: {},
+      body: {
+        planKey: 'essencial',
+        billingType: 'PIX',
+        customerName: 'Cliente Teste',
+        cpfCnpj: '52998224725',
+        contractAccepted: false,
+        contractVersion: 'old-contract-version',
+      },
+    } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toEqual({
+      ok: false,
+      error: 'Leia e aceite a versão vigente do resumo contratual antes de contratar.',
+    });
+    expect(mockAsaasRequest).not.toHaveBeenCalled();
+  });
+
   it('validates the Asaas account before creating a local billing reservation', async () => {
     const from = vi.fn();
     mockGetAuthenticatedUser.mockResolvedValue({
