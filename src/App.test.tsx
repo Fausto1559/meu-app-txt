@@ -893,7 +893,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   }, 90000);
 
-  it('mantém somente login por Google, senha e link mágico; oculta cadastro e recuperação na tela pública', async () => {
+  it('mantém login por Google e link mágico; oculta senha, cadastro e recuperação na tela pública', async () => {
     window.history.replaceState({}, '', '/?login=1');
 
     render(<App />);
@@ -901,9 +901,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
+    expect(screen.getByText('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Criar conta' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Esqueci minha senha' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Senhas verificadas contra vazamentos conhecidos/i)).not.toBeInTheDocument();
@@ -1045,7 +1046,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
 
-  it('envia link mágico sem criar conta e mantém o login por senha sem exibir cadastro', async () => {
+  it('envia link mágico com criação automática de conta e mantém o texto aprovado', async () => {
     window.history.replaceState({}, '', '/?login=1');
     render(<App />);
 
@@ -1056,21 +1057,24 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\.com\.br/i), {
       target: { value: 'faustoefiscal@gmail.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
+    expect(screen.getByText('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i }));
 
     await waitFor(() => {
       expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledWith({
         email: 'faustoefiscal@gmail.com',
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
           emailRedirectTo: window.location.origin,
         },
       });
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Link de acesso enviado/i);
+    expect(screen.getByRole('status')).toHaveTextContent('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.');
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
+    expect(mockSupabaseAuth.signInWithPassword).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');
