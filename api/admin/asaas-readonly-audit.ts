@@ -52,6 +52,21 @@ async function safeList<T>(path: string) {
   }
 }
 
+function listCompleteness<T>(
+  result: { ok: true; result: AsaasList<T> } | { ok: false; status: number | null },
+): boolean | null {
+  if (!result.ok) return false;
+  const dataCount = result.result.data?.length ?? 0;
+  if (typeof result.result.totalCount !== 'number') return null;
+  return dataCount >= result.result.totalCount;
+}
+
+function combineCompleteness(values: Array<boolean | null>): boolean | null {
+  if (values.some(value => value === false)) return false;
+  if (values.some(value => value === null)) return null;
+  return true;
+}
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('Pragma', 'no-cache');
@@ -143,6 +158,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const customerIds = [...customers.keys()];
+  const localCustomerId = localCustomerResult.data?.provider_customer_id ?? null;
+  const emailCandidateCustomerIds = new Set(
+    (customersByEmail.result.data ?? [])
+      .filter(item => item.id && item.id !== localCustomerId && item.externalReference !== userId)
+      .map(item => item.id as string),
+  );
+
   const relatedSubscriptionQueries = await Promise.all(customerIds.map(async customerId => ({
     customerId,
     result: await safeList<AsaasSubscription>(
@@ -173,16 +195,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       `/payments?customer=${encodeURIComponent(customerId)}&limit=100&offset=0`,
     ),
   })));
+  // Retain all payments for the discovered customers. Classification below
+  // keeps email-only candidates separate and never links them to the account.
   for (const query of relatedPaymentQueries) {
     if (query.result.ok) {
       for (const item of query.result.result.data ?? []) {
-        if (
-          item.id &&
-          (item.externalReference === externalReference ||
-            (item.subscription && subscriptions.has(item.subscription)))
-        ) {
-          payments.set(item.id, item);
-        }
+        if (item.id) payments.set(item.id, item);
       }
     }
   }
@@ -201,37 +219,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
   }
 
-  const safeCustomers = [...customers.values()].map(item => ({
-    id: item.id ?? null,
-    externalReferenceMatches: item.externalReference === userId,
-    emailMatches: (item.email ?? '').toLowerCase() === email,
-  }));
-  const safeSubscriptions = [...subscriptions.values()].map(item => ({
-    id: item.id ?? null,
-    customerId: item.customer ?? null,
-    externalReference: item.externalReference ?? null,
-    exactExternalReferenceMatch: item.externalReference === externalReference,
-    status: item.status ?? null,
-    value: item.value ?? null,
-    billingType: item.billingType ?? null,
-    cycle: item.cycle ?? null,
-    nextDueDate: item.nextDueDate ?? null,
-    dateCreated: item.dateCreated ?? null,
-  }));
-  const safePayments = [...payments.values()].map(item => ({
-    id: item.id ?? null,
-    customerId: item.customer ?? null,
-    subscriptionId: item.subscription ?? null,
-    externalReference: item.externalReference ?? null,
-    exactExternalReferenceMatch: item.externalReference === externalReference,
-    status: item.status ?? null,
-    value: item.value ?? null,
-    billingType: item.billingType ?? null,
-    dueDate: item.dueDate ?? null,
-    paymentDate: item.paymentDate ?? null,
-    dateCreated: item.dateCreated ?? null,
-  }));
-
   const localSubscriptions = (localSubscriptionsResult.data ?? []).map(item => ({
     id: item.id,
     customerId: item.provider_customer_id,
@@ -246,6 +233,175 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     checkoutReservation: item.metadata?.checkoutReservation ?? false,
     externalReference: item.metadata?.externalReference ?? null,
   }));
+  const localSubscriptionByProviderId = new Map(
+    localSubscriptions
+      .filter(item => item.subscriptionId)
+      .map(item => [item.subscriptionId as string, item]),
+  );
+
+  const safeSubscriptions = [...subscriptions.values()].map(item => {
+    const localSubscription = item.id
+      ? localSubscriptionByProviderId.get(item.id) ?? null
+      : null;
+    const exactExternalReferenceMatch = item.externalReference === externalReference;
+    const localCustomerMatch = Boolean(localCustomerId && item.customer === localCustomerId);
+    const emailCandidateOnly = Boolean(
+      item.customer &&
+      emailCandidateCustomerIds.has(item.customer) &&
+      !exactExternalReferenceMatch &&
+      !localCustomerMatch,
+    );
+    const referenceCustomerConflict = Boolean(
+      exactExternalReferenceMatch &&
+      localCustomerId &&
+      item.customer &&
+      item.customer !== localCustomerId,
+    );
+    const accountLinked = !referenceCustomerConflict && (
+      localCustomerMatch ||
+      (exactExternalReferenceMatch && (!localCustomerId || item.customer === localCustomerId))
+    );
+
+    return {
+      id: item.id ?? null,
+      customerId: item.customer ?? null,
+      externalReference: item.externalReference ?? null,
+      exactExternalReferenceMatch,
+      accountLinked,
+      relationship: referenceCustomerConflict
+        ? 'reference_customer_conflict'
+        : accountLinked
+          ? exactExternalReferenceMatch ? 'exact_reference_and_local_customer' : 'local_customer_link'
+          : emailCandidateOnly
+            ? 'email_candidate_only'
+            : 'unmatched',
+      localSubscriptionId: localSubscription?.id ?? null,
+      localNextDueDate: localSubscription?.nextDueDate ?? null,
+      scheduleMismatch: Boolean(
+        localSubscription &&
+        item.nextDueDate &&
+        localSubscription.nextDueDate !== item.nextDueDate
+      ),
+      status: item.status ?? null,
+      value: item.value ?? null,
+      billingType: item.billingType ?? null,
+      cycle: item.cycle ?? null,
+      nextDueDate: item.nextDueDate ?? null,
+      dateCreated: item.dateCreated ?? null,
+    };
+  });
+  const safeSubscriptionById = new Map(
+    safeSubscriptions.filter(item => item.id).map(item => [item.id as string, item]),
+  );
+
+  const safePayments = [...payments.values()].map(item => {
+    const parentSubscription = item.subscription
+      ? safeSubscriptionById.get(item.subscription) ?? null
+      : null;
+    const resolvedCustomerId = item.customer ?? parentSubscription?.customerId ?? null;
+    const localCustomerMatch = Boolean(localCustomerId && resolvedCustomerId === localCustomerId);
+    const exactExternalReferenceMatch = item.externalReference === externalReference;
+    const emailCandidateOnly = Boolean(
+      resolvedCustomerId &&
+      emailCandidateCustomerIds.has(resolvedCustomerId) &&
+      !exactExternalReferenceMatch,
+    );
+
+    let classification: string;
+    if (parentSubscription?.accountLinked && (!item.customer || item.customer === parentSubscription.customerId)) {
+      classification = 'subscription';
+    } else if (parentSubscription?.relationship === 'reference_customer_conflict') {
+      classification = 'reference_conflict';
+    } else if (parentSubscription?.relationship === 'email_candidate_only' || emailCandidateOnly) {
+      classification = 'email_candidate';
+    } else if (!item.subscription && (localCustomerMatch || exactExternalReferenceMatch)) {
+      classification = 'independent';
+    } else {
+      classification = 'unmatched';
+    }
+
+    return {
+      id: item.id ?? null,
+      customerId: resolvedCustomerId,
+      subscriptionId: item.subscription ?? null,
+      externalReference: item.externalReference ?? null,
+      exactExternalReferenceMatch,
+      classification,
+      status: item.status ?? null,
+      value: item.value ?? null,
+      billingType: item.billingType ?? null,
+      dueDate: item.dueDate ?? null,
+      paymentDate: item.paymentDate ?? null,
+      dateCreated: item.dateCreated ?? null,
+    };
+  });
+
+  const subscriptionQueryByCustomer = new Map(
+    relatedSubscriptionQueries.map(item => [item.customerId, item.result]),
+  );
+  const paymentQueryByCustomer = new Map(
+    relatedPaymentQueries.map(item => [item.customerId, item.result]),
+  );
+  const subscriptionPaymentQueryById = new Map(
+    relatedSubscriptionPaymentQueries.map(item => [item.subscriptionId, item.result]),
+  );
+  const baseCustomerSearchCompleteness = [
+    listCompleteness(customersByReference),
+    listCompleteness(customersByEmail),
+  ];
+
+  const safeCustomers = [...customers.values()].map(item => {
+    const itemId = item.id ?? '';
+    const customerSubscriptions = safeSubscriptions.filter(subscription => subscription.customerId === itemId);
+    const customerPayments = safePayments.filter(payment => payment.customerId === itemId);
+    const completenessValues: Array<boolean | null> = [
+      ...baseCustomerSearchCompleteness,
+      listCompleteness(subscriptionQueryByCustomer.get(itemId) ?? { ok: false, status: null }),
+      listCompleteness(paymentQueryByCustomer.get(itemId) ?? { ok: false, status: null }),
+      ...customerSubscriptions
+        .filter(subscription => subscription.id)
+        .map(subscription => listCompleteness(
+          subscriptionPaymentQueryById.get(subscription.id as string) ?? { ok: false, status: null },
+        )),
+    ];
+    const exactExternalReferenceMatch = item.externalReference === userId;
+    const localLinked = Boolean(itemId && itemId === localCustomerId);
+    const emailOnly = emailCandidateCustomerIds.has(itemId) && !localLinked && !exactExternalReferenceMatch;
+
+    return {
+      id: itemId || null,
+      externalReferenceMatches: exactExternalReferenceMatch,
+      emailMatches: (item.email ?? '').toLowerCase() === email,
+      localLinked,
+      relationship: localLinked
+        ? 'local_link_confirmed'
+        : exactExternalReferenceMatch
+          ? 'exact_external_reference'
+          : emailOnly
+            ? 'email_candidate_only'
+            : 'unmatched',
+      subscriptionCount: customerSubscriptions.length,
+      activeSubscriptionCount: customerSubscriptions.filter(subscription => subscription.status === 'ACTIVE').length,
+      paymentCount: customerPayments.length,
+      receivedPaymentCount: customerPayments.filter(payment => payment.status === 'RECEIVED').length,
+      paymentStatuses: [...new Set(customerPayments.map(payment => payment.status).filter(Boolean))],
+      searchComplete: combineCompleteness(completenessValues),
+    };
+  });
+
+  const completenessLabels = [
+    ['customers_by_reference', customersByReference],
+    ['customers_by_email', customersByEmail],
+    ...relatedSubscriptionQueries.map(item => [`subscriptions_by_customer:${item.customerId}`, item.result] as const),
+    ...relatedPaymentQueries.map(item => [`payments_by_customer:${item.customerId}`, item.result] as const),
+    ...relatedSubscriptionPaymentQueries.map(item => [`payments_by_subscription:${item.subscriptionId}`, item.result] as const),
+  ];
+  const incompleteSearches = completenessLabels
+    .filter(([, result]) => listCompleteness(result as any) !== true)
+    .map(([label, result]) => {
+      const completeness = listCompleteness(result as any);
+      return `${label}:${completeness === false ? 'incomplete_or_failed' : 'total_count_unavailable'}`;
+    });
 
   return res.status(200).json({
     ok: true,
@@ -275,19 +431,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       counts: {
         customers: safeCustomers.length,
         customersWithExactExternalReference: safeCustomers.filter(item => item.externalReferenceMatches).length,
+        customersLocallyLinked: safeCustomers.filter(item => item.localLinked).length,
         subscriptions: safeSubscriptions.length,
+        linkedSubscriptions: safeSubscriptions.filter(item => item.accountLinked).length,
         subscriptionsWithExactExternalReference: safeSubscriptions.filter(item => item.exactExternalReferenceMatch).length,
         payments: safePayments.length,
+        subscriptionPayments: safePayments.filter(item => item.classification === 'subscription').length,
+        independentPayments: safePayments.filter(item => item.classification === 'independent').length,
+        emailCandidatePayments: safePayments.filter(item => item.classification === 'email_candidate').length,
+        unmatchedPayments: safePayments.filter(item => ['unmatched', 'reference_conflict'].includes(item.classification)).length,
         paymentsWithExactExternalReference: safePayments.filter(item => item.exactExternalReferenceMatch).length,
       },
       customers: safeCustomers,
       subscriptions: safeSubscriptions,
       payments: safePayments,
-      incompleteSearches: [
-        ...relatedSubscriptionQueries.filter(item => !item.result.ok).map(item => `subscriptions_by_customer:${item.customerId}`),
-        ...relatedPaymentQueries.filter(item => !item.result.ok).map(item => `payments_by_customer:${item.customerId}`),
-        ...relatedSubscriptionPaymentQueries.filter(item => !item.result.ok).map(item => `payments_by_subscription:${item.subscriptionId}`),
-      ],
+      incompleteSearches,
+      searchComplete: incompleteSearches.length === 0,
       listLimitPerQuery: 100,
     },
     conclusion: safeSubscriptions.some(item => item.exactExternalReferenceMatch)
