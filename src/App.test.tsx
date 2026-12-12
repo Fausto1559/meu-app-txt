@@ -594,52 +594,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   });
 
-  it('permite iniciar cadastro e exige confirmação de e-mail sem criar sessão antes da confirmação', async () => {
-    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
-      callback('INITIAL_SESSION', null);
-      return { data: { subscription: { unsubscribe: vi.fn() } } };
-    });
-    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
-
-    render(<App />);
-    await screen.findByText('Entrar no Copiloto Financeiro');
-    fireEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
-    fireEvent.change(screen.getByLabelText('Seu E-mail de Acesso'), { target: { value: ' Novo@Empresa.com.br ' } });
-    const passwordInputs = screen.getAllByLabelText(/Sua Senha|Confirme sua senha/);
-    fireEvent.change(passwordInputs[0], { target: { value: 'SenhaForteSegura123!' } });
-    fireEvent.change(passwordInputs[1], { target: { value: 'SenhaForteSegura123!' } });
-    fireEvent.click(screen.getByRole('button', { name: 'CRIAR CONTA GRATUITA' }));
-
-    await waitFor(() => expect(mockSupabaseAuth.signUp).toHaveBeenCalledWith({
-      email: 'novo@empresa.com.br',
-      password: 'SenhaForteSegura123!',
-      options: { emailRedirectTo: window.location.origin },
-    }));
-    expect(screen.getByRole('status')).toHaveTextContent(/enviaremos um e-mail para confirmar a conta/i);
-    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
-  });
-
-  it('solicita recuperação de senha sem revelar se o e-mail está cadastrado', async () => {
-    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
-      callback('INITIAL_SESSION', null);
-      return { data: { subscription: { unsubscribe: vi.fn() } } };
-    });
-    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
-
-    render(<App />);
-    await screen.findByText('Entrar no Copiloto Financeiro');
-    fireEvent.click(screen.getByRole('button', { name: 'Esqueci minha senha' }));
-    fireEvent.change(screen.getByLabelText('Seu E-mail de Acesso'), { target: { value: 'conta@empresa.com.br' } });
-    fireEvent.click(screen.getByRole('button', { name: 'ENVIAR LINK DE REDEFINIÇÃO' }));
-
-    await waitFor(() => expect(mockSupabaseAuth.resetPasswordForEmail).toHaveBeenCalledWith(
-      'conta@empresa.com.br',
-      { redirectTo: window.location.origin },
-    ));
-    expect(screen.getByRole('status')).toHaveTextContent(/se houver uma conta para esse endereço/i);
-    expect(screen.getByRole('button', { name: 'Voltar para entrar' })).toBeInTheDocument();
-  });
-
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
     mockCloudLoadError.current = true;
     render(<App />);
@@ -939,7 +893,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
   }, 90000);
 
-  it('mantém somente login por Google, senha e link mágico; oculta cadastro e recuperação na tela pública', async () => {
+  it('mantém login por Google e link mágico; oculta senha, cadastro e recuperação na tela pública', async () => {
     window.history.replaceState({}, '', '/?login=1');
 
     render(<App />);
@@ -947,18 +901,19 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Digite sua senha')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Criar conta' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Esqueci minha senha' })).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
+    expect(screen.getByText('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Criar conta' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Esqueci minha senha' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Senhas verificadas contra vazamentos conhecidos/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Definir nova senha/i)).not.toBeInTheDocument();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(mockSupabaseAuth.resetPasswordForEmail).not.toHaveBeenCalled();
   });
 
 ;
-
 
   it('abre o termo LGPD por ?lgpd=1 mesmo quando existe consentimento salvo', async () => {
     localStorage.setItem('copiloto_lgpd_consent_v1', 'CONSENTIMENTO_ANTERIOR');
@@ -1090,7 +1045,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
 
-  it('envia link mágico sem criar conta e mantém o login por senha sem exibir cadastro', async () => {
+  it('envia link mágico com criação automática de conta e mantém o texto aprovado', async () => {
     window.history.replaceState({}, '', '/?login=1');
     render(<App />);
 
@@ -1101,24 +1056,54 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.change(screen.getByPlaceholderText(/Ex: voce@empresa\.com\.br/i), {
       target: { value: 'faustoefiscal@gmail.com' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Entrar sem senha: receber link por e-mail/i }));
+    expect(screen.getByText('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i }));
 
     await waitFor(() => {
       expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledWith({
         email: 'faustoefiscal@gmail.com',
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
           emailRedirectTo: window.location.origin,
         },
       });
     });
 
-    expect(screen.getByRole('status')).toHaveTextContent(/Link de acesso enviado/i);
+    expect(screen.getByRole('status')).toHaveTextContent('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.');
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'ENTRAR' })).toBeInTheDocument();
+    expect(mockSupabaseAuth.signInWithPassword).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /AGUARDE [0-9]+s/i })).toBeDisabled();
+    expect(screen.getByText(/Por segurança, aguarde [0-9]+ segundos antes de solicitar outro link/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Criar uma conta/i })).not.toBeInTheDocument();
 
     window.history.replaceState({}, '', '/');
   });
 
+  it('respeita o intervalo retornado pelo Supabase e impede reenvio repetido', async () => {
+    window.history.replaceState({}, '', '/?login=1');
+    mockSupabaseAuth.signInWithOtp.mockResolvedValueOnce({
+      data: {},
+      error: { message: 'For security purposes, you can only request this after 49 seconds.' },
+    } as any);
+    render(<App />);
+
+    await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
+    fireEvent.change(screen.getByPlaceholderText('Ex: voce@empresa.com.br'), {
+      target: { value: 'faustoefiscal@gmail.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Por segurança, aguarde 49 segundos antes de solicitar outro link.',
+    );
+    const cooldownButton = await screen.findByRole('button', { name: /AGUARDE [0-9]+s/i });
+    expect(cooldownButton).toBeDisabled();
+
+    fireEvent.click(cooldownButton);
+    expect(mockSupabaseAuth.signInWithOtp).toHaveBeenCalledTimes(1);
+
+    window.history.replaceState({}, '', '/');
+  });
 });
