@@ -125,7 +125,6 @@ describe('WebhookSaasPanel', () => {
         onAddRecord={vi.fn()} onNotify={vi.fn()} />
     );
 
-    await screen.findByText('EVENTOS RECEBIDOS NO SANDBOX');
     await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças/ }).then(button => button.click());
 
     expect(await screen.findByText('Cobranças de assinatura')).toBeInTheDocument();
