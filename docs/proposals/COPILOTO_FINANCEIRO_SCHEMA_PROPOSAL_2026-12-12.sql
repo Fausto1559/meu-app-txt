@@ -695,6 +695,63 @@ begin
 end $$;
 grant execute on function app_private.reject_append_only_mutation() to service_role;
 
+-- Composite FKs use MATCH SIMPLE by default. They do not compare remaining
+-- columns when customer_id is NULL. Enforce sale and replacement customer
+-- equality explicitly so nullable customer links cannot bypass tenant/business integrity.
+create or replace function app_private.validate_receivable_customer_links()
+returns trigger
+language plpgsql
+security invoker
+set search_path=pg_catalog,public
+as $function$
+declare
+  v_sale_customer_id uuid;
+  v_replaced_customer_id uuid;
+begin
+  if new.sale_id is not null then
+    select s.customer_id
+      into v_sale_customer_id
+      from public.sales s
+     where s.id=new.sale_id and s.user_id=new.user_id;
+
+    if not found then
+      raise exception 'Linked sale does not belong to this account.'
+        using errcode='23503';
+    end if;
+
+    if v_sale_customer_id is distinct from new.customer_id then
+      raise exception 'Receivable customer must match the linked sale customer.'
+        using errcode='23514';
+    end if;
+  end if;
+
+  if new.replaces_receivable_id is not null then
+    select r.customer_id
+      into v_replaced_customer_id
+      from public.receivables r
+     where r.id=new.replaces_receivable_id and r.user_id=new.user_id;
+
+    if not found then
+      raise exception 'Replaced receivable does not belong to this account.'
+        using errcode='23503';
+    end if;
+
+    if v_replaced_customer_id is distinct from new.customer_id then
+      raise exception 'Renegotiated receivable must preserve the original customer.'
+        using errcode='23514';
+    end if;
+  end if;
+
+  return new;
+end;
+$function$;
+grant execute on function app_private.validate_receivable_customer_links() to service_role;
+
+create trigger receivables_validate_customer_links
+before insert or update of sale_id,customer_id,replaces_receivable_id,user_id
+on public.receivables
+for each row execute function app_private.validate_receivable_customer_links();
+
 create or replace function app_private.reject_confirmed_financial_mutation()
 returns trigger
 language plpgsql
