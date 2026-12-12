@@ -701,9 +701,17 @@ for each row execute function app_private.reject_append_only_mutation();
 -- check_fiado_exposure; authorize_fiado_exception;
 -- schedule_collection; record_collection_event;
 -- create_per_occurrence; confirm_per_result.
--- Exigir auth.uid(), propriedade, chaves compostas, idempotência, bloqueio de
--- concorrência, validação de limites, auditoria e sucesso/falha atômicos.
--- Não importar nem alterar financial_records/card_machines JSONB nesta etapa.
+-- Fiado global: bloquear a linha de per_user_settings do user_id com SELECT ... FOR UPDATE
+-- antes de calcular a exposição e autorizar a venda; isso serializa todas as vendas
+-- de fiado simultâneas do mesmo negócio. Também bloquear a linha customers(id,user_id)
+-- da pessoa para validar o limite individual. Nunca confiar em leitura feita antes
+-- da transação nem validar limites apenas no frontend.
+-- Estorno: bloquear o pagamento original FOR UPDATE, validar soma dos estornos
+-- existentes + novo estorno <= valor confirmado original; mesma regra para despesas.
+-- Exigir identidade autenticada, propriedade, chaves compostas, idempotência,
+-- auditoria e commit/rollback atômicos. service_role nunca chega ao navegador.
+-- Nenhuma importação dos JSONB atuais nesta proposta; os 81 registros isDemo=true
+-- permanecem preservados como demonstração, fora dos indicadores financeiros reais.
 
 commit;
 -- FIM DA PROPOSTA. Fora do runner de migrations; não executada.
