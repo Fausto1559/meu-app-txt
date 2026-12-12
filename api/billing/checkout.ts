@@ -93,6 +93,104 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = parseBody(req.body);
     if (!body) return sendError(res, 400, 'Dados de contratação inválidos.');
 
+    const { supabase, user } = context;
+    if (body.action === 'cancel_subscription') {
+      const { data: account, error: accountError } = await supabase
+        .from('billing_accounts')
+        .select('current_subscription_id,trial_ends_at,access_status')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (accountError) return sendError(res, 503, 'Não foi possível consultar a assinatura desta conta.');
+      if (!account?.current_subscription_id) return sendError(res, 404, 'Nenhuma assinatura vinculada foi encontrada para esta conta.');
+
+      const { data: subscription, error: subscriptionError } = await supabase
+        .from('subscriptions')
+        .select('id, provider_subscription_id, status, metadata, current_period_end')
+        .eq('id', account.current_subscription_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (subscriptionError) return sendError(res, 503, 'Não foi possível consultar os detalhes da assinatura.');
+      if (!subscription) return sendError(res, 404, 'A assinatura vinculada não foi encontrada.');
+      if (subscription.status === 'canceled') {
+        return res.status(200).json({ ok: true, canceled: true, alreadyCanceled: true });
+      }
+      if (!subscription.provider_subscription_id) {
+        return sendError(res, 409, 'A contratação ainda não possui identificador confirmado no Asaas. É necessária conciliação antes do cancelamento; nenhuma alteração foi executada.');
+      }
+
+      try {
+        await asaasRequest(`/subscriptions/${encodeURIComponent(subscription.provider_subscription_id)}`, {
+          method: 'DELETE',
+        });
+      } catch (error) {
+        // A missing remote subscription is already inactive; reconcile its local status.
+        if (!(error instanceof AsaasApiError) || error.status !== 404) {
+          const failure = describeAsaasFailure(error);
+          console.error('Cancelamento Asaas não confirmado:', {
+            providerHttpStatus: failure.providerHttpStatus,
+            providerError: failure.providerError,
+          });
+          return sendError(res, failure.status, failure.message);
+        }
+      }
+
+      const canceledAt = new Date().toISOString();
+      const now = Date.parse(canceledAt);
+      const paidPeriodEnd = subscription.current_period_end
+        ? Date.parse(subscription.current_period_end)
+        : Number.NaN;
+      const trialEndsAt = account.trial_ends_at
+        ? Date.parse(account.trial_ends_at)
+        : Number.NaN;
+      const accessEndsAtMs = Number.isFinite(paidPeriodEnd) && paidPeriodEnd > now
+        ? paidPeriodEnd
+        : Number.isFinite(trialEndsAt) && trialEndsAt > now
+          ? trialEndsAt
+          : now;
+      const accessEndsAt = new Date(accessEndsAtMs).toISOString();
+
+      const { error: saveCancellationError } = await supabase
+        .from('subscriptions')
+        .update({
+          status: 'canceled',
+          canceled_at: canceledAt,
+          metadata: {
+            ...(subscription.metadata || {}),
+            canceledAt,
+            accessEndsAt,
+            cancellationRequestedBy: user.id,
+            cancellationProvider: 'asaas',
+          },
+          updated_at: canceledAt,
+        })
+        .eq('id', subscription.id)
+        .eq('user_id', user.id);
+      if (saveCancellationError) {
+        console.error('Asaas cancelou a assinatura, mas o estado local não foi atualizado:', saveCancellationError.message);
+        return sendError(res, 503, 'O Asaas confirmou o cancelamento, mas o registro local não foi atualizado. Entre em contato com o suporte antes de repetir qualquer contratação.');
+      }
+
+      if (accessEndsAtMs <= now) {
+        const { error: expireError } = await supabase
+          .from('billing_accounts')
+          .update({ access_status: 'expired', current_plan_key: null, updated_at: canceledAt })
+          .eq('user_id', user.id)
+          .eq('current_subscription_id', subscription.id);
+        if (expireError) {
+          console.error('Cancelamento confirmado, mas não foi possível expirar o acesso local:', expireError.message);
+          return sendError(res, 503, 'O cancelamento foi confirmado no Asaas, mas o acesso ainda requer atualização pelo suporte.');
+        }
+      }
+
+      return res.status(200).json({
+        ok: true,
+        canceled: true,
+        canceledAt,
+        accessEndsAt,
+        message: 'Cancelamento confirmado pelo Asaas. As cobranças recorrentes futuras foram interrompidas; o acesso permanece até o fim do período já pago ou do teste gratuito, quando aplicável.',
+      });
+    }
+
     const planKey = String(body.planKey || '') as PlanKey;
     const plan = PLANS[planKey];
     if (!plan) return sendError(res, 400, 'Plano selecionado inválido.');
@@ -108,7 +206,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendError(res, 400, 'Informe nome e CPF/CNPJ válidos para o cadastro de cobrança.');
     }
 
-    const { supabase, user } = context;
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
 

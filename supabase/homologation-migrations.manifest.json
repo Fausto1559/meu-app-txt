@@ -1,8 +1,8 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-06",
-  "note": "CI file allowlist only. This does not connect to Supabase, apply SQL, or replace a remote migration registry comparison.",
+  "verifiedAgainstDatabaseOn": "2026-12-12",
+  "note": "CI file allowlist only. Read-only reconciliation on 2026-12-12 confirms that all 24 migration version/name pairs recorded in the homologation project's remote registry are represented in this manifest and the active migration directory. The guard checks repository files only; it does not connect to Supabase or execute SQL. Production has a separate migration history and remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -108,6 +108,21 @@
       "version": "20261203213617",
       "name": "add_per_user_api_rate_limit",
       "filename": "20261203213617_add_per_user_api_rate_limit.sql"
+    },
+    {
+      "version": "20261209185050",
+      "name": "preserve_paid_access_after_asaas_subscription_cancel",
+      "filename": "20261209185050_preserve_paid_access_after_asaas_subscription_cancel.sql"
+    },
+    {
+      "version": "20261210143832",
+      "name": "create_per_user_settings_with_rls",
+      "filename": "20261210143832_create_per_user_settings_with_rls.sql"
+    },
+    {
+      "version": "20261211221636",
+      "name": "revoke_excess_per_user_settings_privileges",
+      "filename": "20261211221636_revoke_excess_per_user_settings_privileges.sql"
     }
   ]
 }
