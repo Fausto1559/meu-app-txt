@@ -142,7 +142,9 @@ describe('WebhookSaasPanel', () => {
     expect(subscriptionPaymentsCard.parentElement).toHaveTextContent('2');
     expect(screen.getByText('Cobranças independentes')).toBeInTheDocument();
     expect(screen.getByText('Candidatas por e-mail')).toBeInTheDocument();
-    expect(screen.getByText(/Classificação: cobrança de assinatura/)).toBeInTheDocument();
+    const subscriptionClassificationLabels = screen.getAllByText(/Classificação: cobrança de assinatura/);
+    expect(subscriptionClassificationLabels).toHaveLength(2);
+    subscriptionClassificationLabels.forEach((label) => expect(label).toBeInTheDocument());
     expect(screen.getByText(/Classificação: cobrança independente/)).toBeInTheDocument();
     expect(screen.getByText(/Classificação: candidata por e-mail — não associada/)).toBeInTheDocument();
     expect(screen.getByText(/Próxima cobrança a gerar: 2027-02-19/)).toBeInTheDocument();
