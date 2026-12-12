@@ -85,6 +85,7 @@ create table public.sales (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(id,user_id),
+  unique(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id),
   check((status='registered' and cancellation_reason is null) or (status='canceled' and nullif(btrim(cancellation_reason),'') is not null))
 );
@@ -113,7 +114,9 @@ create table public.receivables (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(id,user_id),
+  unique(id,user_id,customer_id),
   foreign key(sale_id,user_id) references public.sales(id,user_id),
+  foreign key(sale_id,user_id,customer_id) references public.sales(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id),
   foreign key(machine_id,user_id) references public.payment_machines(id,user_id),
   foreign key(replaces_receivable_id,user_id) references public.receivables(id,user_id),
@@ -184,6 +187,7 @@ create table public.collection_schedules (
   updated_at timestamptz not null default now(),
   unique(id,user_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
+  foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id)
 );
 create index collection_schedules_user_time_status_idx on public.collection_schedules(user_id,scheduled_at,status);
@@ -205,6 +209,7 @@ create table public.collection_events (
   created_at timestamptz not null default now(),
   foreign key(collection_schedule_id,user_id) references public.collection_schedules(id,user_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
+  foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id)
 );
 create index collection_events_user_receivable_time_idx on public.collection_events(user_id,receivable_id,event_at desc);
@@ -221,7 +226,7 @@ create table public.payment_promises (
   notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  foreign key(receivable_id,user_id) references public.receivables(id,user_id),
+  foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id)
 );
 create index payment_promises_user_date_status_idx on public.payment_promises(user_id,promised_date,status);
@@ -293,14 +298,15 @@ create table public.per_actions (
   occurrence_id uuid not null,
   title text not null,
   description text,
-  responsible_user_id uuid references auth.users(id),
+  responsible_user_id uuid,
   due_at timestamptz,
   status text not null default 'to_do' check(status in ('to_do','in_progress','waiting_third_party','waiting_confirmation','completed','canceled','not_executable')),
   next_step text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(id,user_id),
-  foreign key(occurrence_id,user_id) references public.per_occurrences(id,user_id)
+  foreign key(occurrence_id,user_id) references public.per_occurrences(id,user_id),
+  check(responsible_user_id is null or responsible_user_id=user_id)
 );
 create index per_actions_user_status_due_idx on public.per_actions(user_id,status,due_at);
 
@@ -439,16 +445,19 @@ begin
     execute format('grant all on table public.%I to service_role',t);
   end loop;
 end $$;
+revoke all on public.receivable_balances from public,anon;
 grant select on public.receivable_balances to authenticated,service_role;
 
 -- Registros de evento são append-only: corrigir com evento compensatório.
 create schema if not exists app_private;
 revoke all on schema app_private from public,anon,authenticated;
+grant usage on schema app_private to service_role;
 create or replace function app_private.reject_append_only_mutation()
 returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
 begin
   raise exception 'Append-only record: insert a compensating event instead of editing or deleting.';
-end $$;
+end $;
+grant execute on function app_private.reject_append_only_mutation() to service_role;
 
 create trigger collection_events_append_only before update or delete on public.collection_events
 for each row execute function app_private.reject_append_only_mutation();
