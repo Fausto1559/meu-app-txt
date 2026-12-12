@@ -190,12 +190,25 @@ jobs:
           select public.schema_test_assert((select count(*)=2 from public.customers),'service_role bypass and grants');
           reset role;
 
-          -- A receivable cannot connect user A's sale to user B's customer.
+          -- Customer mismatch is rejected even when the composite FK would skip NULLs.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c7000000-0000-4000-8000-000000000007'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',''b2000000-0000-4000-8000-000000000002'',''customer_credit'',''pix'',50,current_date,''Customer does not match linked sale'')',
+            '23514'
+          );
+
+          -- A sale owned by another account is rejected as a missing tenant-scoped link.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''ca000000-0000-4000-8000-00000000000a'',''20000000-0000-4000-8000-000000000002'',''a3000000-0000-4000-8000-000000000003'',''b2000000-0000-4000-8000-000000000002'',''customer_credit'',''pix'',50,current_date,''Sale does not belong to this account'')',
+            '23503'
+          );
+
+          -- NULL customer cannot bypass equality with the linked sale.
           select public.schema_test_rejected(
             'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c8000000-0000-4000-8000-000000000008'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',null,''other'',''pix'',50,current_date,''Nullable sale customer bypass must fail'')',
             '23514'
           );
 
+          -- NULL customer cannot bypass equality with the replaced receivable.
           select public.schema_test_rejected(
             'insert into public.receivables(id,user_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description,replaces_receivable_id) values (''c9000000-0000-4000-8000-000000000009'',''10000000-0000-4000-8000-000000000001'',null,''other'',''pix'',50,current_date,''Nullable replacement customer bypass must fail'',''a5000000-0000-4000-8000-000000000005'')',
             '23514'
