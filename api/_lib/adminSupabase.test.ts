@@ -36,30 +36,28 @@ describe('getAdminSupabase — seleção de chave vinculada ao projeto', () => {
     vi.unstubAllEnvs();
   });
 
-  it('prefere a chave explícita da branch quando service role e secret key coexistem', async () => {
-    const branchKey = legacyServiceRoleKey();
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', branchKey);
-    vi.stubEnv('SUPABASE_SECRET_KEY', 'sb_secret_generic_preview_key');
+  it('prefere SUPABASE_SECRET_KEY do Preview atual quando ambas as variáveis coexistem', async () => {
+    const branchSecretKey = 'sb_secret_branch_homologation_key';
+    const legacyServiceRoleKeyValue = legacyServiceRoleKey('genbxhvhmrgyflptnrpi');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacyServiceRoleKeyValue);
+    vi.stubEnv('SUPABASE_SECRET_KEY', branchSecretKey);
 
     const { getAdminSupabase } = await import('./adminSupabase');
     const result = getAdminSupabase();
 
     expect(result).toEqual({ marker: 'admin-client' });
-    expect(mockCreateClient).toHaveBeenCalledWith(projectUrl, branchKey, expect.any(Object));
+    expect(mockCreateClient).toHaveBeenCalledWith(projectUrl, branchSecretKey, expect.any(Object));
   });
 
-  it('ignora uma chave JWT de outro projeto e usa a secret key disponível como alternativa', async () => {
-    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacyServiceRoleKey('genbxhvhmrgyflptnrpi'));
-    vi.stubEnv('SUPABASE_SECRET_KEY', 'sb_secret_homologation_key');
+  it('usa a chave service_role JWT de compatibilidade quando SUPABASE_SECRET_KEY está ausente', async () => {
+    const legacyKey = legacyServiceRoleKey();
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacyKey);
+    vi.stubEnv('SUPABASE_SECRET_KEY', '');
 
     const { getAdminSupabase } = await import('./adminSupabase');
     getAdminSupabase();
 
-    expect(mockCreateClient).toHaveBeenCalledWith(
-      projectUrl,
-      'sb_secret_homologation_key',
-      expect.any(Object),
-    );
+    expect(mockCreateClient).toHaveBeenCalledWith(projectUrl, legacyKey, expect.any(Object));
   });
 
   it('falha antes de criar o cliente quando nenhuma chave corresponde ao projeto', async () => {
