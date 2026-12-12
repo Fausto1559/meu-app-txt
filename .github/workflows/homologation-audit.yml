@@ -192,8 +192,13 @@ jobs:
 
           -- A receivable cannot connect user A's sale to user B's customer.
           select public.schema_test_rejected(
-            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c7000000-0000-4000-8000-000000000007'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',''b2000000-0000-4000-8000-000000000002'',''customer_credit'',''pix'',50,current_date,''Cross-tenant must fail'')',
-            '23503'
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c8000000-0000-4000-8000-000000000008'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',null,''other'',''pix'',50,current_date,''Nullable sale customer bypass must fail'')',
+            '23514'
+          );
+
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description,replaces_receivable_id) values (''c9000000-0000-4000-8000-000000000009'',''10000000-0000-4000-8000-000000000001'',null,''other'',''pix'',50,current_date,''Nullable replacement customer bypass must fail'',''a5000000-0000-4000-8000-000000000005'')',
+            '23514'
           );
 
           drop function public.schema_test_rejected(text,text);
