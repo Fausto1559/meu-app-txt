@@ -247,6 +247,7 @@ create table public.collection_schedules (
   status text not null default 'scheduled' check(status in ('scheduled','canceled','failed','completed')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique(id,user_id),
   unique(id,user_id,customer_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
@@ -343,6 +344,7 @@ create table public.expense_payments (
   evidence_file_id uuid,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
+  unique(id,user_id),
   foreign key(expense_id,user_id) references public.expenses(id,user_id),
   check(status<>'confirmed' or paid_at is not null)
 );
