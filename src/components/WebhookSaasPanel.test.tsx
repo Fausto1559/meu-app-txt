@@ -128,8 +128,8 @@ describe('WebhookSaasPanel', () => {
 
     await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças/ }).then(button => button.click());
 
-    expect(await screen.findByText('Cobranças de assinatura')).toBeInTheDocument();
-    expect(screen.getByText('2')).toBeInTheDocument();
+    const subscriptionPaymentsCard = await screen.findByText('Cobranças de assinatura');
+    expect(subscriptionPaymentsCard.parentElement).toHaveTextContent('2');
     expect(screen.getByText('Cobranças independentes')).toBeInTheDocument();
     expect(screen.getByText('Candidatas por e-mail')).toBeInTheDocument();
     expect(screen.getByText('cobrança de assinatura')).toBeInTheDocument();
