@@ -532,15 +532,40 @@ select
     when r.status='renegotiated' then 'renegotiated'
     when r.status='written_off' then 'written_off'
     when r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
-      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) <= 0 then 'settled'
-    when coalesce(pay.confirmed_gross,0)-coalesce(rev.reversed_gross,0) > 0 then 'partially_paid'
+      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) > 0
+      and coalesce(pay.confirmed_gross,0)-coalesce(rev.reversed_gross,0) > 0
+      then 'partially_paid'
+    when r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) <= 0
+      and greatest(
+        r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+          + coalesce(adj.write_offs,0),
+        0
+      ) > 0
+      and coalesce(pay.confirmed_gross,0)-coalesce(rev.reversed_gross,0)
+        >= greatest(
+          r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+            + coalesce(adj.write_offs,0),
+          0
+        )
+      then 'settled'
+    when r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) <= 0
+      and coalesce(adj.write_offs,0) > 0 then 'written_off'
+    when r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) <= 0
+      and coalesce(adj.reductions,0) > 0 then 'adjusted_closed'
+    when r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) <= 0
+      then 'settled'
     else 'open'
   end as balance_status
 from public.receivables r
 left join lateral (
   select
     sum(a.amount) filter(where a.effect='increase') as increases,
-    sum(a.amount) filter(where a.effect='reduce') as reductions
+    sum(a.amount) filter(where a.effect='reduce') as reductions,
+    sum(a.amount) filter(where a.adjustment_type='write_off' and a.effect='reduce') as write_offs
   from public.receivable_adjustments a
   where a.user_id=r.user_id and a.receivable_id=r.id and a.status='confirmed'
 ) adj on true
