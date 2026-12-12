@@ -129,6 +129,30 @@ create index receivables_user_due_status_idx on public.receivables(user_id,due_d
 create index receivables_user_customer_due_idx on public.receivables(user_id,customer_id,due_date);
 create index receivables_user_sale_idx on public.receivables(user_id,sale_id);
 
+-- Excesso de fiado: exceção explícita, limitada à venda e auditável.
+create table public.fiado_limit_exceptions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  sale_id uuid not null,
+  customer_id uuid not null,
+  limit_scope text not null check(limit_scope in ('individual','global','both')),
+  individual_limit_at_decision numeric(14,2),
+  global_limit_at_decision numeric(14,2),
+  individual_exposure_before numeric(14,2) not null check(individual_exposure_before>=0),
+  global_exposure_before numeric(14,2) not null check(global_exposure_before>=0),
+  requested_amount numeric(14,2) not null check(requested_amount>0),
+  reason text not null check(length(btrim(reason))>0),
+  authorized_by uuid not null,
+  created_at timestamptz not null default now(),
+  unique(id,user_id),
+  unique(user_id,sale_id),
+  foreign key(sale_id,user_id,customer_id) references public.sales(id,user_id,customer_id),
+  foreign key(customer_id,user_id) references public.customers(id,user_id),
+  check(individual_limit_at_decision is null or individual_limit_at_decision>=0),
+  check(global_limit_at_decision is null or global_limit_at_decision>=0),
+  check(authorized_by=user_id)
+);
+
 -- Esta tabela é distinta de public.payments, que continua sendo billing SaaS.
 create table public.receivable_payments (
   id uuid primary key default gen_random_uuid(),
@@ -139,11 +163,10 @@ create table public.receivable_payments (
   net_amount_received numeric(14,2) check(net_amount_received is null or net_amount_received>=0),
   received_at timestamptz,
   payment_method text not null check(payment_method in ('pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia')),
-  status text not null default 'reported' check(status in ('reported','confirmed','reversed','contested')),
+  status text not null default 'reported' check(status in ('reported','confirmed','canceled','contested')),
   external_reference text,
   idempotency_key text,
   evidence_file_id uuid,
-  reversal_reason text,
   notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -156,6 +179,31 @@ create table public.receivable_payments (
 create unique index receivable_payments_user_idempotency_uidx on public.receivable_payments(user_id,idempotency_key) where idempotency_key is not null;
 create unique index receivable_payments_external_reference_uidx on public.receivable_payments(user_id,external_reference) where external_reference is not null;
 create index receivable_payments_user_receivable_status_idx on public.receivable_payments(user_id,receivable_id,status);
+
+-- Reversão é evento compensatório; pagamento confirmado original permanece intacto.
+create table public.receivable_payment_reversals (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  payment_id uuid not null,
+  gross_amount_reversed numeric(14,2) not null check(gross_amount_reversed>0),
+  fee_reversed numeric(14,2) not null check(fee_reversed>=0),
+  net_amount_reversed numeric(14,2) not null check(net_amount_reversed>=0),
+  reversed_at timestamptz not null,
+  reason text not null check(length(btrim(reason))>0),
+  authorized_by uuid not null,
+  idempotency_key text not null,
+  created_at timestamptz not null default now(),
+  unique(id,user_id),
+  foreign key(payment_id,user_id) references public.receivable_payments(id,user_id),
+  check(fee_reversed<=gross_amount_reversed),
+  check(net_amount_reversed=gross_amount_reversed-fee_reversed),
+  check(authorized_by=user_id)
+);
+create unique index receivable_payment_reversals_idempotency_uidx
+  on public.receivable_payment_reversals(user_id,idempotency_key);
+create index receivable_payment_reversals_payment_idx
+  on public.receivable_payment_reversals(user_id,payment_id);
+
 
 create table public.receivable_adjustments (
   id uuid primary key default gen_random_uuid(),
@@ -289,7 +337,7 @@ create table public.expense_payments (
   amount_paid numeric(14,2) not null check(amount_paid>0),
   paid_at timestamptz,
   payment_method text check(payment_method is null or payment_method in ('pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia')),
-  status text not null default 'reported' check(status in ('reported','confirmed','reversed','contested')),
+  status text not null default 'reported' check(status in ('reported','confirmed','canceled','contested')),
   idempotency_key text,
   external_reference text,
   evidence_file_id uuid,
@@ -302,6 +350,26 @@ create table public.expense_payments (
 create unique index expense_payments_user_idempotency_uidx on public.expense_payments(user_id,idempotency_key) where idempotency_key is not null;
 create unique index expense_payments_user_external_reference_uidx on public.expense_payments(user_id,external_reference) where external_reference is not null;
 create index expense_payments_user_expense_status_idx on public.expense_payments(user_id,expense_id,status);
+
+create table public.expense_payment_reversals (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  expense_payment_id uuid not null,
+  amount_reversed numeric(14,2) not null check(amount_reversed>0),
+  reversed_at timestamptz not null,
+  reason text not null check(length(btrim(reason))>0),
+  authorized_by uuid not null,
+  idempotency_key text not null,
+  created_at timestamptz not null default now(),
+  unique(id,user_id),
+  foreign key(expense_payment_id,user_id) references public.expense_payments(id,user_id),
+  check(authorized_by=user_id)
+);
+create unique index expense_payment_reversals_idempotency_uidx
+  on public.expense_payment_reversals(user_id,idempotency_key);
+create index expense_payment_reversals_payment_idx
+  on public.expense_payment_reversals(user_id,expense_payment_id);
+
 
 create table public.per_occurrences (
   id uuid primary key default gen_random_uuid(),
@@ -441,26 +509,46 @@ create table public.legacy_record_mappings (
 );
 
 -- View centraliza o saldo: obrigação original + aumentos - reduções - pagamentos confirmados.
-create view public.receivable_balances with (security_invoker=true) as
-select r.id as receivable_id, r.user_id,
-  r.amount_due + coalesce(a.increases,0) - coalesce(a.reductions,0) - coalesce(p.confirmed_gross,0) as open_balance,
-  coalesce(p.confirmed_gross,0) as confirmed_gross_received,
-  coalesce(p.confirmed_fees,0) as confirmed_fees_withheld,
-  coalesce(p.confirmed_net,0) as confirmed_net_received
+create view public.receivable_balances
+with (security_invoker=true)
+as
+select
+  r.id as receivable_id,
+  r.user_id,
+  r.amount_due
+    + coalesce(adj.increases,0)
+    - coalesce(adj.reductions,0)
+    - coalesce(pay.confirmed_gross,0)
+    + coalesce(rev.reversed_gross,0) as open_balance,
+  coalesce(pay.confirmed_gross,0)-coalesce(rev.reversed_gross,0) as confirmed_gross_received,
+  coalesce(pay.confirmed_fees,0)-coalesce(rev.reversed_fees,0) as confirmed_fees_withheld,
+  coalesce(pay.confirmed_net,0)-coalesce(rev.reversed_net,0) as confirmed_net_received
 from public.receivables r
 left join lateral (
-  select sum(amount) filter(where effect='increase') as increases,
-         sum(amount) filter(where effect='reduce') as reductions
-  from public.receivable_adjustments x
-  where x.user_id=r.user_id and x.receivable_id=r.id and x.status='confirmed'
-) a on true
+  select
+    sum(a.amount) filter(where a.effect='increase') as increases,
+    sum(a.amount) filter(where a.effect='reduce') as reductions
+  from public.receivable_adjustments a
+  where a.user_id=r.user_id and a.receivable_id=r.id and a.status='confirmed'
+) adj on true
 left join lateral (
-  select sum(gross_amount_received) as confirmed_gross,
-         sum(fee_withheld) as confirmed_fees,
-         sum(net_amount_received) as confirmed_net
-  from public.receivable_payments x
-  where x.user_id=r.user_id and x.receivable_id=r.id and x.status='confirmed'
-) p on true;
+  select
+    sum(p.gross_amount_received) as confirmed_gross,
+    sum(p.fee_withheld) as confirmed_fees,
+    sum(p.net_amount_received) as confirmed_net
+  from public.receivable_payments p
+  where p.user_id=r.user_id and p.receivable_id=r.id and p.status='confirmed'
+) pay on true
+left join lateral (
+  select
+    sum(x.gross_amount_reversed) as reversed_gross,
+    sum(x.fee_reversed) as reversed_fees,
+    sum(x.net_amount_reversed) as reversed_net
+  from public.receivable_payment_reversals x
+  join public.receivable_payments p
+    on p.id=x.payment_id and p.user_id=x.user_id
+  where x.user_id=r.user_id and p.receivable_id=r.id
+) rev on true;
 
 -- RLS e grants: leitura somente dos registros próprios; escrita direta negada.
 -- As operações de escrita serão implementadas e testadas em rotas/RPCs server-side.
@@ -485,7 +573,7 @@ alter table public.legacy_record_mappings enable row level security;
 
 do $$
 declare t text;
-tables text[] := array['payment_machines','customers','sales','receivables','receivable_payments','receivable_adjustments','collection_message_templates','collection_schedules','collection_events','payment_promises','expense_recurrences','expenses','expense_payments','per_occurrences','per_actions','per_occurrence_results','evidence_files','financial_audit_events','legacy_financial_snapshots','legacy_record_mappings'];
+tables text[] := array['payment_machines','customers','sales','receivables','expense_payment_reversals','receivable_payment_reversals','fiado_limit_exceptions','receivable_payments','receivable_adjustments','collection_message_templates','collection_schedules','collection_events','payment_promises','expense_recurrences','expenses','expense_payments','per_occurrences','per_actions','per_occurrence_results','evidence_files','financial_audit_events','legacy_financial_snapshots','legacy_record_mappings'];
 begin
   foreach t in array tables loop
     execute format('create policy %I on public.%I for select to authenticated using ((select auth.uid())=user_id)',t||'_select_own',t);
@@ -497,19 +585,51 @@ end $$;
 revoke all on public.receivable_balances from public,anon;
 grant select on public.receivable_balances to authenticated,service_role;
 
-create view public.expense_balances with (security_invoker=true) as
+create view public.expense_balances
+with (security_invoker=true)
+as
 select e.id as expense_id, e.user_id,
-  e.amount - coalesce(p.confirmed_paid,0) as open_balance,
-  coalesce(p.confirmed_paid,0) as confirmed_paid
+  e.amount - coalesce(p.confirmed_paid,0) + coalesce(r.reversed_paid,0) as open_balance,
+  coalesce(p.confirmed_paid,0)-coalesce(r.reversed_paid,0) as confirmed_paid
 from public.expenses e
 left join lateral (
-  select sum(amount_paid) as confirmed_paid
+  select sum(x.amount_paid) as confirmed_paid
   from public.expense_payments x
   where x.user_id=e.user_id and x.expense_id=e.id and x.status='confirmed'
-) p on true;
+) p on true
+left join lateral (
+  select sum(x.amount_reversed) as reversed_paid
+  from public.expense_payment_reversals x
+  join public.expense_payments ep
+    on ep.id=x.expense_payment_id and ep.user_id=x.user_id
+  where x.user_id=e.user_id and ep.expense_id=e.id
+) r on true;
 
 revoke all on public.expense_balances from public,anon;
 grant select on public.expense_balances to authenticated,service_role;
+
+create view public.fiado_customer_exposure
+with (security_invoker=true)
+as
+select r.user_id,r.customer_id,sum(b.open_balance) as exposure
+from public.receivables r
+join public.receivable_balances b
+  on b.receivable_id=r.id and b.user_id=r.user_id
+where r.receivable_type='customer_credit'
+group by r.user_id,r.customer_id;
+
+create view public.fiado_global_exposure
+with (security_invoker=true)
+as
+select r.user_id,sum(b.open_balance) as exposure
+from public.receivables r
+join public.receivable_balances b
+  on b.receivable_id=r.id and b.user_id=r.user_id
+where r.receivable_type='customer_credit'
+group by r.user_id;
+
+revoke all on public.fiado_customer_exposure,public.fiado_global_exposure from public,anon;
+grant select on public.fiado_customer_exposure,public.fiado_global_exposure to authenticated,service_role;
 
 -- Registros de evento são append-only: corrigir com evento compensatório.
 create schema if not exists app_private;
@@ -522,6 +642,44 @@ begin
 end $$;
 grant execute on function app_private.reject_append_only_mutation() to service_role;
 
+create or replace function app_private.reject_confirmed_financial_mutation()
+returns trigger
+language plpgsql
+security invoker
+set search_path=pg_catalog
+as $function$
+begin
+  if to_jsonb(old)->>'status' = 'confirmed' then
+    raise exception 'Confirmed financial entry is immutable; write a compensating event.';
+  end if;
+  if tg_op='DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$function$;
+grant execute on function app_private.reject_confirmed_financial_mutation() to service_role;
+
+create trigger receivable_payments_confirmed_immutable
+before update or delete on public.receivable_payments
+for each row execute function app_private.reject_confirmed_financial_mutation();
+create trigger receivable_adjustments_confirmed_immutable
+before update or delete on public.receivable_adjustments
+for each row execute function app_private.reject_confirmed_financial_mutation();
+create trigger expense_payments_confirmed_immutable
+before update or delete on public.expense_payments
+for each row execute function app_private.reject_confirmed_financial_mutation();
+
+create trigger receivable_payment_reversals_append_only
+before update or delete on public.receivable_payment_reversals
+for each row execute function app_private.reject_append_only_mutation();
+create trigger expense_payment_reversals_append_only
+before update or delete on public.expense_payment_reversals
+for each row execute function app_private.reject_append_only_mutation();
+create trigger fiado_limit_exceptions_append_only
+before update or delete on public.fiado_limit_exceptions
+for each row execute function app_private.reject_append_only_mutation();
+
 create trigger collection_events_append_only before update or delete on public.collection_events
 for each row execute function app_private.reject_append_only_mutation();
 create trigger financial_audit_events_append_only before update or delete on public.financial_audit_events
@@ -531,6 +689,8 @@ for each row execute function app_private.reject_append_only_mutation();
 
 -- Operações transacionais futuras, obrigatórias antes de qualquer ativação:
 -- create_sale_with_receivables; record/confirm/reverse_receivable_payment;
+-- A reversão deve ser limitada ao saldo não revertido da entrada original;
+-- service RPC deve bloquear a entrada (FOR UPDATE) e usar idempotency_key.
 -- apply_receivable_adjustment; renegotiate_receivable;
 -- check_fiado_exposure; authorize_fiado_exception;
 -- schedule_collection; record_collection_event;
