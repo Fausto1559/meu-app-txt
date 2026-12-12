@@ -35,6 +35,192 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Validate financial schema proposal on disposable PostgreSQL 17
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="copiloto-schema-check-${GITHUB_RUN_ID}"
+          docker run --detach --name "$container" \
+            --env POSTGRES_PASSWORD=postgres \
+            --env POSTGRES_DB=copiloto_schema_check \
+            postgres:17
+          trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
+
+          ready=false
+          for attempt in {1..30}; do
+            if docker exec "$container" pg_isready -U postgres -d copiloto_schema_check >/dev/null 2>&1; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            docker logs "$container"
+            echo "Disposable PostgreSQL did not become ready." >&2
+            exit 1
+          fi
+
+          cat > "$RUNNER_TEMP/copiloto-schema-bootstrap.sql" <<'SQL'
+          create role anon nologin;
+          create role authenticated nologin;
+          create role service_role nologin bypassrls;
+
+          create schema auth;
+          create table auth.users (
+            id uuid primary key
+          );
+          create function auth.uid()
+          returns uuid
+          language sql
+          stable
+          as $
+            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
+          $;
+          grant usage on schema auth to authenticated, service_role;
+          grant execute on function auth.uid() to authenticated, service_role;
+          grant usage on schema public to authenticated, service_role;
+
+          create table public.per_user_settings (
+            user_id uuid primary key references auth.users(id) on delete cascade,
+            fixed_monthly_costs numeric(14,2),
+            contribution_per_sale numeric(14,2),
+            created_at timestamptz not null default now(),
+            updated_at timestamptz not null default now()
+          );
+          alter table public.per_user_settings enable row level security;
+          create policy "Users manage their own PER settings"
+            on public.per_user_settings
+            for all
+            to authenticated
+            using ((select auth.uid()) = user_id)
+            with check ((select auth.uid()) = user_id);
+          revoke all on table public.per_user_settings from public, anon;
+          grant select, insert, update on table public.per_user_settings to authenticated;
+
+          insert into auth.users(id) values
+            ('10000000-0000-4000-8000-000000000001'),
+            ('20000000-0000-4000-8000-000000000002');
+          insert into public.per_user_settings(user_id)
+          select id from auth.users;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-bootstrap.sql"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < docs/proposals/COPILOTO_FINANCEIRO_SCHEMA_PROPOSAL_2026-12-12.sql
+
+          cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
+          insert into public.customers(id,user_id,name) values
+            ('a1000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Cliente A'),
+            ('b2000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','Cliente B');
+
+          insert into public.sales(id,user_id,customer_id,description,sale_date,total_amount) values
+            ('a3000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001','Venda A',now(),100),
+            ('b4000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000002','b2000000-0000-4000-8000-000000000002','Venda B',now(),200);
+
+          insert into public.receivables(
+            id,user_id,sale_id,customer_id,receivable_type,payment_method,
+            amount_due,due_date,origin_description
+          ) values
+            ('a5000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000003','a1000000-0000-4000-8000-000000000001','customer_credit','pix',100,current_date,'Fiado teste A'),
+            ('b6000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000002','b4000000-0000-4000-8000-000000000004','b2000000-0000-4000-8000-000000000002','customer_credit','pix',200,current_date,'Fiado teste B');
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-seed.sql"
+
+          cat > "$RUNNER_TEMP/copiloto-schema-assertions.sql" <<'SQL'
+          do $
+          declare
+            v_count integer;
+            v_exposure numeric;
+          begin
+            select count(*) into v_count
+            from pg_class c
+            join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname='public' and c.relkind='r' and not c.relrowsecurity;
+            if v_count <> 0 then
+              raise exception 'RLS missing from % public tables', v_count;
+            end if;
+
+            select count(*) into v_count
+            from public.customers c
+            join public.receivables r on r.customer_id=c.id and r.user_id=c.user_id
+            where c.user_id='10000000-0000-4000-8000-000000000001';
+            if v_count <> 1 then raise exception 'Seed relation integrity failed'; end if;
+          end $;
+
+          -- A normal authenticated session sees only its own customer,
+          -- receivable, P.E.R. settings and invoker-secured exposure view.
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+          do $
+          declare
+            v_count integer;
+            v_exposure numeric;
+          begin
+            select count(*) into v_count from public.customers;
+            if v_count <> 1 then raise exception 'RLS customer isolation failed: % rows',v_count; end if;
+            select count(*) into v_count from public.receivables;
+            if v_count <> 1 then raise exception 'RLS receivable isolation failed: % rows',v_count; end if;
+            select count(*) into v_count from public.per_user_settings;
+            if v_count <> 1 then raise exception 'RLS settings isolation failed: % rows',v_count; end if;
+            select count(*) into v_count from public.receivable_balances;
+            if v_count <> 1 then raise exception 'security_invoker receivable view failed: % rows',v_count; end if;
+            select exposure into v_exposure from public.fiado_global_exposure;
+            if v_exposure <> 100 then raise exception 'RLS fiado exposure failed: %',v_exposure; end if;
+          end $;
+
+          -- authenticated clients have SELECT only on the new financial tables.
+          do $
+          begin
+            begin
+              insert into public.customers(user_id,name)
+              values ('20000000-0000-4000-8000-000000000002','Tentativa indevida');
+              raise exception 'Authenticated direct INSERT unexpectedly succeeded';
+            exception when insufficient_privilege then
+              null;
+            end;
+          end $;
+          reset role;
+
+          -- service_role may see both tenants; the app role may not.
+          set role service_role;
+          do $
+          declare v_count integer;
+          begin
+            select count(*) into v_count from public.customers;
+            if v_count <> 2 then raise exception 'service_role test failed: % rows',v_count; end if;
+          end $;
+          reset role;
+
+          -- A receivable must not link user A's sale to user B's customer.
+          do $
+          begin
+            begin
+              insert into public.receivables(
+                id,user_id,sale_id,customer_id,receivable_type,payment_method,
+                amount_due,due_date,origin_description
+              ) values (
+                'c7000000-0000-4000-8000-000000000007',
+                '10000000-0000-4000-8000-000000000001',
+                'a3000000-0000-4000-8000-000000000003',
+                'b2000000-0000-4000-8000-000000000002',
+                'customer_credit','pix',50,current_date,'Cross-tenant must fail'
+              );
+              raise exception 'Cross-tenant composite foreign key unexpectedly succeeded';
+            exception when foreign_key_violation then
+              null;
+            end;
+          end $;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-assertions.sql"
+
+          echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
+
       - name: Verify Vercel function count and API route hygiene
         run: npm run check:vercel-functions
 
