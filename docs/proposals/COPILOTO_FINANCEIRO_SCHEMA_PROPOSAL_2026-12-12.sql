@@ -108,7 +108,7 @@ create table public.receivables (
   fee_estimated numeric(14,2) check(fee_estimated is null or fee_estimated>=0),
   net_estimated numeric(14,2),
   due_date date not null,
-  status text not null default 'open' check(status in ('open','settled','canceled','renegotiated','written_off')),
+  status text not null default 'open' check(status in ('open','canceled','renegotiated','written_off')),
   origin_description text not null,
   replaces_receivable_id uuid,
   created_at timestamptz not null default now(),
@@ -120,6 +120,7 @@ create table public.receivables (
   foreign key(customer_id,user_id) references public.customers(id,user_id),
   foreign key(machine_id,user_id) references public.payment_machines(id,user_id),
   foreign key(replaces_receivable_id,user_id) references public.receivables(id,user_id),
+  foreign key(replaces_receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   check(fee_estimated is null or fee_estimated<=amount_due),
   check((fee_estimated is null and net_estimated is null) or (fee_estimated is not null and net_estimated is not null and net_estimated=amount_due-fee_estimated)),
   check((installment_number is null and installment_count is null) or (installment_number is not null and installment_count is not null and installment_count>=1 and installment_number between 1 and installment_count)),
@@ -249,6 +250,7 @@ create table public.collection_schedules (
   updated_at timestamptz not null default now(),
   unique(id,user_id),
   unique(id,user_id,customer_id),
+  unique(id,user_id,customer_id,receivable_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id),
@@ -272,7 +274,7 @@ create table public.collection_events (
   result_details jsonb not null default '{}'::jsonb check(jsonb_typeof(result_details)='object'),
   created_at timestamptz not null default now(),
   foreign key(collection_schedule_id,user_id) references public.collection_schedules(id,user_id),
-  foreign key(collection_schedule_id,user_id,customer_id) references public.collection_schedules(id,user_id,customer_id),
+  foreign key(collection_schedule_id,user_id,customer_id,receivable_id) references public.collection_schedules(id,user_id,customer_id,receivable_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id)
@@ -322,7 +324,7 @@ create table public.expenses (
   due_date date,
   recurrence_id uuid,
   evidence_file_id uuid,
-  status text not null default 'planned' check(status in ('planned','open','partially_paid','paid','canceled','disputed')),
+  status text not null default 'planned' check(status in ('planned','open','canceled','disputed')),
   notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -524,7 +526,16 @@ select
     + coalesce(rev.reversed_gross,0) as open_balance,
   coalesce(pay.confirmed_gross,0)-coalesce(rev.reversed_gross,0) as confirmed_gross_received,
   coalesce(pay.confirmed_fees,0)-coalesce(rev.reversed_fees,0) as confirmed_fees_withheld,
-  coalesce(pay.confirmed_net,0)-coalesce(rev.reversed_net,0) as confirmed_net_received
+  coalesce(pay.confirmed_net,0)-coalesce(rev.reversed_net,0) as confirmed_net_received,
+  case
+    when r.status='canceled' then 'canceled'
+    when r.status='renegotiated' then 'renegotiated'
+    when r.status='written_off' then 'written_off'
+    when r.amount_due + coalesce(adj.increases,0) - coalesce(adj.reductions,0)
+      - coalesce(pay.confirmed_gross,0) + coalesce(rev.reversed_gross,0) <= 0 then 'settled'
+    when coalesce(pay.confirmed_gross,0)-coalesce(rev.reversed_gross,0) > 0 then 'partially_paid'
+    else 'open'
+  end as balance_status
 from public.receivables r
 left join lateral (
   select
@@ -595,9 +606,19 @@ grant select on public.receivable_balances to authenticated,service_role;
 create view public.expense_balances
 with (security_invoker=true)
 as
-select e.id as expense_id, e.user_id,
+select
+  e.id as expense_id,
+  e.user_id,
   e.amount - coalesce(p.confirmed_paid,0) + coalesce(r.reversed_paid,0) as open_balance,
-  coalesce(p.confirmed_paid,0)-coalesce(r.reversed_paid,0) as confirmed_paid
+  coalesce(p.confirmed_paid,0)-coalesce(r.reversed_paid,0) as confirmed_paid,
+  case
+    when e.status='canceled' then 'canceled'
+    when e.status='disputed' then 'disputed'
+    when e.status='planned' and coalesce(p.confirmed_paid,0)=0 then 'planned'
+    when e.amount - coalesce(p.confirmed_paid,0) + coalesce(r.reversed_paid,0) <= 0 then 'paid'
+    when coalesce(p.confirmed_paid,0)-coalesce(r.reversed_paid,0) > 0 then 'partially_paid'
+    else 'open'
+  end as payment_status
 from public.expenses e
 left join lateral (
   select sum(x.amount_paid) as confirmed_paid
@@ -610,8 +631,7 @@ left join lateral (
   join public.expense_payments ep
     on ep.id=x.expense_payment_id and ep.user_id=x.user_id
   where x.user_id=e.user_id and ep.expense_id=e.id
-) r on true
-where e.status in ('planned','open','partially_paid','disputed');
+) r on true;
 
 revoke all on public.expense_balances from public,anon;
 grant select on public.expense_balances to authenticated,service_role;
@@ -619,21 +639,21 @@ grant select on public.expense_balances to authenticated,service_role;
 create view public.fiado_customer_exposure
 with (security_invoker=true)
 as
-select r.user_id,r.customer_id,sum(b.open_balance) as exposure
+select r.user_id,r.customer_id,sum(greatest(b.open_balance,0)) as exposure
 from public.receivables r
 join public.receivable_balances b
   on b.receivable_id=r.id and b.user_id=r.user_id
-where r.receivable_type='customer_credit' and r.status='open'
+where r.receivable_type='customer_credit' and r.status='open' and b.open_balance>0
 group by r.user_id,r.customer_id;
 
 create view public.fiado_global_exposure
 with (security_invoker=true)
 as
-select r.user_id,sum(b.open_balance) as exposure
+select r.user_id,sum(greatest(b.open_balance,0)) as exposure
 from public.receivables r
 join public.receivable_balances b
   on b.receivable_id=r.id and b.user_id=r.user_id
-where r.receivable_type='customer_credit' and r.status='open'
+where r.receivable_type='customer_credit' and r.status='open' and b.open_balance>0
 group by r.user_id;
 
 revoke all on public.fiado_customer_exposure,public.fiado_global_exposure from public,anon;
@@ -698,7 +718,10 @@ for each row execute function app_private.reject_append_only_mutation();
 -- Operações transacionais futuras, obrigatórias antes de qualquer ativação:
 -- create_sale_with_receivables; record/confirm/reverse_receivable_payment;
 -- A reversão deve ser limitada ao saldo não revertido da entrada original;
--- service RPC deve bloquear a entrada (FOR UPDATE) e usar idempotency_key.
+-- service RPC deve bloquear a entrada (FOR UPDATE) e usar idempotency_key;
+-- bloquear também o recebível e exigir que pagamentos confirmados acumulados
+-- não excedam o saldo aberto, considerando ajustes e estornos já registrados.
+-- Estado 'settled'/'partially_paid' é derivado das views, nunca gravado no status-base.
 -- apply_receivable_adjustment; renegotiate_receivable;
 -- check_fiado_exposure; authorize_fiado_exception;
 -- schedule_collection; record_collection_event;
