@@ -456,7 +456,7 @@ create or replace function app_private.reject_append_only_mutation()
 returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
 begin
   raise exception 'Append-only record: insert a compensating event instead of editing or deleting.';
-end $;
+end $$;
 grant execute on function app_private.reject_append_only_mutation() to service_role;
 
 create trigger collection_events_append_only before update or delete on public.collection_events
