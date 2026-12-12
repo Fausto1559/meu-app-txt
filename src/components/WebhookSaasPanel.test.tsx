@@ -148,7 +148,7 @@ describe('WebhookSaasPanel', () => {
     expect(screen.getByText(/Classificação: cobrança independente/)).toBeInTheDocument();
     expect(screen.getByText(/Classificação: candidata por e-mail — não associada/)).toBeInTheDocument();
     expect(screen.getByText(/Próxima cobrança a gerar: 2027-02-19/)).toBeInTheDocument();
-    expect(screen.getByText(/Vencimento da cobrança já emitida (pendente): 2027-01-19 · confirmado no Asaas/)).toBeInTheDocument();
+    expect(screen.getByText(/Vencimento da cobrança já emitida \\(pendente\\): 2027-01-19 · confirmado no Asaas/)).toBeInTheDocument();
     expect(screen.queryByText(/divergência local\/remota — não atualizada automaticamente/)).not.toBeInTheDocument();
     expect(screen.getByText(/todas as consultas confirmaram resultado completo/)).toBeInTheDocument();
   });
