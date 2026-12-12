@@ -471,7 +471,8 @@ create table public.financial_audit_events (
   after_data jsonb,
   reason text,
   request_id text,
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  check(actor_user_id is null or actor_user_id=user_id)
 );
 create index financial_audit_events_user_entity_time_idx on public.financial_audit_events(user_id,entity_type,entity_id,created_at desc);
 
@@ -609,7 +610,8 @@ left join lateral (
   join public.expense_payments ep
     on ep.id=x.expense_payment_id and ep.user_id=x.user_id
   where x.user_id=e.user_id and ep.expense_id=e.id
-) r on true;
+) r on true
+where e.status in ('planned','open','partially_paid','disputed');
 
 revoke all on public.expense_balances from public,anon;
 grant select on public.expense_balances to authenticated,service_role;
@@ -621,7 +623,7 @@ select r.user_id,r.customer_id,sum(b.open_balance) as exposure
 from public.receivables r
 join public.receivable_balances b
   on b.receivable_id=r.id and b.user_id=r.user_id
-where r.receivable_type='customer_credit'
+where r.receivable_type='customer_credit' and r.status='open'
 group by r.user_id,r.customer_id;
 
 create view public.fiado_global_exposure
@@ -631,7 +633,7 @@ select r.user_id,sum(b.open_balance) as exposure
 from public.receivables r
 join public.receivable_balances b
   on b.receivable_id=r.id and b.user_id=r.user_id
-where r.receivable_type='customer_credit'
+where r.receivable_type='customer_credit' and r.status='open'
 group by r.user_id;
 
 revoke all on public.fiado_customer_exposure,public.fiado_global_exposure from public,anon;
