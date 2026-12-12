@@ -173,6 +173,18 @@ create table public.receivable_adjustments (
 );
 create index receivable_adjustments_user_receivable_idx on public.receivable_adjustments(user_id,receivable_id,status);
 
+create table public.collection_message_templates (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  label text not null,
+  channel text not null check(channel in ('whatsapp_manual','sms','email','phone','other')),
+  body text not null,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(id,user_id)
+);
+
 create table public.collection_schedules (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -185,10 +197,12 @@ create table public.collection_schedules (
   status text not null default 'scheduled' check(status in ('scheduled','canceled','failed','completed')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique(id,user_id),
+  unique(id,user_id,customer_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
-  foreign key(customer_id,user_id) references public.customers(id,user_id)
+  foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
+  foreign key(customer_id,user_id) references public.customers(id,user_id),
+  foreign key(message_template_id,user_id) references public.collection_message_templates(id,user_id)
 );
 create index collection_schedules_user_time_status_idx on public.collection_schedules(user_id,scheduled_at,status);
 
@@ -208,11 +222,13 @@ create table public.collection_events (
   result_details jsonb not null default '{}'::jsonb check(jsonb_typeof(result_details)='object'),
   created_at timestamptz not null default now(),
   foreign key(collection_schedule_id,user_id) references public.collection_schedules(id,user_id),
+  foreign key(collection_schedule_id,user_id,customer_id) references public.collection_schedules(id,user_id,customer_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id)
 );
 create index collection_events_user_receivable_time_idx on public.collection_events(user_id,receivable_id,event_at desc);
+create unique index collection_events_provider_message_uidx on public.collection_events(user_id,provider,provider_message_id) where provider is not null and provider_message_id is not null;
 
 create table public.payment_promises (
   id uuid primary key default gen_random_uuid(),
@@ -231,6 +247,19 @@ create table public.payment_promises (
 );
 create index payment_promises_user_date_status_idx on public.payment_promises(user_id,promised_date,status);
 
+create table public.expense_recurrences (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  description text not null,
+  frequency text not null check(frequency in ('weekly','monthly','quarterly','yearly')),
+  interval_count integer not null default 1 check(interval_count >= 1),
+  next_due_date date,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(id,user_id)
+);
+
 create table public.expenses (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -242,11 +271,13 @@ create table public.expenses (
   competence_date date,
   due_date date,
   recurrence_id uuid,
+  evidence_file_id uuid,
   status text not null default 'planned' check(status in ('planned','open','partially_paid','paid','canceled','disputed')),
   notes text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  unique(id,user_id)
+  unique(id,user_id),
+  foreign key(recurrence_id,user_id) references public.expense_recurrences(id,user_id)
 );
 create index expenses_user_due_status_idx on public.expenses(user_id,due_date,status);
 
@@ -260,6 +291,7 @@ create table public.expense_payments (
   status text not null default 'reported' check(status in ('reported','confirmed','reversed','contested')),
   idempotency_key text,
   external_reference text,
+  evidence_file_id uuid,
   reversal_reason text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
@@ -305,6 +337,7 @@ create table public.per_actions (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   unique(id,user_id),
+  unique(id,user_id,occurrence_id),
   foreign key(occurrence_id,user_id) references public.per_occurrences(id,user_id),
   check(responsible_user_id is null or responsible_user_id=user_id)
 );
@@ -325,6 +358,14 @@ create table public.evidence_files (
   unique(id,user_id)
 );
 
+alter table public.expenses
+  add constraint expenses_evidence_user_fk
+  foreign key(evidence_file_id,user_id) references public.evidence_files(id,user_id);
+
+alter table public.expense_payments
+  add constraint expense_payments_evidence_user_fk
+  foreign key(evidence_file_id,user_id) references public.evidence_files(id,user_id);
+
 create table public.per_occurrence_results (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
@@ -332,14 +373,16 @@ create table public.per_occurrence_results (
   action_id uuid,
   result_type text not null check(result_type in ('recovered_value','confirmed_saving','avoided_loss_with_evidence','non_financial')),
   amount numeric(14,2) check(amount is null or amount>=0),
-  confirmed_at timestamptz,
+  confirmed_at timestamptz not null default now(),
   evidence_file_id uuid,
   confirmation_notes text,
   created_at timestamptz not null default now(),
   foreign key(occurrence_id,user_id) references public.per_occurrences(id,user_id),
   foreign key(action_id,user_id) references public.per_actions(id,user_id),
+  foreign key(action_id,user_id,occurrence_id) references public.per_actions(id,user_id,occurrence_id),
   foreign key(evidence_file_id,user_id) references public.evidence_files(id,user_id),
-  check((result_type='non_financial' and amount is null) or (result_type<>'non_financial' and amount is not null))
+  check((result_type='non_financial' and amount is null) or (result_type<>'non_financial' and amount is not null)),
+  check(result_type='non_financial' or evidence_file_id is not null)
 );
 
 alter table public.receivable_payments
@@ -368,7 +411,11 @@ create table public.legacy_financial_snapshots (
   user_id uuid not null references auth.users(id) on delete cascade,
   legacy_source text not null,
   legacy_record_id text not null,
-  source_hash char(64) not null check(source_hash ~ '^[0-9a-f]{64}
+  legacy_ordinal integer not null check(legacy_ordinal >= 0),
+  source_hash char(64) not null check(source_hash ~ '^[0-9a-f]{64}$'),
+  migration_version text not null,
+  migration_status text not null
+    check(migration_status in ('preserved_demo','unclassified','mapped','excluded')),
   original_payload jsonb not null check(jsonb_typeof(original_payload)='object'),
   captured_at timestamptz not null default now(),
   unique(user_id,legacy_source,legacy_record_id,migration_version),
@@ -436,7 +483,7 @@ alter table public.legacy_record_mappings enable row level security;
 
 do $$
 declare t text;
-tables text[] := array['payment_machines','customers','sales','receivables','receivable_payments','receivable_adjustments','collection_schedules','collection_events','payment_promises','expenses','expense_payments','per_occurrences','per_actions','per_occurrence_results','evidence_files','financial_audit_events','legacy_financial_snapshots','legacy_record_mappings'];
+tables text[] := array['payment_machines','customers','sales','receivables','receivable_payments','receivable_adjustments','collection_message_templates','collection_schedules','collection_events','payment_promises','expense_recurrences','expenses','expense_payments','per_occurrences','per_actions','per_occurrence_results','evidence_files','financial_audit_events','legacy_financial_snapshots','legacy_record_mappings'];
 begin
   foreach t in array tables loop
     execute format('create policy %I on public.%I for select to authenticated using ((select auth.uid())=user_id)',t||'_select_own',t);
@@ -447,6 +494,20 @@ begin
 end $$;
 revoke all on public.receivable_balances from public,anon;
 grant select on public.receivable_balances to authenticated,service_role;
+
+create view public.expense_balances with (security_invoker=true) as
+select e.id as expense_id, e.user_id,
+  e.amount - coalesce(p.confirmed_paid,0) as open_balance,
+  coalesce(p.confirmed_paid,0) as confirmed_paid
+from public.expenses e
+left join lateral (
+  select sum(amount_paid) as confirmed_paid
+  from public.expense_payments x
+  where x.user_id=e.user_id and x.expense_id=e.id and x.status='confirmed'
+) p on true;
+
+revoke all on public.expense_balances from public,anon;
+grant select on public.expense_balances to authenticated,service_role;
 
 -- Registros de evento são append-only: corrigir com evento compensatório.
 create schema if not exists app_private;
@@ -502,13 +563,6 @@ create table public.legacy_record_mappings (
   created_at timestamptz not null default now(),
   unique(user_id,legacy_source,legacy_record_id,migration_version)
 );
-
-create table public.per_occurrence_results_evidence_guard (
-  -- Intentionally no object is created here; evidence FK is defined in
-  -- per_occurrence_results above after evidence_files is available.
-  placeholder boolean
-);
-drop table public.per_occurrence_results_evidence_guard;
 
 -- View centraliza o saldo: obrigação original + aumentos - reduções - pagamentos confirmados.
 create view public.receivable_balances with (security_invoker=true) as
