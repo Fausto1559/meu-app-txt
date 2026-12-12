@@ -174,7 +174,7 @@ create table public.receivable_payments (
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   check(fee_withheld is null or fee_withheld<=gross_amount_received),
   check((fee_withheld is null and net_amount_received is null) or (fee_withheld is not null and net_amount_received is not null and net_amount_received=gross_amount_received-fee_withheld)),
-  check((status<>'confirmed' or (received_at is not null and fee_withheld is not null and net_amount_received is not null)) and (status<>'reversed' or nullif(btrim(reversal_reason),'') is not null))
+  check(status<>'confirmed' or (received_at is not null and fee_withheld is not null and net_amount_received is not null))
 );
 create unique index receivable_payments_user_idempotency_uidx on public.receivable_payments(user_id,idempotency_key) where idempotency_key is not null;
 create unique index receivable_payments_external_reference_uidx on public.receivable_payments(user_id,external_reference) where external_reference is not null;
@@ -341,11 +341,10 @@ create table public.expense_payments (
   idempotency_key text,
   external_reference text,
   evidence_file_id uuid,
-  reversal_reason text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   foreign key(expense_id,user_id) references public.expenses(id,user_id),
-  check((status<>'confirmed' or paid_at is not null) and (status<>'reversed' or nullif(btrim(reversal_reason),'') is not null))
+  check(status<>'confirmed' or paid_at is not null)
 );
 create unique index expense_payments_user_idempotency_uidx on public.expense_payments(user_id,idempotency_key) where idempotency_key is not null;
 create unique index expense_payments_user_external_reference_uidx on public.expense_payments(user_id,external_reference) where external_reference is not null;
@@ -570,6 +569,11 @@ alter table public.evidence_files enable row level security;
 alter table public.financial_audit_events enable row level security;
 alter table public.legacy_financial_snapshots enable row level security;
 alter table public.legacy_record_mappings enable row level security;
+alter table public.collection_message_templates enable row level security;
+alter table public.expense_recurrences enable row level security;
+alter table public.fiado_limit_exceptions enable row level security;
+alter table public.receivable_payment_reversals enable row level security;
+alter table public.expense_payment_reversals enable row level security;
 
 do $$
 declare t text;
