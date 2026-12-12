@@ -36,11 +36,11 @@ create table public.payment_machines (
   legacy_machine_id text,
   name text not null,
   brand text not null,
-  debit_rate numeric(9,6) not null default 0 check(debit_rate between 0 and 100),
-  credit_sight_rate numeric(9,6) not null default 0 check(credit_sight_rate between 0 and 100),
-  credit_installment_rate numeric(9,6) not null default 0 check(credit_installment_rate between 0 and 100),
-  pix_rate numeric(9,6) not null default 0 check(pix_rate between 0 and 100),
-  settlement_days integer not null default 0 check(settlement_days >= 0),
+  debit_rate numeric(9,6) check(debit_rate is null or debit_rate between 0 and 100),
+  credit_sight_rate numeric(9,6) check(credit_sight_rate is null or credit_sight_rate between 0 and 100),
+  credit_installment_rate numeric(9,6) check(credit_installment_rate is null or credit_installment_rate between 0 and 100),
+  pix_rate numeric(9,6) check(pix_rate is null or pix_rate between 0 and 100),
+  settlement_days integer check(settlement_days is null or settlement_days >= 0),
   legacy_connected_flag boolean,
   connection_status text not null default 'not_verified'
     check(connection_status in ('not_verified','manual_only','connected_verified','disconnected')),
@@ -104,8 +104,8 @@ create table public.receivables (
   installment_number integer,
   installment_count integer,
   amount_due numeric(14,2) not null check(amount_due>0),
-  fee_estimated numeric(14,2) not null default 0 check(fee_estimated>=0),
-  net_estimated numeric(14,2) not null,
+  fee_estimated numeric(14,2) check(fee_estimated is null or fee_estimated>=0),
+  net_estimated numeric(14,2),
   due_date date not null,
   status text not null default 'open' check(status in ('open','settled','canceled','renegotiated','written_off')),
   origin_description text not null,
@@ -117,8 +117,8 @@ create table public.receivables (
   foreign key(customer_id,user_id) references public.customers(id,user_id),
   foreign key(machine_id,user_id) references public.payment_machines(id,user_id),
   foreign key(replaces_receivable_id,user_id) references public.receivables(id,user_id),
-  check(fee_estimated<=amount_due),
-  check(net_estimated=amount_due-fee_estimated),
+  check(fee_estimated is null or fee_estimated<=amount_due),
+  check((fee_estimated is null and net_estimated is null) or (fee_estimated is not null and net_estimated is not null and net_estimated=amount_due-fee_estimated)),
   check((installment_number is null and installment_count is null) or (installment_number is not null and installment_count is not null and installment_count>=1 and installment_number between 1 and installment_count)),
   check(receivable_type<>'customer_credit' or customer_id is not null)
 );
@@ -132,8 +132,8 @@ create table public.receivable_payments (
   user_id uuid not null references auth.users(id) on delete cascade,
   receivable_id uuid not null,
   gross_amount_received numeric(14,2) not null check(gross_amount_received>0),
-  fee_withheld numeric(14,2) not null default 0 check(fee_withheld>=0),
-  net_amount_received numeric(14,2) not null,
+  fee_withheld numeric(14,2) check(fee_withheld is null or fee_withheld>=0),
+  net_amount_received numeric(14,2) not null check(net_amount_received>=0),
   received_at timestamptz,
   payment_method text not null check(payment_method in ('pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia')),
   status text not null default 'reported' check(status in ('reported','confirmed','reversed','contested')),
@@ -146,8 +146,8 @@ create table public.receivable_payments (
   updated_at timestamptz not null default now(),
   unique(id,user_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
-  check(fee_withheld<=gross_amount_received),
-  check(net_amount_received=gross_amount_received-fee_withheld),
+  check(fee_withheld is null or fee_withheld<=gross_amount_received),
+  check(fee_withheld is null or net_amount_received=gross_amount_received-fee_withheld),
   check((status<>'confirmed' or received_at is not null) and (status<>'reversed' or nullif(btrim(reversal_reason),'') is not null))
 );
 create unique index receivable_payments_user_idempotency_uidx on public.receivable_payments(user_id,idempotency_key) where idempotency_key is not null;
@@ -362,7 +362,115 @@ create table public.legacy_financial_snapshots (
   user_id uuid not null references auth.users(id) on delete cascade,
   legacy_source text not null,
   legacy_record_id text not null,
+  source_hash char(64) not null check(source_hash ~ '^[0-9a-f]{64}
+  original_payload jsonb not null check(jsonb_typeof(original_payload)='object'),
+  captured_at timestamptz not null default now(),
+  unique(user_id,legacy_source,legacy_record_id,migration_version),
+  unique(user_id,legacy_source,legacy_ordinal,migration_version)
+);
+
+create table public.legacy_record_mappings (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  legacy_source text not null,
+  legacy_record_id text not null,
+  target_entity_type text,
+  target_entity_id uuid,
   source_hash char(64) not null check(source_hash ~ '^[0-9a-f]{64}$'),
+  migration_version text not null,
+  status text not null check(status in ('pending','mapped','preserved_demo','error','excluded')),
+  error_details text,
+  migrated_at timestamptz,
+  created_at timestamptz not null default now(),
+  unique(user_id,legacy_source,legacy_record_id,migration_version)
+);
+
+-- View centraliza o saldo: obrigação original + aumentos - reduções - pagamentos confirmados.
+create view public.receivable_balances with (security_invoker=true) as
+select r.id as receivable_id, r.user_id,
+  r.amount_due + coalesce(a.increases,0) - coalesce(a.reductions,0) - coalesce(p.confirmed_gross,0) as open_balance,
+  coalesce(p.confirmed_gross,0) as confirmed_gross_received,
+  coalesce(p.confirmed_fees,0) as confirmed_fees_withheld,
+  coalesce(p.confirmed_net,0) as confirmed_net_received
+from public.receivables r
+left join lateral (
+  select sum(amount) filter(where effect='increase') as increases,
+         sum(amount) filter(where effect='reduce') as reductions
+  from public.receivable_adjustments x
+  where x.user_id=r.user_id and x.receivable_id=r.id and x.status='confirmed'
+) a on true
+left join lateral (
+  select sum(gross_amount_received) as confirmed_gross,
+         sum(fee_withheld) as confirmed_fees,
+         sum(net_amount_received) as confirmed_net
+  from public.receivable_payments x
+  where x.user_id=r.user_id and x.receivable_id=r.id and x.status='confirmed'
+) p on true;
+
+-- RLS e grants: leitura somente dos registros próprios; escrita direta negada.
+-- As operações de escrita serão implementadas e testadas em rotas/RPCs server-side.
+alter table public.payment_machines enable row level security;
+alter table public.customers enable row level security;
+alter table public.sales enable row level security;
+alter table public.receivables enable row level security;
+alter table public.receivable_payments enable row level security;
+alter table public.receivable_adjustments enable row level security;
+alter table public.collection_schedules enable row level security;
+alter table public.collection_events enable row level security;
+alter table public.payment_promises enable row level security;
+alter table public.expenses enable row level security;
+alter table public.expense_payments enable row level security;
+alter table public.per_occurrences enable row level security;
+alter table public.per_actions enable row level security;
+alter table public.per_occurrence_results enable row level security;
+alter table public.evidence_files enable row level security;
+alter table public.financial_audit_events enable row level security;
+alter table public.legacy_financial_snapshots enable row level security;
+alter table public.legacy_record_mappings enable row level security;
+
+do $$
+declare t text;
+tables text[] := array['payment_machines','customers','sales','receivables','receivable_payments','receivable_adjustments','collection_schedules','collection_events','payment_promises','expenses','expense_payments','per_occurrences','per_actions','per_occurrence_results','evidence_files','financial_audit_events','legacy_financial_snapshots','legacy_record_mappings'];
+begin
+  foreach t in array tables loop
+    execute format('create policy %I on public.%I for select to authenticated using ((select auth.uid())=user_id)',t||'_select_own',t);
+    execute format('revoke all on table public.%I from public, anon, authenticated',t);
+    execute format('grant select on table public.%I to authenticated',t);
+    execute format('grant all on table public.%I to service_role',t);
+  end loop;
+end $$;
+grant select on public.receivable_balances to authenticated,service_role;
+
+-- Registros de evento são append-only: corrigir com evento compensatório.
+create schema if not exists app_private;
+revoke all on schema app_private from public,anon,authenticated;
+create or replace function app_private.reject_append_only_mutation()
+returns trigger language plpgsql security invoker set search_path=pg_catalog as $$
+begin
+  raise exception 'Append-only record: insert a compensating event instead of editing or deleting.';
+end $$;
+
+create trigger collection_events_append_only before update or delete on public.collection_events
+for each row execute function app_private.reject_append_only_mutation();
+create trigger financial_audit_events_append_only before update or delete on public.financial_audit_events
+for each row execute function app_private.reject_append_only_mutation();
+create trigger per_occurrence_results_append_only before update or delete on public.per_occurrence_results
+for each row execute function app_private.reject_append_only_mutation();
+
+-- Operações transacionais futuras, obrigatórias antes de qualquer ativação:
+-- create_sale_with_receivables; record/confirm/reverse_receivable_payment;
+-- apply_receivable_adjustment; renegotiate_receivable;
+-- check_fiado_exposure; authorize_fiado_exception;
+-- schedule_collection; record_collection_event;
+-- create_per_occurrence; confirm_per_result.
+-- Exigir auth.uid(), propriedade, chaves compostas, idempotência, bloqueio de
+-- concorrência, validação de limites, auditoria e sucesso/falha atômicos.
+-- Não importar nem alterar financial_records/card_machines JSONB nesta etapa.
+
+commit;
+-- FIM DA PROPOSTA. Fora do runner de migrations; não executada.
+),
+  legacy_ordinal integer not null check(legacy_ordinal >= 0),
   migration_version text not null,
   migration_status text not null check(migration_status in ('preserved_demo','unclassified','mapped','excluded')),
   original_payload jsonb not null check(jsonb_typeof(original_payload)='object'),
