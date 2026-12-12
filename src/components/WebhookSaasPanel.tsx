@@ -474,15 +474,30 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
               </div>
               <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
                 {[
-                  ['Clientes', asaasAuditResult.remote?.counts?.customers],
-                  ['Assinaturas', asaasAuditResult.remote?.counts?.subscriptions],
-                  ['Cobranças', asaasAuditResult.remote?.counts?.payments],
+                  ['Clientes encontrados', asaasAuditResult.remote?.counts?.customers],
+                  ['Assinaturas encontradas', asaasAuditResult.remote?.counts?.subscriptions],
+                  ['Cobranças no total remoto', asaasAuditResult.remote?.counts?.payments],
+                  ['Cobranças de assinatura', asaasAuditResult.remote?.counts?.subscriptionPayments],
+                  ['Cobranças independentes', asaasAuditResult.remote?.counts?.independentPayments],
+                  ['Candidatas por e-mail', asaasAuditResult.remote?.counts?.emailCandidatePayments],
                 ].map(([label, value]) => (
                   <div key={String(label)} className="rounded-lg bg-[#0b1120] border border-[#243659] p-3">
                     <div className="text-slate-400">{label}</div>
                     <div className="text-lg font-bold text-white">{Number(value ?? 0)}</div>
                   </div>
                 ))}
+              </div>
+              <div className="rounded-lg border border-[#243659] p-3 space-y-1 text-xs">
+                <div className="font-semibold text-slate-200">Critério de classificação</div>
+                <p className="text-slate-400">Cobranças de assinatura têm vínculo pelo ID da assinatura no Asaas. Cobranças independentes não possuem esse vínculo e pertencem ao cliente local ou à referência exata da conta.</p>
+                <p className="text-slate-400">Clientes encontrados somente pelo e-mail permanecem como candidatos e não são associados automaticamente.</p>
+                <p className={asaasAuditResult.remote?.searchComplete === true ? 'text-emerald-300' : 'text-amber-200'}>
+                  Cobertura da busca: {asaasAuditResult.remote?.searchComplete === true
+                    ? 'todas as consultas confirmaram resultado completo.'
+                    : asaasAuditResult.remote?.searchComplete === false
+                      ? 'há consultas incompletas ou com falha; os totais são parciais.'
+                      : 'o provedor não informou totalCount em todas as consultas; a completude não pôde ser confirmada.'}
+                </p>
               </div>
               <div className="text-xs text-slate-200">
                 **Resultado:** {{
@@ -510,7 +525,14 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                     <div key={item.id} className="rounded-lg bg-[#0b1120] border border-[#243659] p-3 text-xs space-y-1">
                       <div className="font-mono text-slate-200 break-all">{item.id}</div>
                       <div className="text-slate-300">{item.status || 'status não informado'} · R$ {Number(item.value ?? 0).toFixed(2).replace('.', ',')} · {item.billingType || 'forma não informada'}</div>
-                      <div className="text-slate-400">Ciclo: {item.cycle || 'não informado'} · Próximo vencimento: {item.nextDueDate || 'não informado'}</div>
+                      <div className="text-slate-400">Ciclo: {item.cycle || 'não informado'} · Próxima cobrança a gerar: {item.nextDueDate || 'não informado'}</div>
+                      {item.localNextDueDate && (
+                        <div className={item.scheduleMismatch ? 'text-amber-200' : 'text-slate-400'}>
+                          Data local: {item.localNextDueDate}
+                          {item.scheduleMismatch ? ' · divergência local/remota — não atualizada automaticamente' : ' · sincronizada'}
+                        </div>
+                      )}
+                      <div className="text-slate-500">Vínculo: {item.relationship === 'exact_reference_and_local_customer' ? 'referência exata + cliente local' : item.relationship === 'local_customer_link' ? 'cliente local' : item.relationship === 'email_candidate_only' ? 'candidato por e-mail, não associado' : item.relationship === 'reference_customer_conflict' ? 'conflito entre referência e cliente' : 'não confirmado'}</div>
                       <div className="text-slate-500 font-mono break-all">Cliente: {item.customerId || 'sem ID'} · Referência exata: {item.exactExternalReferenceMatch ? 'sim' : 'não'}</div>
                     </div>
                   ))}
@@ -524,13 +546,21 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                       <div className="font-mono text-slate-200 break-all">{item.id}</div>
                       <div className="text-slate-300">{item.status || 'status não informado'} · R$ {Number(item.value ?? 0).toFixed(2).replace('.', ',')} · {item.billingType || 'forma não informada'}</div>
                       <div className="text-slate-400">Vencimento: {item.dueDate || 'não informado'} · Pagamento: {item.paymentDate || 'não pago'}</div>
+                      <div className={item.classification === 'subscription' ? 'text-emerald-300' : item.classification === 'independent' ? 'text-sky-300' : item.classification === 'email_candidate' ? 'text-amber-200' : 'text-slate-400'}>
+                        Classificação: {item.classification === 'subscription' ? 'cobrança de assinatura' : item.classification === 'independent' ? 'cobrança independente' : item.classification === 'email_candidate' ? 'candidata por e-mail — não associada' : item.classification === 'reference_conflict' ? 'conflito de vínculo — revisar' : 'sem vínculo confirmado'}
+                      </div>
                       <div className="text-slate-500 font-mono break-all">Assinatura: {item.subscriptionId || 'sem ID'} · Referência exata: {item.exactExternalReferenceMatch ? 'sim' : 'não'}</div>
                     </div>
                   ))}
               </div>
               {asaasAuditResult.remote?.incompleteSearches?.length > 0 && (
                 <div className="text-xs text-amber-200">
-                  Consultas complementares incompletas: {asaasAuditResult.remote.incompleteSearches.join(', ')}
+                  Consultas sem completude confirmada: {asaasAuditResult.remote.incompleteSearches.join(', ')}
+                </div>
+              )}
+              {asaasAuditResult.remote?.counts?.unmatchedPayments > 0 && (
+                <div className="text-xs text-amber-200">
+                  Existem {asaasAuditResult.remote.counts.unmatchedPayments} cobrança(s) sem vínculo confirmado ou com conflito. Permanecem apenas para auditoria; nenhuma associação foi feita.
                 </div>
               )}
               <div className="text-[11px] text-slate-400">
