@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const { mockGetSession } = vi.hoisted(() => ({
   mockGetSession: vi.fn(),
@@ -126,7 +126,18 @@ describe('WebhookSaasPanel', () => {
         onAddRecord={vi.fn()} onNotify={vi.fn()} />
     );
 
-    await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças/ }).then(button => button.click());
+    const fetchMock = vi.mocked(fetch);
+    fireEvent.click(await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças/ }));
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/admin/asaas-readonly-audit',
+        expect.objectContaining({
+          method: 'GET',
+          headers: { Authorization: 'Bearer admin-token' },
+          cache: 'no-store',
+        }),
+      );
+    });
 
     const subscriptionPaymentsCard = await screen.findByText('Cobranças de assinatura');
     expect(subscriptionPaymentsCard.parentElement).toHaveTextContent('2');
