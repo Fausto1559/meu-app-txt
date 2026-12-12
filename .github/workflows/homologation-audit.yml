@@ -73,9 +73,7 @@ jobs:
           returns uuid
           language sql
           stable
-          as $
-            select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid
-          $;
+          as 'select nullif(current_setting(''request.jwt.claim.sub'', true), '''')::uuid';
           grant usage on schema auth to authenticated, service_role;
           grant execute on function auth.uid() to authenticated, service_role;
           grant usage on schema public to authenticated, service_role;
@@ -131,89 +129,75 @@ jobs:
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-seed.sql"
 
           cat > "$RUNNER_TEMP/copiloto-schema-assertions.sql" <<'SQL'
-          do $
-          declare
-            v_count integer;
-            v_exposure numeric;
-          begin
-            select count(*) into v_count
-            from pg_class c
-            join pg_namespace n on n.oid=c.relnamespace
-            where n.nspname='public' and c.relkind='r' and not c.relrowsecurity;
-            if v_count <> 0 then
-              raise exception 'RLS missing from % public tables', v_count;
+          create function public.schema_test_assert(p_ok boolean,p_label text)
+          returns void
+          language plpgsql
+          as 'begin
+            if not coalesce(p_ok,false) then
+              raise exception ''Assertion failed: %'', p_label;
             end if;
+          end';
 
-            select count(*) into v_count
-            from public.customers c
-            join public.receivables r on r.customer_id=c.id and r.user_id=c.user_id
-            where c.user_id='10000000-0000-4000-8000-000000000001';
-            if v_count <> 1 then raise exception 'Seed relation integrity failed'; end if;
-          end $;
+          create function public.schema_test_rejected(p_sql text,p_expected_state text)
+          returns void
+          language plpgsql
+          as 'begin
+            begin
+              execute p_sql;
+              raise exception ''Statement unexpectedly succeeded'';
+            exception when others then
+              if SQLSTATE = p_expected_state then
+                return;
+              end if;
+              raise;
+            end;
+          end';
 
-          -- A normal authenticated session sees only its own customer,
-          -- receivable, P.E.R. settings and invoker-secured exposure view.
+          select public.schema_test_assert(
+            (select count(*)=0
+             from pg_class c
+             join pg_namespace n on n.oid=c.relnamespace
+             where n.nspname='public' and c.relkind='r' and not c.relrowsecurity),
+            'Every public table must have RLS enabled'
+          );
+
+          select public.schema_test_assert(
+            (select count(*)=1
+             from public.customers c
+             join public.receivables r on r.customer_id=c.id and r.user_id=c.user_id
+             where c.user_id='10000000-0000-4000-8000-000000000001'),
+            'Seed relation integrity'
+          );
+
+          -- A normal authenticated session sees only its own rows and views.
           set role authenticated;
           select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
-          do $
-          declare
-            v_count integer;
-            v_exposure numeric;
-          begin
-            select count(*) into v_count from public.customers;
-            if v_count <> 1 then raise exception 'RLS customer isolation failed: % rows',v_count; end if;
-            select count(*) into v_count from public.receivables;
-            if v_count <> 1 then raise exception 'RLS receivable isolation failed: % rows',v_count; end if;
-            select count(*) into v_count from public.per_user_settings;
-            if v_count <> 1 then raise exception 'RLS settings isolation failed: % rows',v_count; end if;
-            select count(*) into v_count from public.receivable_balances;
-            if v_count <> 1 then raise exception 'security_invoker receivable view failed: % rows',v_count; end if;
-            select exposure into v_exposure from public.fiado_global_exposure;
-            if v_exposure <> 100 then raise exception 'RLS fiado exposure failed: %',v_exposure; end if;
-          end $;
 
-          -- authenticated clients have SELECT only on the new financial tables.
-          do $
-          begin
-            begin
-              insert into public.customers(user_id,name)
-              values ('20000000-0000-4000-8000-000000000002','Tentativa indevida');
-              raise exception 'Authenticated direct INSERT unexpectedly succeeded';
-            exception when insufficient_privilege then
-              null;
-            end;
-          end $;
+          select public.schema_test_assert((select count(*)=1 from public.customers),'RLS customer isolation');
+          select public.schema_test_assert((select count(*)=1 from public.receivables),'RLS receivable isolation');
+          select public.schema_test_assert((select count(*)=1 from public.per_user_settings),'RLS settings isolation');
+          select public.schema_test_assert((select count(*)=1 from public.receivable_balances),'security_invoker receivable view');
+          select public.schema_test_assert((select exposure=100 from public.fiado_global_exposure),'RLS fiado exposure');
+
+          select public.schema_test_rejected(
+            'insert into public.customers(user_id,name) values (''20000000-0000-4000-8000-000000000002'',''Tentativa indevida'')',
+            '42501'
+          );
           reset role;
 
           -- service_role may see both tenants; the app role may not.
           set role service_role;
-          do $
-          declare v_count integer;
-          begin
-            select count(*) into v_count from public.customers;
-            if v_count <> 2 then raise exception 'service_role test failed: % rows',v_count; end if;
-          end $;
+          select public.schema_test_assert((select count(*)=2 from public.customers),'service_role bypass and grants');
           reset role;
 
-          -- A receivable must not link user A's sale to user B's customer.
-          do $
-          begin
-            begin
-              insert into public.receivables(
-                id,user_id,sale_id,customer_id,receivable_type,payment_method,
-                amount_due,due_date,origin_description
-              ) values (
-                'c7000000-0000-4000-8000-000000000007',
-                '10000000-0000-4000-8000-000000000001',
-                'a3000000-0000-4000-8000-000000000003',
-                'b2000000-0000-4000-8000-000000000002',
-                'customer_credit','pix',50,current_date,'Cross-tenant must fail'
-              );
-              raise exception 'Cross-tenant composite foreign key unexpectedly succeeded';
-            exception when foreign_key_violation then
-              null;
-            end;
-          end $;
+          -- A receivable cannot connect user A's sale to user B's customer.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c7000000-0000-4000-8000-000000000007'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',''b2000000-0000-4000-8000-000000000002'',''customer_credit'',''pix'',50,current_date,''Cross-tenant must fail'')',
+            '23503'
+          );
+
+          drop function public.schema_test_rejected(text,text);
+          drop function public.schema_test_assert(boolean,text);
           SQL
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
