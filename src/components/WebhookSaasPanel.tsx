@@ -27,6 +27,18 @@ export interface SaaSWebhookEvent {
   errorMessage?: string;
 }
 
+function matchesPendingSubscriptionPayment(
+  payments: Array<{ subscriptionId?: string | null; status?: string | null; dueDate?: string | null }>,
+  subscriptionId: string | null | undefined,
+  dueDate: string,
+): boolean {
+  return payments.some(payment =>
+    payment.subscriptionId === subscriptionId &&
+    payment.status === 'PENDING' &&
+    payment.dueDate === dueDate
+  );
+}
+
 export const STORAGE_KEY_WEBHOOK_EVENTS = 'copiloto_webhook_events_v1';
 
 const INITIAL_WEBHOOK_EVENTS: SaaSWebhookEvent[] = [];
@@ -527,9 +539,18 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
                       <div className="text-slate-300">{item.status || 'status não informado'} · R$ {Number(item.value ?? 0).toFixed(2).replace('.', ',')} · {item.billingType || 'forma não informada'}</div>
                       <div className="text-slate-400">Ciclo: {item.cycle || 'não informado'} · Próxima cobrança a gerar: {item.nextDueDate || 'não informado'}</div>
                       {item.localNextDueDate && (
-                        <div className={item.scheduleMismatch ? 'text-amber-200' : 'text-slate-400'}>
-                          Data local: {item.localNextDueDate}
-                          {item.scheduleMismatch ? ' · divergência local/remota — não atualizada automaticamente' : ' · sincronizada'}
+                        <div className={matchesPendingSubscriptionPayment(
+                          asaasAuditResult.remote?.payments || [],
+                          item.id,
+                          item.localNextDueDate,
+                        ) ? 'text-emerald-300' : item.scheduleMismatch ? 'text-amber-200' : 'text-slate-400'}>
+                          {matchesPendingSubscriptionPayment(
+                            asaasAuditResult.remote?.payments || [],
+                            item.id,
+                            item.localNextDueDate,
+                          )
+                            ? `Vencimento da cobrança já emitida (pendente): ${item.localNextDueDate} · confirmado no Asaas`
+                            : `Data local: ${item.localNextDueDate}${item.scheduleMismatch ? ' · divergência a revisar; nenhuma data foi alterada' : ' · sincronizada'}`}
                         </div>
                       )}
                       <div className="text-slate-500">Vínculo: {item.relationship === 'exact_reference_and_local_customer' ? 'referência exata + cliente local' : item.relationship === 'local_customer_link' ? 'cliente local' : item.relationship === 'email_candidate_only' ? 'candidato por e-mail, não associado' : item.relationship === 'reference_customer_conflict' ? 'conflito entre referência e cliente' : 'não confirmado'}</div>
