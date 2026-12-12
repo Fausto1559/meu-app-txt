@@ -126,7 +126,6 @@ describe('WebhookSaasPanel', () => {
         onAddRecord={vi.fn()} onNotify={vi.fn()} />
     );
 
-    const fetchMock = vi.mocked(fetch);
     fireEvent.click(await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças/ }));
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
