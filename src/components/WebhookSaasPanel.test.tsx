@@ -82,6 +82,7 @@ describe('WebhookSaasPanel', () => {
   it('separa cobranças recorrentes, independentes e candidatas por e-mail e sinaliza divergência de datas', async () => {
     const auditPayload = {
       ok: true,
+      readOnly: true,
       conclusion: 'subscription_found',
       local: { account: { trialEndsAt: '2026-12-19T11:44:39.513566+00:00' } },
       remote: {
