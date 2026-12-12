@@ -61,3 +61,22 @@ The original SQL source is now represented in the active homologation migration 
 The manifest date and filename/version allowlist were reconciled against the Homologation registry on 2026-12-09. The CI check remains a repository-only guard and does not connect to Supabase or apply migrations.
 
 Production remains a separate history and was not modified. No blanket `supabase db push` was used. Earlier paragraphs are retained as historical evidence and describe the earlier 2026-12-06 state.
+
+
+## Homologation reconciliation update — 2026-12-12
+
+A new read-only inspection of Supabase Homologation project `eerqeimqzkgdpvutjfhm` confirmed 24 remote migration version/name pairs. Two source files were absent from the P127 active migration directory and the 22-entry manifest:
+
+- `20261210143832_create_per_user_settings_with_rls`
+- `20261211221636_revoke_excess_per_user_settings_privileges`
+
+Their SQL statements were recovered from the corresponding records in `supabase_migrations.schema_migrations` and restored to the active homologation directory with the same version/name pairs. The manifest was updated to 24 entries and its verification date set to 2026-12-12.
+
+A three-way comparison was performed against (1) the remote Supabase migration registry, (2) the branch's active `supabase/migrations/` directory, and (3) `supabase/homologation-migrations.manifest.json`. Result: 24 remote entries, 24 directory files, 24 manifest entries, with zero missing, unexpected, or version/name mismatches. The same validation rules as `check-homologation-migrations.mjs` were evaluated against the GitHub directory and manifest. The npm script itself was not run in a local checkout during this review.
+
+Git-only commits on the homologation branch:
+- Restore migration `20261210143832`: `d2821c07210860b1b90f25fba33b402a4e7bbc0f`
+- Restore migration `20261211221636`: `e5affc70a80aeba6e2b9bbc69fc81e0aa82991d9`
+- Update the homologation manifest: `016d74331e212a8bf9259067901726ddb652468c`
+
+No migration was applied, no Supabase schema or data was changed, and no production project was accessed for modification. Production remains governed by its separate migration history and must not use this homologation runner.
