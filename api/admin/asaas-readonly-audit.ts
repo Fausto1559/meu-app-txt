@@ -307,10 +307,29 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       !exactExternalReferenceMatch,
     );
 
+    const paymentCustomerConflict = Boolean(
+      item.customer &&
+      localCustomerId &&
+      item.customer !== localCustomerId &&
+      exactExternalReferenceMatch
+    );
+    const subscriptionCustomerConflict = Boolean(
+      parentSubscription?.accountLinked &&
+      item.customer &&
+      item.customer !== parentSubscription.customerId
+    );
+
     let classification: string;
-    if (parentSubscription?.accountLinked && (!item.customer || item.customer === parentSubscription.customerId)) {
+    if (
+      parentSubscription?.accountLinked &&
+      !subscriptionCustomerConflict
+    ) {
       classification = 'subscription';
-    } else if (parentSubscription?.relationship === 'reference_customer_conflict') {
+    } else if (
+      parentSubscription?.relationship === 'reference_customer_conflict' ||
+      paymentCustomerConflict ||
+      subscriptionCustomerConflict
+    ) {
       classification = 'reference_conflict';
     } else if (parentSubscription?.relationship === 'email_candidate_only' || emailCandidateOnly) {
       classification = 'email_candidate';
