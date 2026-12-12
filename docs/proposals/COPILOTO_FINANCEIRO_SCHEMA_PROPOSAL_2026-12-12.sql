@@ -136,7 +136,7 @@ create table public.receivable_payments (
   receivable_id uuid not null,
   gross_amount_received numeric(14,2) not null check(gross_amount_received>0),
   fee_withheld numeric(14,2) check(fee_withheld is null or fee_withheld>=0),
-  net_amount_received numeric(14,2) not null check(net_amount_received>=0),
+  net_amount_received numeric(14,2) check(net_amount_received is null or net_amount_received>=0),
   received_at timestamptz,
   payment_method text not null check(payment_method in ('pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia')),
   status text not null default 'reported' check(status in ('reported','confirmed','reversed','contested')),
@@ -150,8 +150,8 @@ create table public.receivable_payments (
   unique(id,user_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
   check(fee_withheld is null or fee_withheld<=gross_amount_received),
-  check(fee_withheld is null or net_amount_received=gross_amount_received-fee_withheld),
-  check((status<>'confirmed' or received_at is not null) and (status<>'reversed' or nullif(btrim(reversal_reason),'') is not null))
+  check((fee_withheld is null and net_amount_received is null) or (fee_withheld is not null and net_amount_received is not null and net_amount_received=gross_amount_received-fee_withheld)),
+  check((status<>'confirmed' or (received_at is not null and fee_withheld is not null and net_amount_received is not null)) and (status<>'reversed' or nullif(btrim(reversal_reason),'') is not null))
 );
 create unique index receivable_payments_user_idempotency_uidx on public.receivable_payments(user_id,idempotency_key) where idempotency_key is not null;
 create unique index receivable_payments_external_reference_uidx on public.receivable_payments(user_id,external_reference) where external_reference is not null;
@@ -169,7 +169,9 @@ create table public.receivable_adjustments (
   approved_by uuid references auth.users(id),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  foreign key(receivable_id,user_id) references public.receivables(id,user_id)
+  foreign key(receivable_id,user_id) references public.receivables(id,user_id),
+  check((adjustment_type in ('discount','write_off','decrease') and effect='reduce') or (adjustment_type='increase' and effect='increase') or adjustment_type='correction'),
+  check(approved_by is null or approved_by=user_id)
 );
 create index receivable_adjustments_user_receivable_idx on public.receivable_adjustments(user_id,receivable_id,status);
 
@@ -189,7 +191,7 @@ create table public.collection_schedules (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users(id) on delete cascade,
   receivable_id uuid not null,
-  customer_id uuid,
+  customer_id uuid not null,
   scheduled_at timestamptz not null,
   channel text not null check(channel in ('whatsapp_manual','sms','email','phone','other')),
   message_template_id uuid,
@@ -199,7 +201,6 @@ create table public.collection_schedules (
   updated_at timestamptz not null default now(),
   unique(id,user_id,customer_id),
   foreign key(receivable_id,user_id) references public.receivables(id,user_id),
-  foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(receivable_id,user_id,customer_id) references public.receivables(id,user_id,customer_id),
   foreign key(customer_id,user_id) references public.customers(id,user_id),
   foreign key(message_template_id,user_id) references public.collection_message_templates(id,user_id)
@@ -211,7 +212,7 @@ create table public.collection_events (
   user_id uuid not null references auth.users(id) on delete cascade,
   collection_schedule_id uuid,
   receivable_id uuid not null,
-  customer_id uuid,
+  customer_id uuid not null,
   event_type text not null check(event_type in ('message_prepared','collection_scheduled','channel_opened','user_confirmed_sent','provider_accepted','provider_delivered','send_failed','canceled','reply_received','promise_recorded')),
   event_at timestamptz not null default now(),
   channel text,
@@ -299,6 +300,7 @@ create table public.expense_payments (
   check((status<>'confirmed' or paid_at is not null) and (status<>'reversed' or nullif(btrim(reversal_reason),'') is not null))
 );
 create unique index expense_payments_user_idempotency_uidx on public.expense_payments(user_id,idempotency_key) where idempotency_key is not null;
+create unique index expense_payments_user_external_reference_uidx on public.expense_payments(user_id,external_reference) where external_reference is not null;
 create index expense_payments_user_expense_status_idx on public.expense_payments(user_id,expense_id,status);
 
 create table public.per_occurrences (
