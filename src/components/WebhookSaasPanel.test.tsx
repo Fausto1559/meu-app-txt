@@ -79,6 +79,67 @@ describe('WebhookSaasPanel', () => {
     vi.unstubAllGlobals();
   });
 
+  it('separa cobranças recorrentes, independentes e candidatas por e-mail e sinaliza divergência de datas', async () => {
+    const auditPayload = {
+      ok: true,
+      conclusion: 'subscription_found',
+      local: { account: { trialEndsAt: '2026-12-19T11:44:39.513566+00:00' } },
+      remote: {
+        counts: {
+          customers: 2, subscriptions: 1, payments: 4,
+          subscriptionPayments: 2, independentPayments: 1,
+          emailCandidatePayments: 1, unmatchedPayments: 0,
+        },
+        searchComplete: true,
+        incompleteSearches: [],
+        customers: [
+          { id: 'cus-local', localLinked: true, relationship: 'local_link_confirmed', subscriptionCount: 1, activeSubscriptionCount: 1, paymentCount: 3, receivedPaymentCount: 2, paymentStatuses: ['PENDING', 'RECEIVED'], searchComplete: true },
+          { id: 'cus-email-only', localLinked: false, relationship: 'email_candidate_only', subscriptionCount: 0, activeSubscriptionCount: 0, paymentCount: 1, receivedPaymentCount: 1, paymentStatuses: ['RECEIVED'], searchComplete: true },
+        ],
+        subscriptions: [{
+          id: 'sub-local', customerId: 'cus-local', status: 'ACTIVE', value: 19.9,
+          billingType: 'PIX', cycle: 'MONTHLY', nextDueDate: '2027-02-19',
+          localNextDueDate: '2027-01-19', scheduleMismatch: true,
+          relationship: 'exact_reference_and_local_customer', exactExternalReferenceMatch: true,
+        }],
+        payments: [
+          { id: 'pay-paid', status: 'RECEIVED', value: 19.9, billingType: 'PIX', dueDate: '2026-12-19', paymentDate: '2026-12-04', subscriptionId: 'sub-local', classification: 'subscription' },
+          { id: 'pay-pending', status: 'PENDING', value: 19.9, billingType: 'PIX', dueDate: '2027-01-19', subscriptionId: 'sub-local', classification: 'subscription' },
+          { id: 'pay-independent', status: 'RECEIVED', value: 5, billingType: 'PIX', dueDate: '2026-12-01', subscriptionId: null, classification: 'independent' },
+          { id: 'pay-email', status: 'RECEIVED', value: 5, billingType: 'PIX', dueDate: '2026-12-01', subscriptionId: null, classification: 'email_candidate' },
+        ],
+      },
+    };
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(async (url: string | URL | Request) => ({
+      ok: true,
+      json: async () => String(url).includes('/api/admin/asaas-readonly-audit')
+        ? auditPayload
+        : String(url).includes('/api/admin/webhook-events')
+          ? { ok: true, events: [] }
+          : { ok: true, reservations: [] },
+    }) as Response);
+
+    render(
+      <WebhookSaasPanel adminRole="owner" todayISO="2026-12-12"
+        onAddRecord={vi.fn()} onNotify={vi.fn()} />
+    );
+
+    await screen.findByText('EVENTOS RECEBIDOS NO SANDBOX');
+    await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças/ }).then(button => button.click());
+
+    expect(await screen.findByText('Cobranças de assinatura')).toBeInTheDocument();
+    expect(screen.getByText('2')).toBeInTheDocument();
+    expect(screen.getByText('Cobranças independentes')).toBeInTheDocument();
+    expect(screen.getByText('Candidatas por e-mail')).toBeInTheDocument();
+    expect(screen.getByText('cobrança de assinatura')).toBeInTheDocument();
+    expect(screen.getByText('cobrança independente')).toBeInTheDocument();
+    expect(screen.getByText('candidata por e-mail — não associada')).toBeInTheDocument();
+    expect(screen.getByText(/Próxima cobrança a gerar: 2027-02-19/)).toBeInTheDocument();
+    expect(screen.getByText(/divergência local\/remota — não atualizada automaticamente/)).toBeInTheDocument();
+    expect(screen.getByText(/todas as consultas confirmaram resultado completo/)).toBeInTheDocument();
+  });
+
   it('shows only Asaas as integrated and distinguishes webhook processing states accurately', async () => {
     render(
       <WebhookSaasPanel adminRole="owner"
