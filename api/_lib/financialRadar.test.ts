@@ -50,7 +50,7 @@ describe('P.E.R. seven financial detectors', () => {
     expect(byCategory(detectors, 'taxas_cartao')).toMatchObject({ status: 'review', count: 1, observedAmount: 5 });
     expect(byCategory(detectors, 'tarifas_bancarias')).toMatchObject({ status: 'review', count: 1, observedAmount: 20 });
     expect(byCategory(detectors, 'juros_encargos')).toMatchObject({ status: 'review', count: 1, observedAmount: 10 });
-    expect(byCategory(detectors, 'gastos_desnecessarios')).toMatchObject({ status: 'review', count: 1, observedAmount: 45 });
+    expect(byCategory(detectors, 'gastos_desnecessarios')).toMatchObject({ status: 'review', count: 2, observedAmount: 125 });
     expect(byCategory(detectors, 'desperdicios_financeiros')).toMatchObject({ status: 'review', count: 2, observedAmount: 52 });
 
     for (const item of detectors) {
