@@ -1,4 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createHash } from 'node:crypto';
+import { Buffer } from 'node:buffer';
 import { hasFinancialMutationAccess } from './financeRecovery.js';
 
 type AnyClient = any;
@@ -218,25 +220,61 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
     if(!occurrenceId||!['recovered_value','confirmed_saving','avoided_loss_with_evidence','non_financial'].includes(resultType||'')||(resultType==='non_financial'?(amount!==null||evidenceId!==null):(amount===null||amount<=0||!evidenceId))){fail(res,400,'Resultado financeiro exige valor positivo e comprovante. Resultado não financeiro não deve ter valor.');return true;}
     rpcName='finance_record_per_result';args={p_user_id:userId,p_occurrence_id:occurrenceId,p_action_id:actionId,p_result_type:resultType,p_amount:amount,p_evidence_file_id:evidenceId,p_confirmation_notes:textValue(body.confirmationNotes,1000)};
   }else if(action==='finance_confirm_receivable_discount'){
-    const receivableId=textValue(body.receivableId,64),amount=money(body.amount),reason=textValue(body.reason,500);
-    if(!receivableId||!amount||!reason||reason.length<3){fail(res,400,'Informe recebível, desconto e justificativa.');return true;}
-    rpcName='finance_confirm_receivable_discount';args={p_user_id:userId,p_receivable_id:receivableId,p_amount:amount,p_reason:reason};
+    const receivableId=textValue(body.receivableId,64),amount=money(body.amount),reason=textValue(body.reason,500),idempotencyKey=key(body.idempotencyKey);
+    if(!receivableId||!amount||!reason||reason.length<3||!idempotencyKey||idempotencyKey.length<8){fail(res,400,'Informe recebível, desconto, justificativa e chave da operação.');return true;}
+    rpcName='finance_confirm_receivable_discount';args={p_user_id:userId,p_receivable_id:receivableId,p_amount:amount,p_reason:reason,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_create_expense'){
+    const description=textValue(body.description,200),category=textValue(body.category,80),supplier=textValue(body.supplierName,160);
+    const amount=money(body.amount),competenceDate=body.competenceDate?dateOnly(body.competenceDate):null,dueDate=body.dueDate?dateOnly(body.dueDate):null;
+    const status=textValue(body.status,16)||'open',idempotencyKey=key(body.idempotencyKey);
+    if(!description||!amount||(body.competenceDate&&!competenceDate)||(body.dueDate&&!dueDate)||!['planned','open'].includes(status)||!idempotencyKey||idempotencyKey.length<8){
+      fail(res,400,'Informe descrição, valor, datas válidas e chave da operação.');return true;
+    }
+    rpcName='finance_create_expense';args={p_user_id:userId,p_description:description,p_category:category,p_supplier_name:supplier,p_amount:amount,p_competence_date:competenceDate,p_due_date:dueDate,p_status:status,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_confirm_expense_payment'){
+    const expenseId=textValue(body.expenseId,64),amountPaid=money(body.amountPaid),idempotencyKey=key(body.idempotencyKey);
+    const paidAt=typeof body.paidAt==='string'&&Number.isFinite(Date.parse(body.paidAt))?new Date(body.paidAt).toISOString():null;
+    const paymentMethod=body.paymentMethod==null||body.paymentMethod===''?null:textValue(body.paymentMethod,32);
+    const externalReference=textValue(body.externalReference,180),evidenceFileId=body.evidenceFileId?textValue(body.evidenceFileId,64):null;
+    if(!expenseId||!amountPaid||!paidAt||!idempotencyKey||idempotencyKey.length<8|| (body.paymentMethod&&!['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia'].includes(paymentMethod||''))){
+      fail(res,400,'Informe despesa, valor pago, data válida e chave da operação.');return true;
+    }
+    rpcName='finance_confirm_expense_payment';args={p_user_id:userId,p_expense_id:expenseId,p_amount_paid:amountPaid,p_paid_at:paidAt,p_payment_method:paymentMethod,p_external_reference:externalReference,p_evidence_file_id:evidenceFileId,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_reverse_expense_payment'){
+    const paymentId=textValue(body.paymentId,64),amountReversed=money(body.amountReversed),reason=textValue(body.reason,500),idempotencyKey=key(body.idempotencyKey);
+    if(!paymentId||!amountReversed||!reason||reason.length<3||!idempotencyKey||idempotencyKey.length<8){fail(res,400,'Informe pagamento, valor do estorno, motivo e chave da operação.');return true;}
+    rpcName='finance_reverse_expense_payment';args={p_user_id:userId,p_payment_id:paymentId,p_amount_reversed:amountReversed,p_reason:reason,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_update_payment_promise'){
+    const promiseId=textValue(body.promiseId,64),status=textValue(body.status,24);
+    if(!promiseId||!['fulfilled','overdue','renegotiated','canceled'].includes(status||'')){fail(res,400,'Promessa ou situação inválida.');return true;}
+    rpcName='finance_update_payment_promise';args={p_user_id:userId,p_promise_id:promiseId,p_status:status,p_notes:textValue(body.notes,500)};
   }else if(action==='finance_register_evidence'){
-    const path=textValue(body.storagePath,500),fileName=textValue(body.fileName,255),mime=textValue(body.mimeType,100),size=Number(body.fileSize),sha=textValue(body.sha256,64),occurrenceId=textValue(body.occurrenceId,64);
-    if(!path||!path.startsWith(userId+'/')||path.includes('..')||!fileName||!['application/pdf','image/jpeg','image/png','image/webp'].includes(mime||'')||!Number.isSafeInteger(size)||size<=0||size>10485760||!sha||!/^[0-9a-f]{64}$/.test(sha)||!occurrenceId){fail(res,400,'Comprovante inválido. Use PDF/JPG/PNG/WebP até 10 MB e vincule à ocorrência.');return true;}
-    const occurrence=await supabase.from('per_occurrences').select('id').eq('id',occurrenceId).eq('user_id',userId).maybeSingle();
-    if(occurrence.error||!occurrence.data){fail(res,404,'Ocorrência P.E.R. não encontrada nesta conta.');return true;}
+    const path=textValue(body.storagePath,500),fileName=textValue(body.fileName,255),mime=textValue(body.mimeType,100),size=Number(body.fileSize),sha=textValue(body.sha256,64);
+    const entityType=textValue(body.entityType,32),entityId=textValue(body.entityId,64);
+    if(!path||!path.startsWith(userId+'/')||path.includes('..')||path.includes('\\')||!fileName||!['application/pdf','image/jpeg','image/png','image/webp'].includes(mime||'')||!Number.isSafeInteger(size)||size<=0||size>10485760||!sha||!/^[0-9a-f]{64}$/.test(sha)||!['per_occurrence','expense'].includes(entityType||'')||!entityId){
+      fail(res,400,'Comprovante inválido. Use PDF/JPG/PNG/WebP até 10 MB e vincule a uma ocorrência ou despesa.');return true;
+    }
+    const table=entityType==='per_occurrence'?'per_occurrences':'expenses';
+    const linked=await supabase.from(table).select('id').eq('id',entityId).eq('user_id',userId).maybeSingle();
+    if(linked.error||!linked.data){fail(res,404,'O registro vinculado não foi encontrado nesta conta.');return true;}
     const slash=path.lastIndexOf('/'),folder=path.slice(0,slash),name=path.slice(slash+1);
     const stored=await supabase.storage.from('copiloto-evidencias').list(folder,{search:name,limit:100});
     if(stored.error||!(stored.data||[]).some((item:any)=>item.name===name)){fail(res,400,'O arquivo não foi encontrado no armazenamento privado.');return true;}
-    const saved=await supabase.from('evidence_files').insert({user_id:userId,storage_path:path,file_name:fileName,mime_type:mime,file_size:size,sha256:sha,related_entity_type:'per_occurrence',related_entity_id:occurrenceId}).select('id,file_name,mime_type,file_size,created_at').single();
+    const downloaded=await supabase.storage.from('copiloto-evidencias').download(path);
+    if(downloaded.error||!downloaded.data){fail(res,400,'Não foi possível ler o arquivo enviado.');return true;}
+    if(downloaded.data.size!==size){fail(res,400,'O tamanho real do arquivo não confere com o informado.');return true;}
+    const actualMime=downloaded.data.type||mime;
+    if(actualMime!==mime){fail(res,400,'O tipo real do arquivo não confere com o informado.');return true;}
+    const actualSha=createHash('sha256').update(Buffer.from(await downloaded.data.arrayBuffer())).digest('hex');
+    if(actualSha!==sha){fail(res,400,'O hash SHA-256 do arquivo não confere.');return true;}
+    const saved=await supabase.from('evidence_files').insert({user_id:userId,storage_path:path,file_name:fileName,mime_type:mime,file_size:size,sha256:actualSha,related_entity_type:entityType,related_entity_id:entityId}).select('id,file_name,mime_type,file_size,created_at').single();
     if(saved.error){console.error('Falha ao registrar comprovante:',saved.error.message);fail(res,503,'Não foi possível registrar os metadados do comprovante.');return true;}
     res.status(201).json({ok:true,evidence:saved.data});return true;
   }else return false;
 
   const result=await supabase.rpc(rpcName,args);
   if(result.error){rpcError(res,result.error,'Não foi possível concluir a operação financeira.');return true;}
-  res.status(action==='finance_create_expected_receivable'||action==='finance_create_per_action'?201:200).json({ok:true,result:result.data});
+  res.status(['finance_create_expected_receivable','finance_create_per_action','finance_create_expense'].includes(action)?201:200).json({ok:true,result:result.data});
   return true;
 }
 
