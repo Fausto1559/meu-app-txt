@@ -12,7 +12,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  if (req.method === 'GET' && req.query?.public === 'legal-profile') {
+  const publicRoute = new URL(req.url || '/', 'http://localhost').searchParams.get('public');
+  if (req.method === 'GET' && publicRoute === 'legal-profile') {
     const supplier = getLegalSupplierProfile();
     if (!supplier.ready || !supplier.profile) {
       return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
