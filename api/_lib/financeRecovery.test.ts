@@ -1,0 +1,102 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { handleFinanceRecoveryAction } from './financeRecovery';
+
+function responseMock() {
+  const response: any = {
+    statusCode: 200,
+    payload: undefined,
+    status: vi.fn(function (this: any, code: number) { this.statusCode = code; return this; }),
+    json: vi.fn(function (this: any, value: unknown) { this.payload = value; return this; }),
+  };
+  return response as VercelResponse & { statusCode: number; payload: any };
+}
+
+function contextMock(rpcResult: { data?: unknown; error?: unknown } = { data: { id: 'customer-1' } }) {
+  const rpc = vi.fn(async () => rpcResult);
+  const supabase = { rpc, from: vi.fn() };
+  return { context: { supabase, user: { id: 'authenticated-user-1' } }, rpc };
+}
+
+describe('finance recovery API actions', () => {
+  it('injects the authenticated user id when creating a customer credit sale', async () => {
+    const { context, rpc } = contextMock({ data: { sale_id: 'sale-1', receivable_id: 'rec-1' } });
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado',
+      customerId: 'customer-1',
+      description: 'Venda de mercadoria',
+      amount: '120.55',
+      dueDate: '2026-12-20',
+      paymentMethod: 'pix',
+      idempotencyKey: 'fiado-test-key-0001',
+    });
+    expect(res.statusCode).toBe(201);
+    expect(rpc).toHaveBeenCalledWith('finance_create_fiado_sale', expect.objectContaining({
+      p_user_id: 'authenticated-user-1',
+      p_customer_id: 'customer-1',
+      p_amount: 120.55,
+      p_due_date: '2026-12-20',
+      p_payment_method: 'pix',
+      p_idempotency_key: 'fiado-test-key-0001',
+    }));
+  });
+
+  it('rejects an invalid sale amount before calling the database', async () => {
+    const { context, rpc } = contextMock();
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado',
+      customerId: 'customer-1',
+      description: 'Venda de mercadoria',
+      amount: '0',
+      dueDate: '2026-12-20',
+      paymentMethod: 'pix',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('returns a conflict when the database requires an explicit credit-limit exception', async () => {
+    const { context } = contextMock({ data: null, error: { message: 'FIADO_LIMIT_CONFIRMATION_REQUIRED', code: 'P0001' } });
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado',
+      customerId: 'customer-1',
+      description: 'Venda de mercadoria',
+      amount: 250,
+      dueDate: '2026-12-20',
+      paymentMethod: 'pix',
+      idempotencyKey: 'fiado-limit-test-01',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.payload.error).toContain('Limite de fiado');
+  });
+
+  it('does not allow a confirmed payment to exceed the open balance', async () => {
+    const { context } = contextMock({ data: null, error: { message: 'PAYMENT_EXCEEDS_OPEN_BALANCE', code: 'P0001' } });
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_confirm_payment',
+      receivableId: 'receivable-1',
+      amount: 101,
+      feeWithheld: 0,
+      paymentMethod: 'pix',
+      idempotencyKey: 'payment-over-test-01',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.payload.error).toContain('supera o saldo');
+  });
+
+  it('rejects alert thresholds above one hundred percent', async () => {
+    const { context } = contextMock();
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_save_limits',
+      globalLimit: 1000,
+      alertThreshold: 100.01,
+      limitPolicy: 'require_confirmation',
+    });
+    expect(res.statusCode).toBe(400);
+  });
+});
