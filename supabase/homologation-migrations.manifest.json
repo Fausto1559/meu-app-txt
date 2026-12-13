@@ -125,9 +125,9 @@
       "filename": "20261211221636_revoke_excess_per_user_settings_privileges.sql"
     },
     {
-      "version": "20261213120711",
+      "version": "20261213124831",
       "name": "create_contract_acceptances",
-      "filename": "20261213120711_create_contract_acceptances.sql"
+      "filename": "20261213124831_create_contract_acceptances.sql"
     }
   ]
 }
