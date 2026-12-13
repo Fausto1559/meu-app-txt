@@ -143,6 +143,11 @@
       "version": "20261213142100",
       "name": "harden_financial_recovery_view_grants",
       "filename": "20261213142100_harden_financial_recovery_view_grants.sql"
+    },
+    {
+      "version": "20261213143500",
+      "name": "harden_finance_idempotency",
+      "filename": "20261213143500_harden_finance_idempotency.sql"
     }
   ]
 }
