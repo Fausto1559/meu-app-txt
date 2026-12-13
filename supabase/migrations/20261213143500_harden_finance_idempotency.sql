@@ -267,7 +267,6 @@ begin
       or v_existing_payment.gross_amount_received is distinct from p_gross_amount_received
       or v_existing_payment.fee_withheld is distinct from p_fee_withheld
       or v_existing_payment.payment_method is distinct from p_payment_method
-      or v_existing_payment.received_at is distinct from p_received_at
       or v_existing_payment.notes is distinct from nullif(btrim(coalesce(p_notes,'')),'')
       or v_existing_payment.status<>'confirmed' then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
