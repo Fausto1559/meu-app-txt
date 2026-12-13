@@ -228,6 +228,14 @@ jobs:
 
           -- Execute the actual service-role RPCs, including idempotent retries and limit enforcement.
           cat > "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql" <<'SQL'
+          create function public.schema_test_assert(p_ok boolean,p_label text)
+          returns void
+          language plpgsql
+          as 'begin
+            if not coalesce(p_ok,false) then
+              raise exception ''Assertion failed: %'',p_label;
+            end if;
+          end';
           begin;
           set local role service_role;
           do $rpc$
@@ -345,6 +353,7 @@ jobs:
           $rpc$;
           reset role;
           rollback;
+          drop function public.schema_test_assert(boolean,text);
           SQL
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
