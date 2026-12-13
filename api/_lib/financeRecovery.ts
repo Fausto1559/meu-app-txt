@@ -1,0 +1,136 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { randomUUID } from 'node:crypto';
+
+type FinanceContext = { supabase: any; user: { id: string } };
+
+function fail(res: VercelResponse, status: number, error: string) {
+  return res.status(status).json({ ok: false, error });
+}
+function text(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const result = value.trim();
+  return result.length > 0 && result.length <= max ? result : null;
+}
+function amount(value: unknown, allowZero = false): number | null {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n) || n > 999999999999.99 || (allowZero ? n < 0 : n <= 0)) return null;
+  return Math.round((n + Number.EPSILON) * 100) / 100;
+}
+function dateOnly(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const d = new Date(value + 'T12:00:00Z');
+  return Number.isFinite(d.getTime()) && d.toISOString().slice(0, 10) === value ? value : null;
+}
+const methods = new Set(['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia']);
+
+export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelResponse, context: FinanceContext) {
+  const { supabase, user } = context;
+  const [settingsResult, customersResult, receivablesResult] = await Promise.all([
+    supabase.from('per_user_settings').select('fiado_global_limit,fiado_alert_threshold_percent,fiado_limit_policy').eq('user_id', user.id).maybeSingle(),
+    supabase.from('customers').select('id,name,phone,email,individual_credit_limit,alert_threshold_percent,created_at').eq('user_id', user.id).is('archived_at', null).order('name'),
+    supabase.from('receivables').select('id,customer_id,amount_due,due_date,payment_method,status,origin_description,created_at').eq('user_id', user.id).eq('receivable_type','customer_credit').neq('status','canceled').order('due_date'),
+  ]);
+  if (settingsResult.error || customersResult.error || receivablesResult.error) {
+    console.error('Falha ao consultar Radar Fiado:', settingsResult.error?.message, customersResult.error?.message, receivablesResult.error?.message);
+    return fail(res, 503, 'Não foi possível consultar os dados de fiado.');
+  }
+  const receivables = receivablesResult.data || [];
+  const ids = receivables.map((r: any) => r.id);
+  const balancesResult = ids.length
+    ? await supabase.from('receivable_balances').select('receivable_id,open_balance,confirmed_gross_received,confirmed_net_received,balance_status').eq('user_id', user.id).in('receivable_id', ids)
+    : { data: [], error: null };
+  if (balancesResult.error) return fail(res, 503, 'Não foi possível consultar os saldos dos recebimentos.');
+  const balances = new Map((balancesResult.data || []).map((b: any) => [b.receivable_id, b]));
+  const customers = customersResult.data || [];
+  const customerMap = new Map(customers.map((c: any) => [c.id, c]));
+  const enriched = receivables.map((r: any) => ({
+    ...r,
+    balance: balances.get(r.id) || { open_balance: r.amount_due, confirmed_gross_received: 0, confirmed_net_received: 0, balance_status: 'open' },
+    customer: customerMap.get(r.customer_id) || null,
+  }));
+  const exposure = await supabase.from('fiado_global_exposure').select('exposure').eq('user_id', user.id).maybeSingle();
+  if (exposure.error) return fail(res, 503, 'Não foi possível consultar o limite global.');
+  return res.status(200).json({
+    ok: true,
+    settings: settingsResult.data || { fiado_global_limit: null, fiado_alert_threshold_percent: null, fiado_limit_policy: 'alert_only' },
+    globalExposure: Number(exposure.data?.exposure || 0),
+    customers,
+    receivables: enriched,
+  });
+}
+
+export async function handleFinanceRecoveryAction(req: VercelRequest, res: VercelResponse, context: FinanceContext, body: Record<string, any>) {
+  const { supabase, user } = context;
+  const action = text(body.action, 64);
+  if (action === 'finance_save_limits') {
+    const globalLimit = body.globalLimit === '' || body.globalLimit == null ? null : amount(body.globalLimit, true);
+    const threshold = body.alertThreshold === '' || body.alertThreshold == null ? null : amount(body.alertThreshold, true);
+    const policy = body.limitPolicy === 'require_confirmation' ? 'require_confirmation' : 'alert_only';
+    if (globalLimit === null && body.globalLimit !== '' && body.globalLimit != null) return fail(res, 400, 'Limite global inválido.');
+    if (threshold === null && body.alertThreshold !== '' && body.alertThreshold != null) return fail(res, 400, 'Percentual de alerta inválido.');
+    if (threshold !== null && threshold > 100) return fail(res, 400, 'O alerta deve ficar entre 0 e 100%.');
+    const { error } = await supabase.from('per_user_settings').upsert({ user_id: user.id, fiado_global_limit: globalLimit, fiado_alert_threshold_percent: threshold, fiado_limit_policy: policy, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) {
+      console.error('Falha ao salvar limites de fiado:', error.message);
+      return fail(res, 503, 'Não foi possível salvar os limites de fiado.');
+    }
+    return res.status(200).json({ ok: true });
+  }
+  if (action === 'finance_create_customer') {
+    const name = text(body.name, 120);
+    const phone = body.phone === '' || body.phone == null ? null : text(body.phone, 30);
+    const email = body.email === '' || body.email == null ? null : text(body.email, 254);
+    const individualLimit = body.individualLimit === '' || body.individualLimit == null ? null : amount(body.individualLimit, true);
+    const threshold = body.alertThreshold === '' || body.alertThreshold == null ? null : amount(body.alertThreshold, true);
+    if (!name || name.length < 2) return fail(res, 400, 'Informe o nome do cliente.');
+    if (body.phone && !phone) return fail(res, 400, 'Telefone inválido.');
+    if (body.email && !email) return fail(res, 400, 'E-mail inválido.');
+    if (body.individualLimit !== '' && body.individualLimit != null && individualLimit === null) return fail(res, 400, 'Limite individual inválido.');
+    if (body.alertThreshold !== '' && body.alertThreshold != null && (threshold === null || threshold > 100)) return fail(res, 400, 'Alerta individual deve ficar entre 0 e 100%.');
+    const { data, error } = await supabase.rpc('finance_create_customer', { p_user_id: user.id, p_name: name, p_phone: phone, p_email: email, p_individual_credit_limit: individualLimit, p_alert_threshold_percent: threshold });
+    if (error) {
+      if (error.code === '23505') return fail(res, 409, 'Já existe um cliente ativo com esse telefone.');
+      console.error('Falha ao cadastrar cliente:', error.message);
+      return fail(res, 400, 'Não foi possível cadastrar o cliente. Confira os dados.');
+    }
+    return res.status(201).json({ ok: true, customer: data });
+  }
+  if (action === 'finance_create_fiado') {
+    const customerId = text(body.customerId, 64);
+    const description = text(body.description, 200);
+    const value = amount(body.amount);
+    const dueDate = dateOnly(body.dueDate);
+    const method = text(body.paymentMethod, 32);
+    const overrideReason = body.overrideReason == null || body.overrideReason === '' ? null : text(body.overrideReason, 500);
+    if (!customerId || !description || description.length < 2 || value === null || !dueDate || !method || !methods.has(method)) return fail(res, 400, 'Cliente, descrição, valor, vencimento e forma de recebimento são obrigatórios.');
+    if (body.overrideReason && !overrideReason) return fail(res, 400, 'Justificativa da exceção é inválida.');
+    const key = text(body.idempotencyKey, 128) || randomUUID();
+    const { data, error } = await supabase.rpc('finance_create_fiado_sale', { p_user_id: user.id, p_customer_id: customerId, p_description: description, p_amount: value, p_due_date: dueDate, p_payment_method: method, p_idempotency_key: key, p_limit_override_reason: overrideReason });
+    if (error) {
+      if (error.message?.includes('FIADO_LIMIT_CONFIRMATION_REQUIRED')) return fail(res, 409, 'Limite de fiado atingido. Confirme conscientemente a exceção e informe o motivo.');
+      if (error.code === '23503') return fail(res, 404, 'Cliente não encontrado nesta conta.');
+      console.error('Falha ao registrar venda fiado:', error.message);
+      return fail(res, 400, 'Não foi possível registrar o fiado.');
+    }
+    return res.status(201).json({ ok: true, sale: data, idempotencyKey: key });
+  }
+  if (action === 'finance_confirm_payment') {
+    const receivableId = text(body.receivableId, 64);
+    const value = amount(body.amount);
+    const fee = amount(body.feeWithheld ?? 0, true);
+    const receivedAt = typeof body.receivedAt === 'string' && Number.isFinite(Date.parse(body.receivedAt)) ? new Date(body.receivedAt).toISOString() : new Date().toISOString();
+    const method = text(body.paymentMethod, 32);
+    if (!receivableId || value === null || fee === null || fee > value || !method || !methods.has(method)) return fail(res, 400, 'Recebimento, valor, taxa e forma de pagamento são inválidos.');
+    const key = text(body.idempotencyKey, 128) || randomUUID();
+    const { data, error } = await supabase.rpc('finance_confirm_receivable_payment', { p_user_id: user.id, p_receivable_id: receivableId, p_gross_amount_received: value, p_fee_withheld: fee, p_received_at: receivedAt, p_payment_method: method, p_idempotency_key: key, p_notes: text(body.notes, 500) });
+    if (error) {
+      if (error.message?.includes('PAYMENT_EXCEEDS_OPEN_BALANCE')) return fail(res, 409, 'O recebimento supera o saldo em aberto.');
+      if (error.message?.includes('RECEIVABLE_ALREADY_SETTLED') || error.message?.includes('RECEIVABLE_NOT_OPEN')) return fail(res, 409, 'Este recebimento já foi quitado ou não está aberto.');
+      if (error.code === 'P0002') return fail(res, 404, 'Recebimento não encontrado nesta conta.');
+      console.error('Falha ao confirmar recebimento:', error.message);
+      return fail(res, 400, 'Não foi possível confirmar o recebimento.');
+    }
+    return res.status(200).json({ ok: true, payment: data, idempotencyKey: key });
+  }
+  return fail(res, 400, 'Operação financeira não reconhecida.');
+}
