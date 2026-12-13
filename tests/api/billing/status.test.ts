@@ -72,6 +72,8 @@ describe('GET /api/billing/status', () => {
     expect(res.body.account.accessStatus).toBe('trial');
     expect(res.body.account.trialStartedAt).toBe('2026-11-24T00:00:00.000Z');
     expect(res.body.account.planName).toBeNull();
+    expect(res.body.legalSupplierProfileReady).toBe(false);
+    expect(res.body.legalSupplierProfile).toBeNull();
   });
 
   it('rejects methods other than GET', async () => {
