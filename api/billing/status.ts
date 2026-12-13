@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { asaasRequest } from '../_lib/asaas.js';
+import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -205,8 +206,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    const legalSupplier = getLegalSupplierProfile();
     return res.status(200).json({
       ok: true,
+      legalSupplierProfileReady: legalSupplier.ready,
+      legalSupplierProfile: legalSupplier.profile,
       account: {
         trialStartedAt: account.trial_started_at,
         trialEndsAt: account.trial_ends_at,
