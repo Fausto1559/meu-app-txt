@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { AsaasApiError, asaasRequest, getAsaasEnvironment, isValidCpfCnpj } from '../_lib/asaas.js';
 import { resolveAsaasCustomerRecovery } from '../_lib/asaasCustomerRecovery.js';
+import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
+import { isCurrentContractAcceptance } from '../_lib/contractAcceptance.js';
 
 const PLANS = {
   essencial: { name: 'Essencial Básico', value: 19.90 },
@@ -209,6 +211,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
 
+    if (!getLegalSupplierProfile().ready) return sendError(res, 503, 'Contratação bloqueada: identificação e canais oficiais do fornecedor ainda não configurados. Nenhuma cobrança foi criada.');
+    if (!isCurrentContractAcceptance(body)) return sendError(res, 400, 'Leia e aceite os Termos de Uso e a Política de Privacidade vigentes antes de contratar.');
+
     // Validate environment and credentials before creating any local reservation.
     try {
       await asaasRequest('/myAccount/status/');
@@ -219,6 +224,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         providerError: failure.providerError,
       });
       return sendError(res, failure.status, failure.message);
+    }
+
+    const { error: acceptanceError } = await supabase.from('contract_acceptances').insert({
+      user_id: user.id, terms_version: body.termsVersion, privacy_version: body.privacyVersion,
+      plan_key: planKey, monthly_value: plan.value, billing_type: billingType, source: 'web_checkout',
+    });
+    if (acceptanceError) {
+      console.error('Falha ao registrar aceite contratual:', acceptanceError.message);
+      return sendError(res, 503, 'Não foi possível registrar sua aceitação. Nenhuma cobrança foi solicitada.');
     }
 
     const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))

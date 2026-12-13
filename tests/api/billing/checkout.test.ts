@@ -204,6 +204,11 @@ describe('POST /api/billing/checkout', () => {
     vi.clearAllMocks();
     mockGetAuthenticatedUser.mockResolvedValue(null);
     mockIsValidCpfCnpj.mockReturnValue(true);
+    vi.stubEnv('COPILOT_LEGAL_ENTITY_NAME', 'Operador de Teste');
+    vi.stubEnv('COPILOT_LEGAL_ENTITY_TAX_ID', '529.982.247-25');
+    vi.stubEnv('COPILOT_LEGAL_ENTITY_ADDRESS', 'Rua de Teste, 100, Centro, Valparaíso-SP, CEP 16880-000');
+    vi.stubEnv('COPILOT_LEGAL_CONTACT_EMAIL', 'legal@example.com');
+    vi.stubEnv('COPILOT_LEGAL_SUPPORT_CONTACT', 'suporte@example.com');
   });
 
   afterEach(() => {
@@ -421,6 +426,9 @@ describe('POST /api/billing/checkout', () => {
         billingType: 'PIX',
         customerName: 'Cliente Teste',
         cpfCnpj: '52998224725',
+        acceptedContract: true,
+        termsVersion: '2026-12-13',
+        privacyVersion: '2026-12-13',
       },
     } as any;
     const res = createResponse();
@@ -461,6 +469,9 @@ describe('POST /api/billing/checkout', () => {
         billingType: 'PIX',
         customerName: 'Cliente Concorrente',
         cpfCnpj: '52998224725',
+        acceptedContract: true,
+        termsVersion: '2026-12-13',
+        privacyVersion: '2026-12-13',
       },
     } as any);
 
@@ -515,6 +526,9 @@ describe('POST /api/billing/checkout', () => {
         billingType: 'PIX',
         customerName: 'Cliente Recuperado',
         cpfCnpj: '52998224725',
+        acceptedContract: true,
+        termsVersion: '2026-12-13',
+        privacyVersion: '2026-12-13',
       },
     } as any;
     const res = createResponse();

@@ -2,7 +2,7 @@
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
   "verifiedAgainstDatabaseOn": "2026-12-12",
-  "note": "CI file allowlist only. Read-only reconciliation on 2026-12-12 confirms that all 24 migration version/name pairs recorded in the homologation project's remote registry are represented in this manifest and the active migration directory. The guard checks repository files only; it does not connect to Supabase or execute SQL. Production has a separate migration history and remains outside this runner.",
+  "note": "CI allowlist for the isolated P127 homologation project only. The guard checks repository files and does not connect to or execute SQL. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -123,6 +123,11 @@
       "version": "20261211221636",
       "name": "revoke_excess_per_user_settings_privileges",
       "filename": "20261211221636_revoke_excess_per_user_settings_privileges.sql"
+    },
+    {
+      "version": "20261213120711",
+      "name": "create_contract_acceptances",
+      "filename": "20261213120711_create_contract_acceptances.sql"
     }
   ]
 }
