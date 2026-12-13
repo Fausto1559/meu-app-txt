@@ -512,7 +512,7 @@ begin
 
   update public.per_occurrences set
     confirmed_amount=v_total,
-    status='resolved',
+    status=case when estimated_amount is null or v_total>=estimated_amount then 'resolved' else 'confirmed' end,
     updated_at=now()
   where id=p_occurrence_id and user_id=p_user_id;
 
@@ -649,7 +649,10 @@ begin
     if v_existing.description is distinct from btrim(p_description)
        or v_existing.amount is distinct from p_amount
        or v_existing.competence_date is distinct from p_competence_date
-       or v_existing.due_date is distinct from p_due_date then
+       or v_existing.due_date is distinct from p_due_date
+       or v_existing.category is distinct from nullif(btrim(coalesce(p_category,'')),'')
+       or v_existing.supplier_name is distinct from nullif(btrim(coalesce(p_supplier_name,'')),'')
+       or v_existing.status is distinct from p_status then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     return jsonb_build_object('expense_id',v_existing.id,'idempotent',true);
