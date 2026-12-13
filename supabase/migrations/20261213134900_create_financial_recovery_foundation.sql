@@ -849,7 +849,7 @@ begin
   if length(v_name)<2 or length(v_name)>120 then
     raise exception 'CUSTOMER_NAME_INVALID' using errcode='22023';
   end if;
-  if p_email is not null and (length(btrim(p_email))>254 or btrim(p_email) !~* '^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+
+  if p_email is not null and (length(btrim(p_email))>254 or btrim(p_email) !~* '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$') then
     raise exception 'CUSTOMER_EMAIL_INVALID' using errcode='22023';
   end if;
   if v_phone is not null and length(v_phone) not between 8 and 15 then
