@@ -491,17 +491,29 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 <div className="text-right"><p className="text-sm font-bold text-white">{moneyText(expense.amount)}</p><p className="text-[10px] text-amber-200">Em aberto: {moneyText(expense.balance?.open_balance ?? expense.amount)}</p></div>
               </div>
               {Number(expense.balance?.open_balance ?? expense.amount)>0 && (
-                <form className="grid grid-cols-1 sm:grid-cols-4 gap-2" onSubmit={(event)=>{
-                  event.preventDefault();const data=new FormData(event.currentTarget);
-                  void runAction('finance_confirm_expense_payment',{
-                    expenseId:expense.id,amountPaid:String(data.get('amount')||''),paidAt:new Date().toISOString(),
-                    paymentMethod:String(data.get('method')||'pix'),externalReference:String(data.get('reference')||''),
-                    evidenceFileId:null,idempotencyKey:makeKey(),
-                  },'Pagamento da despesa confirmado.').then(ok=>{if(ok)event.currentTarget.reset();});
+                <form className="grid grid-cols-1 sm:grid-cols-5 gap-2" onSubmit={(event)=>{
+                  event.preventDefault();
+                  const form=event.currentTarget;
+                  const data=new FormData(form);
+                  void (async()=>{
+                    try {
+                      const file=data.get('evidence') as File|null;
+                      const evidence=file&&file.size>0?(await uploadEvidence(file,'expense',expense.id)).id:null;
+                      const ok=await runAction('finance_confirm_expense_payment',{
+                        expenseId:expense.id,amountPaid:String(data.get('amount')||''),paidAt:new Date().toISOString(),
+                        paymentMethod:String(data.get('method')||'pix'),externalReference:String(data.get('reference')||''),
+                        evidenceFileId:evidence,idempotencyKey:makeKey(),
+                      },'Pagamento da despesa confirmado.');
+                      if(ok)form.reset();
+                    } catch(cause) {
+                      setError(cause instanceof Error?cause.message:'Não foi possível anexar o comprovante.');
+                    }
+                  })();
                 }}>
                   <label className={labelClass}>Pago (R$)<input name="amount" className={inputClass} type="number" min="0.01" max={Number(expense.balance?.open_balance ?? expense.amount)} step="0.01" required/></label>
                   <label className={labelClass}>Forma<select name="method" className={inputClass}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
                   <label className={labelClass}>Referência<input name="reference" className={inputClass} maxLength={180}/></label>
+                  <label className={labelClass}>Comprovante<input name="evidence" className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png,image/webp"/></label>
                   <div className="flex items-end"><button className={buttonClass} disabled={busy}>Confirmar pagamento</button></div>
                 </form>
               )}
