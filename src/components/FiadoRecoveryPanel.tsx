@@ -40,6 +40,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   const [paymentTarget, setPaymentTarget] = useState<Receivable | null>(null);
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentFee, setPaymentFee] = useState('0');
+  const [overrideReason, setOverrideReason] = useState('');
 
   const request = useCallback(async (method: 'GET' | 'POST', body?: Record<string, unknown>) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -100,14 +101,16 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
     (globalAlert != null && snapshot!.globalExposure / globalLimit * 100 >= Number(globalAlert))
   );
 
-  const runAction = async (action: string, fields: Record<string, unknown>, success: string) => {
+  const runAction = async (action: string, fields: Record<string, unknown>, success: string): Promise<boolean> => {
     setBusy(true); setError(null); setNotice(null);
     try {
       await request('POST', { action, ...fields });
       setNotice(success);
       await refresh();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+      return false;
     } finally { setBusy(false); }
   };
 
@@ -157,7 +160,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
             <button disabled={busy} className="w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-100 disabled:opacity-50">Cadastrar cliente</button>
           </form>
 
-          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_fiado',{customerId:saleCustomer,description:saleDescription,amount:saleAmount,dueDate:saleDueDate,paymentMethod:saleMethod},'Venda fiado registrada e incluída no Radar.');setSaleDescription('');setSaleAmount('');}}>
+          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_fiado',{customerId:saleCustomer,description:saleDescription,amount:saleAmount,dueDate:saleDueDate,paymentMethod:saleMethod,overrideReason:overrideReason || null,idempotencyKey:crypto.randomUUID()},'Venda fiado registrada e incluída no Radar.');setSaleDescription('');setSaleAmount('');setOverrideReason('');}}>
             <h3 className="text-sm font-bold text-white">Registrar venda fiado</h3>
             <label className={labelClass}>Cliente<select className={inputClass} required value={saleCustomer} onChange={e=>setSaleCustomer(e.target.value)}><option value="">Selecione</option>{snapshot.customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <label className={labelClass}>Descrição<input className={inputClass} required minLength={2} maxLength={200} value={saleDescription} onChange={e=>setSaleDescription(e.target.value)} placeholder="Produto ou serviço"/></label>
@@ -166,6 +169,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
               <label className={labelClass}>Vencimento<input className={inputClass} required type="date" value={saleDueDate} onChange={e=>setSaleDueDate(e.target.value)}/></label>
             </div>
             <label className={labelClass}>Forma de recebimento<select className={inputClass} value={saleMethod} onChange={e=>setSaleMethod(e.target.value)}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+            {limitPolicy === 'require_confirmation' && <label className={labelClass}>Justificativa de exceção (somente se exceder o limite)<input className={inputClass} maxLength={500} value={overrideReason} onChange={e=>setOverrideReason(e.target.value)} placeholder="Motivo para autorizar acima do limite"/></label>}
             <button disabled={busy || snapshot.customers.length===0} className="w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">Registrar fiado</button>
             {snapshot.customers.length===0 && <p className="text-[10px] text-amber-200">Cadastre um cliente antes de registrar o fiado.</p>}
           </form>
@@ -183,7 +187,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
         </div>
       </>}
       {paymentTarget && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-payment-title">
-        <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_confirm_payment',{receivableId:paymentTarget.id,amount:paymentAmount,feeWithheld:paymentFee,paymentMethod:paymentTarget.payment_method},'Pagamento confirmado e saldo atualizado.').then(()=>setPaymentTarget(null));}}>
+        <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_confirm_payment',{receivableId:paymentTarget.id,amount:paymentAmount,feeWithheld:paymentFee,paymentMethod:paymentTarget.payment_method,idempotencyKey:crypto.randomUUID()},'Pagamento confirmado e saldo atualizado.').then(ok=>{if(ok)setPaymentTarget(null);});}}>
           <h3 id="fiado-payment-title" className="text-base font-extrabold text-white">Confirmar recebimento</h3>
           <p className="text-xs text-slate-400">{paymentTarget.customer?.name} · saldo atual {formatBRL(paymentTarget.balance.open_balance)}</p>
           <label className={labelClass}>Valor recebido (R$)<input className={inputClass} type="number" min="0.01" max={paymentTarget.balance.open_balance} step="0.01" required value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)}/></label>
