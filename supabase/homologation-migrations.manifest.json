@@ -128,6 +128,11 @@
       "version": "20261213124831",
       "name": "create_contract_acceptances",
       "filename": "20261213124831_create_contract_acceptances.sql"
+    },
+    {
+      "version": "20261213125543",
+      "name": "enforce_trial_entitlements_in_financial_rls",
+      "filename": "20261213125543_enforce_trial_entitlements_in_financial_rls.sql"
     }
   ]
 }
