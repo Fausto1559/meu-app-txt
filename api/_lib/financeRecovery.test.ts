@@ -12,10 +12,35 @@ function responseMock() {
   return response as VercelResponse & { statusCode: number; payload: any };
 }
 
-function contextMock(rpcResult: { data?: unknown; error?: unknown } = { data: { id: 'customer-1' } }) {
+function contextMock(
+  rpcResult: { data?: unknown; error?: unknown } = { data: { id: 'customer-1' } },
+  access: 'trial' | 'expired' | 'owner' = 'trial',
+) {
   const rpc = vi.fn(async () => rpcResult);
-  const supabase = { rpc, from: vi.fn() };
-  return { context: { supabase, user: { id: 'authenticated-user-1' } }, rpc };
+  const from = vi.fn((table: string) => {
+    const builder: any = {
+      select: vi.fn(() => builder),
+      eq: vi.fn(() => builder),
+      maybeSingle: vi.fn(async () => {
+        if (table === 'admin_memberships') {
+          return { data: access === 'owner' ? { user_id: 'authenticated-user-1' } : null, error: null };
+        }
+        if (table === 'billing_accounts') {
+          return {
+            data: access === 'expired'
+              ? { access_status: 'trial', trial_ends_at: '2020-01-01T00:00:00.000Z', current_subscription_id: null }
+              : { access_status: 'trial', trial_ends_at: '2099-01-01T00:00:00.000Z', current_subscription_id: null },
+            error: null,
+          };
+        }
+        return { data: null, error: null };
+      }),
+      upsert: vi.fn(async () => ({ error: null })),
+    };
+    return builder;
+  });
+  const supabase = { rpc, from };
+  return { context: { supabase, user: { id: 'authenticated-user-1' } }, rpc, from };
 }
 
 describe('finance recovery API actions', () => {
@@ -99,4 +124,36 @@ describe('finance recovery API actions', () => {
     });
     expect(res.statusCode).toBe(400);
   });
+  it('blocks all writes when the server confirms the trial expired', async () => {
+    const { context, rpc } = contextMock({ data: { id: 'customer-1' } }, 'expired');
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado',
+      customerId: 'customer-1',
+      description: 'Venda após expiração',
+      amount: 100,
+      dueDate: '2026-12-20',
+      paymentMethod: 'pix',
+      idempotencyKey: 'expired-trial-key-01',
+    });
+    expect(res.statusCode).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('allows an active owner even when the billing trial is expired', async () => {
+    const { context, rpc } = contextMock({ data: { sale_id: 'sale-owner', receivable_id: 'rec-owner' } }, 'owner');
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado',
+      customerId: 'customer-1',
+      description: 'Venda do owner',
+      amount: 100,
+      dueDate: '2026-12-20',
+      paymentMethod: 'pix',
+      idempotencyKey: 'owner-sale-key-01',
+    });
+    expect(res.statusCode).toBe(201);
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+
 });
