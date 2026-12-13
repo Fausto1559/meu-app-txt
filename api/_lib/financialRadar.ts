@@ -1,0 +1,227 @@
+import type { VercelRequest, VercelResponse } from '@vercel/node';
+
+type AnyClient = any;
+function fail(res: VercelResponse, status: number, error: string) { res.status(status).json({ ok: false, error }); }
+function textValue(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const item = value.trim();
+  return item.length > 0 && item.length <= max ? item : null;
+}
+function money(value: unknown, allowZero = false): number | null {
+  const parsed = typeof value === 'number' ? value : typeof value === 'string' ? Number(value.replace(',', '.')) : NaN;
+  if (!Number.isFinite(parsed) || parsed > 999999999999.99 || (allowZero ? parsed < 0 : parsed <= 0)) return null;
+  return Math.round((parsed + Number.EPSILON) * 100) / 100;
+}
+function dateOnly(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(value + 'T12:00:00Z');
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0,10) === value ? value : null;
+}
+function businessToday(): string {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+function rpcError(res: VercelResponse, error: any, fallback: string) {
+  const message = String(error?.message || ''), code = String(error?.code || '');
+  const known: Array<[string,number,string]> = [
+    ['IDEMPOTENCY_KEY_REUSED',409,'A chave desta operação já foi usada com dados diferentes.'],
+    ['REVERSAL_EXCEEDS_REMAINING_PAYMENT',409,'O estorno supera o valor ainda não estornado.'],
+    ['PAYMENT_EXCEEDS_OPEN_BALANCE',409,'O recebimento supera o saldo em aberto.'],
+    ['PROMISE_EXCEEDS_OPEN_BALANCE',409,'A promessa supera o saldo em aberto.'],
+    ['DISCOUNT_EXCEEDS_OPEN_BALANCE',409,'O desconto supera o saldo em aberto.'],
+    ['RECEIVABLE_ALREADY_SETTLED',409,'Este recebível já está quitado.'],
+    ['RECEIVABLE_NOT_OPEN',409,'Este recebível não está aberto.'],
+    ['CUSTOMER_RECEIVABLE_NOT_FOUND',404,'Recebível de cliente não encontrado nesta conta.'],
+    ['CONFIRMED_PAYMENT_NOT_FOUND',404,'Pagamento confirmado não encontrado nesta conta.'],
+    ['PER_ACTION_NOT_FOUND',404,'Ação não encontrada nesta conta.'],
+    ['COLLECTION_SCHEDULE_NOT_FOUND',404,'Agendamento não encontrado nesta conta.'],
+    ['EVIDENCE_FILE_NOT_FOUND',404,'Comprovante não encontrado nesta conta.'],
+    ['FINANCIAL_RESULT_REQUIRES_AMOUNT_AND_EVIDENCE',400,'Resultado financeiro exige valor e comprovante.'],
+    ['REVERSAL_REASON_REQUIRED',400,'Informe o motivo do estorno.'],
+    ['COLLECTION_DATE_INVALID',400,'O lembrete precisa ter data futura.'],
+  ];
+  for (const [needle,status,label] of known) if (message.includes(needle)) return fail(res,status,label);
+  if (code === '23503' || code === 'P0002') return fail(res,404,'Registro não encontrado nesta conta.');
+  if (code === '23505') return fail(res,409,'Este registro já existe ou a operação foi repetida.');
+  if (code === '22023') return fail(res,400,'Confira os dados informados.');
+  console.error('Falha na operação do Radar P.E.R.:', message || code || 'erro desconhecido');
+  return fail(res,503,fallback);
+}
+
+const CATEGORIES = [
+  { key:'inadimplencia', label:'Inadimplência', guidance:'Recebíveis vencidos com saldo em aberto. Confirmar contato, contestação e promessa antes de cobrar.' },
+  { key:'descontos_excessivos', label:'Descontos concedidos', guidance:'Descontos e baixas registrados. Rever política e autorização; o registro não prova excesso.' },
+  { key:'taxas_cartao', label:'Taxas de cartão', guidance:'Taxas efetivamente retidas em pagamentos confirmados. Comparar com o contrato da adquirente.' },
+  { key:'tarifas_bancarias', label:'Tarifas bancárias', guidance:'Despesas classificadas por descrição/fornecedor. Validar extrato e pacote contratado.' },
+  { key:'juros_encargos', label:'Juros e encargos', guidance:'Despesas identificadas como juros, multas ou encargos. Conferir contrato, fatura e período.' },
+  { key:'gastos_desnecessarios', label:'Gastos recorrentes para revisar', guidance:'Repetição por fornecedor/categoria é apenas sinal para análise; não significa gasto desnecessário.' },
+  { key:'desperdicios_financeiros', label:'Despesas contestadas', guidance:'Despesas marcadas como contestadas. Confirmar perda, estorno ou solução antes de contabilizar recuperação.' },
+] as const;
+
+function detectLeaks(input: { receivables:any[]; balances:any[]; payments:any[]; adjustments:any[]; expenses:any[] }) {
+  const today=businessToday();
+  const balanceById=new Map(input.balances.map((row:any)=>[row.receivable_id,row]));
+  const overdue=input.receivables.filter((row:any)=>{
+    const balance:any=balanceById.get(row.id);
+    return row.status==='open' && row.due_date<today && Number(balance?.open_balance??row.amount_due)>0;
+  });
+  const overdueAmount=overdue.reduce((sum:number,row:any)=>sum+Math.max(0,Number((balanceById.get(row.id) as any)?.open_balance??row.amount_due)||0),0);
+  const discounts=input.adjustments.filter((row:any)=>row.status==='confirmed' && ['discount','write_off'].includes(row.adjustment_type));
+  const discountAmount=discounts.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0);
+  const cardPayments=input.payments.filter((row:any)=>row.status==='confirmed' && ['credito_vista','credito_parcelado','debito'].includes(row.payment_method) && Number(row.fee_withheld||0)>0);
+  const cardFees=cardPayments.reduce((sum:number,row:any)=>sum+Number(row.fee_withheld||0),0);
+  const tariffPattern=/tarifa|pacote banc[aá]rio|anuidade|manuten[cç][aã]o de conta|ted|doc|servi[cç]o banc[aá]rio/i;
+  const interestPattern=/juros|multa|mora|encargo|iof/i;
+  const tariffs=input.expenses.filter((row:any)=>tariffPattern.test([row.category,row.description,row.supplier_name].filter(Boolean).join(' '))&&row.status!=='canceled');
+  const interest=input.expenses.filter((row:any)=>interestPattern.test([row.category,row.description,row.supplier_name].filter(Boolean).join(' '))&&row.status!=='canceled');
+  const disputed=input.expenses.filter((row:any)=>row.status==='disputed');
+  const recurrent=new Map<string,{label:string,count:number,total:number}>();
+  for(const expense of input.expenses.filter((row:any)=>row.status!=='canceled')){
+    const supplier=String(expense.supplier_name||'').trim().toLowerCase();
+    const category=String(expense.category||'Sem categoria').trim();
+    if(!supplier&&category==='Sem categoria')continue;
+    const key=(supplier||category.toLowerCase())+'|'+category.toLowerCase();
+    const group=recurrent.get(key)||{label:expense.supplier_name||category,count:0,total:0};
+    group.count+=1;group.total+=Number(expense.amount||0);recurrent.set(key,group);
+  }
+  const recurring=[...recurrent.values()].filter(item=>item.count>=2).sort((a,b)=>b.total-a.total).slice(0,8);
+  const totals={
+    inadimplencia:{count:overdue.length,amount:overdueAmount,items:overdue,note:'Saldo vencido em aberto; não é valor recuperado.'},
+    descontos_excessivos:{count:discounts.length,amount:discountAmount,items:discounts,note:'Descontos/baixas lançados; o sistema não presume excesso.'},
+    taxas_cartao:{count:cardPayments.length,amount:cardFees,items:cardPayments,note:'Taxas efetivamente registradas; comparar com contrato e extrato.'},
+    tarifas_bancarias:{count:tariffs.length,amount:tariffs.reduce((s:number,r:any)=>s+Number(r.amount||0),0),items:tariffs,note:'Classificação textual preliminar; confirme no extrato bancário.'},
+    juros_encargos:{count:interest.length,amount:interest.reduce((s:number,r:any)=>s+Number(r.amount||0),0),items:interest,note:'Classificação textual preliminar; confirme origem e período.'},
+    gastos_desnecessarios:{count:recurring.length,amount:recurring.reduce((s:number,r)=>s+r.total,0),items:recurring,note:'Repetição não prova desperdício; revisão humana obrigatória.'},
+    desperdicios_financeiros:{count:disputed.length,amount:disputed.reduce((s:number,r:any)=>s+Number(r.amount||0),0),items:disputed,note:'Despesas contestadas não são automaticamente perdas ou recuperações.'},
+  };
+  return CATEGORIES.map(category=>{
+    const value=(totals as any)[category.key];
+    return {category:category.key,label:category.label,guidance:category.guidance,status:value.count>0?'review':'no_data',
+      count:value.count,observedAmount:value.amount,evidenceBasis:value.note,items:value.items.slice(0,20)};
+  });
+}
+
+export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
+  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res]=await Promise.all([
+    supabase.from('receivables').select('id,user_id,customer_id,receivable_type,payer_label,payment_method,machine_id,amount_due,fee_estimated,net_estimated,due_date,status,origin_description,created_at').eq('user_id',userId).neq('status','canceled').order('due_date').limit(500),
+    supabase.from('receivable_balances').select('receivable_id,user_id,open_balance,confirmed_gross_received,confirmed_fees_withheld,confirmed_net_received,balance_status').eq('user_id',userId),
+    supabase.from('receivable_payments').select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,external_reference,notes').eq('user_id',userId).order('received_at',{ascending:false}).limit(1000),
+    supabase.from('receivable_payment_reversals').select('id,payment_id,gross_amount_reversed,fee_reversed,net_amount_reversed,reversed_at,reason').eq('user_id',userId).order('reversed_at',{ascending:false}).limit(500),
+    supabase.from('receivable_adjustments').select('id,receivable_id,adjustment_type,effect,amount,reason,status,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(500),
+    supabase.from('expenses').select('id,description,category,supplier_name,amount,competence_date,due_date,status,notes,created_at,recurrence_id,evidence_file_id').eq('user_id',userId).neq('status','canceled').order('due_date').limit(500),
+    supabase.from('expense_balances').select('expense_id,user_id,open_balance,confirmed_paid,payment_status').eq('user_id',userId),
+    supabase.from('expense_payments').select('id,expense_id,amount_paid,paid_at,payment_method,status,external_reference,evidence_file_id').eq('user_id',userId).order('paid_at',{ascending:false}).limit(1000),
+    supabase.from('payment_machines').select('id,name,brand,debit_rate,credit_sight_rate,credit_installment_rate,pix_rate,settlement_days,connection_status').eq('user_id',userId).order('name'),
+    supabase.from('payment_promises').select('id,receivable_id,customer_id,promised_amount,promised_date,status,source_channel,notes,created_at').eq('user_id',userId).order('promised_date').limit(500),
+    supabase.from('collection_schedules').select('id,receivable_id,customer_id,scheduled_at,channel,message_preview,status,created_at').eq('user_id',userId).order('scheduled_at').limit(500),
+    supabase.from('per_occurrences').select('id,category,title,source_type,source_id,estimated_amount,confirmed_amount,status,certainty,limitations,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(500),
+    supabase.from('per_actions').select('id,occurrence_id,title,description,responsible_user_id,due_at,status,next_step,created_at,updated_at').eq('user_id',userId).order('due_at').limit(500),
+    supabase.from('per_occurrence_results').select('id,occurrence_id,action_id,result_type,amount,confirmed_at,evidence_file_id,confirmation_notes').eq('user_id',userId).order('confirmed_at',{ascending:false}).limit(1000),
+  ]);
+  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res];
+  if(all.some((x:any)=>x.error)){console.error('Falha ao montar Radar financeiro:',all.filter((x:any)=>x.error).map((x:any)=>x.error.message).join(' | '));throw new Error('RADAR_READ_FAILED');}
+  const receivables=r.data||[],balances=b.data||[],payments=p.data||[],reversals=rev.data||[],adjustments=adj.data||[];
+  const expenses=e.data||[],expenseBalances=eb.data||[],expensePayments=ep.data||[],promises=prom.data||[],schedules=sched.data||[];
+  const balanceMap=new Map(balances.map((row:any)=>[row.receivable_id,row]));
+  const customerIds=[...new Set(receivables.map((row:any)=>row.customer_id).filter(Boolean))];
+  const customerResult=customerIds.length?await supabase.from('customers').select('id,name,phone,email').eq('user_id',userId).in('id',customerIds):{data:[],error:null};
+  if(customerResult.error)throw new Error('RADAR_CUSTOMERS_READ_FAILED');
+  const customers=new Map((customerResult.data||[]).map((row:any)=>[row.id,row]));
+  const receivableItems=receivables.map((row:any)=>({...row,
+    balance:balanceMap.get(row.id)||{open_balance:row.amount_due,confirmed_gross_received:0,confirmed_fees_withheld:0,confirmed_net_received:0,balance_status:'open'},
+    customer:customers.get(row.customer_id)||null,
+    payments:payments.filter((item:any)=>item.receivable_id===row.id),
+    promises:promises.filter((item:any)=>item.receivable_id===row.id),
+    schedules:schedules.filter((item:any)=>item.receivable_id===row.id),
+  }));
+  const actions=act.data||[],occurrences=occ.data||[],results=res.data||[];
+  const occurrenceMap=new Map(occurrences.map((row:any)=>[row.id,row]));
+  const actionsEnriched=actions.map((row:any)=>({...row,occurrence:occurrenceMap.get(row.occurrence_id)||null,results:results.filter((item:any)=>item.occurrence_id===row.occurrence_id)}));
+  const expected=receivables.filter((row:any)=>row.status==='open').reduce((s:number,row:any)=>s+Number(row.amount_due||0),0);
+  const received=payments.filter((row:any)=>row.status==='confirmed').reduce((s:number,row:any)=>s+Number(row.gross_amount_received||0),0);
+  const fees=payments.filter((row:any)=>row.status==='confirmed').reduce((s:number,row:any)=>s+Number(row.fee_withheld||0),0);
+  const open=receivableItems.reduce((s:number,row:any)=>s+Math.max(0,Number(row.balance.open_balance)||0),0);
+  const openExpenses=expenseBalances.reduce((s:number,row:any)=>s+Math.max(0,Number(row.open_balance)||0),0);
+  const financialResults=results.filter((row:any)=>row.result_type!=='non_financial');
+  const sumType=(type:string)=>financialResults.filter((row:any)=>row.result_type===type).reduce((s:number,row:any)=>s+Number(row.amount||0),0);
+  return {
+    today:businessToday(),receivables:receivableItems,
+    expenses:expenses.map((row:any)=>({...row,balance:expenseBalances.find((item:any)=>item.expense_id===row.id)||null,payments:expensePayments.filter((item:any)=>item.expense_id===row.id)})),
+    machines:m.data||[],payments,reversals,adjustments,expensePayments,promises,schedules,
+    summary:{expectedReceivables:expected,confirmedReceived:received,openReceivables:open,confirmedCardFees:fees,openExpenses},
+    detectors:detectLeaks({receivables,balances,payments,adjustments,expenses}),
+    occurrences,actions:actionsEnriched,results,
+    proven:{recovered:sumType('recovered_value'),confirmedSavings:sumType('confirmed_saving'),avoidedLoss:sumType('avoided_loss_with_evidence'),
+      total:sumType('recovered_value')+sumType('confirmed_saving')+sumType('avoided_loss_with_evidence'),
+      note:'Somente resultados financeiros com comprovante vinculado entram nos totais.'},
+  };
+}
+
+export async function handleFinancialRadarAction(req:VercelRequest,res:VercelResponse,supabase:AnyClient,userId:string,body:Record<string,any>):Promise<boolean>{
+  const action=textValue(body.action,64);
+  if(!action||!action.startsWith('finance_'))return false;
+  const key=(value:unknown)=>textValue(value,128);
+  let rpcName:string|undefined,args:Record<string,unknown>={};
+  if(action==='finance_create_expected_receivable'){
+    const type=textValue(body.receivableType,32),payer=textValue(body.payerLabel,160),method=textValue(body.paymentMethod,32);
+    const description=textValue(body.description,200),amountDue=money(body.amountDue),fee=money(body.feeEstimated??0,true);
+    const dueDate=dateOnly(body.dueDate),idempotencyKey=key(body.idempotencyKey);
+    const machineId=body.machineId==null||body.machineId===''?null:textValue(body.machineId,64);
+    if(!['card_settlement','pix_pending','other'].includes(type||'')||!method||!description||!amountDue||fee===null||fee>amountDue||!dueDate||!idempotencyKey||idempotencyKey.length<8){
+      fail(res,400,'Informe tipo, descrição, valor, vencimento, forma de pagamento e taxa válida.');return true;
+    }
+    rpcName='finance_create_nonfiado_receivable';args={p_user_id:userId,p_receivable_type:type,p_payer_label:payer,p_payment_method:method,p_machine_id:machineId,p_amount_due:amountDue,p_fee_estimated:fee,p_due_date:dueDate,p_description:description,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_reverse_receivable_payment'){
+    const paymentId=textValue(body.paymentId,64),gross=money(body.grossAmount),fee=money(body.feeReversed??0,true),reason=textValue(body.reason,500),idempotencyKey=key(body.idempotencyKey);
+    if(!paymentId||!gross||fee===null||fee>gross||!reason||reason.length<3||!idempotencyKey||idempotencyKey.length<8){fail(res,400,'Informe pagamento, valor do estorno, taxa revertida, motivo e chave.');return true;}
+    rpcName='finance_reverse_receivable_payment';args={p_user_id:userId,p_payment_id:paymentId,p_gross_amount_reversed:gross,p_fee_reversed:fee,p_reason:reason,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_create_payment_promise'){
+    const receivableId=textValue(body.receivableId,64),promisedAmount=money(body.promisedAmount),promisedDate=dateOnly(body.promisedDate),idempotencyKey=key(body.idempotencyKey);
+    if(!receivableId||!promisedAmount||!promisedDate||!idempotencyKey||idempotencyKey.length<8){fail(res,400,'Informe recebível, valor, data prometida e chave.');return true;}
+    rpcName='finance_create_payment_promise';args={p_user_id:userId,p_receivable_id:receivableId,p_promised_amount:promisedAmount,p_promised_date:promisedDate,p_source_channel:textValue(body.sourceChannel,40),p_notes:textValue(body.notes,500),p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_schedule_collection'){
+    const receivableId=textValue(body.receivableId,64),scheduledAt=typeof body.scheduledAt==='string'&&Number.isFinite(Date.parse(body.scheduledAt))?new Date(body.scheduledAt).toISOString():null;
+    const channel=textValue(body.channel,32),preview=textValue(body.messagePreview,2000),idempotencyKey=key(body.idempotencyKey);
+    if(!receivableId||!scheduledAt||!channel||!preview||!idempotencyKey||idempotencyKey.length<8){fail(res,400,'Informe recebível, data/hora futura, canal, mensagem e chave.');return true;}
+    rpcName='finance_schedule_collection';args={p_user_id:userId,p_receivable_id:receivableId,p_scheduled_at:scheduledAt,p_channel:channel,p_message_preview:preview,p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_update_collection_schedule'){
+    const scheduleId=textValue(body.scheduleId,64),status=textValue(body.status,24);
+    if(!scheduleId||!['canceled','completed','failed'].includes(status||'')){fail(res,400,'Agendamento ou situação inválida.');return true;}
+    rpcName='finance_update_collection_schedule';args={p_user_id:userId,p_schedule_id:scheduleId,p_status:status};
+  }else if(action==='finance_create_per_action'){
+    const category=textValue(body.category,40),title=textValue(body.title,180),actionTitle=textValue(body.actionTitle,180);
+    const estimate=body.estimatedAmount==null||body.estimatedAmount===''?null:money(body.estimatedAmount,true);
+    const dueAt=body.dueAt==null||body.dueAt===''?null:(typeof body.dueAt==='string'&&Number.isFinite(Date.parse(body.dueAt))?new Date(body.dueAt).toISOString():null);
+    const idempotencyKey=key(body.idempotencyKey);
+    if(!CATEGORIES.some(item=>item.key===category)||!title||!actionTitle||!idempotencyKey||idempotencyKey.length<8||(body.estimatedAmount!=null&&body.estimatedAmount!==''&&estimate===null)||(body.dueAt&&dueAt===null)){fail(res,400,'Confira categoria, ocorrência, ação e dados opcionais.');return true;}
+    rpcName='finance_create_per_action';args={p_user_id:userId,p_category:category,p_source_type:textValue(body.sourceType,40),p_source_id:textValue(body.sourceId,64),p_title:title,p_limitation:textValue(body.limitation,500),p_estimated_amount:estimate,p_action_title:actionTitle,p_action_description:textValue(body.description,1000),p_due_at:dueAt,p_next_step:textValue(body.nextStep,500),p_idempotency_key:idempotencyKey};
+  }else if(action==='finance_update_per_action'){
+    const actionId=textValue(body.actionId,64),status=textValue(body.status,32),dueAt=body.dueAt==null||body.dueAt===''?null:(typeof body.dueAt==='string'&&Number.isFinite(Date.parse(body.dueAt))?new Date(body.dueAt).toISOString():null);
+    if(!actionId||!['to_do','in_progress','waiting_third_party','waiting_confirmation','completed','canceled','not_executable'].includes(status||'')||(body.dueAt&&dueAt===null)){fail(res,400,'Confira ação, situação e prazo.');return true;}
+    rpcName='finance_update_per_action';args={p_user_id:userId,p_action_id:actionId,p_status:status,p_due_at:dueAt,p_next_step:textValue(body.nextStep,500)};
+  }else if(action==='finance_record_per_result'){
+    const occurrenceId=textValue(body.occurrenceId,64),actionId=body.actionId==null||body.actionId===''?null:textValue(body.actionId,64);
+    const resultType=textValue(body.resultType,40),amount=body.amount==null||body.amount===''?null:money(body.amount,true),evidenceId=body.evidenceFileId==null||body.evidenceFileId===''?null:textValue(body.evidenceFileId,64);
+    if(!occurrenceId||!['recovered_value','confirmed_saving','avoided_loss_with_evidence','non_financial'].includes(resultType||'')||(resultType==='non_financial'?(amount!==null||evidenceId!==null):(amount===null||amount<=0||!evidenceId))){fail(res,400,'Resultado financeiro exige valor positivo e comprovante. Resultado não financeiro não deve ter valor.');return true;}
+    rpcName='finance_record_per_result';args={p_user_id:userId,p_occurrence_id:occurrenceId,p_action_id:actionId,p_result_type:resultType,p_amount:amount,p_evidence_file_id:evidenceId,p_confirmation_notes:textValue(body.confirmationNotes,1000)};
+  }else if(action==='finance_confirm_receivable_discount'){
+    const receivableId=textValue(body.receivableId,64),amount=money(body.amount),reason=textValue(body.reason,500);
+    if(!receivableId||!amount||!reason||reason.length<3){fail(res,400,'Informe recebível, desconto e justificativa.');return true;}
+    rpcName='finance_confirm_receivable_discount';args={p_user_id:userId,p_receivable_id:receivableId,p_amount:amount,p_reason:reason};
+  }else if(action==='finance_register_evidence'){
+    const path=textValue(body.storagePath,500),fileName=textValue(body.fileName,255),mime=textValue(body.mimeType,100),size=Number(body.fileSize),sha=textValue(body.sha256,64),occurrenceId=textValue(body.occurrenceId,64);
+    if(!path||!path.startsWith(userId+'/')||path.includes('..')||!fileName||!['application/pdf','image/jpeg','image/png','image/webp'].includes(mime||'')||!Number.isSafeInteger(size)||size<=0||size>10485760||!sha||!/^[0-9a-f]{64}$/.test(sha)||!occurrenceId){fail(res,400,'Comprovante inválido. Use PDF/JPG/PNG/WebP até 10 MB e vincule à ocorrência.');return true;}
+    const occurrence=await supabase.from('per_occurrences').select('id').eq('id',occurrenceId).eq('user_id',userId).maybeSingle();
+    if(occurrence.error||!occurrence.data){fail(res,404,'Ocorrência P.E.R. não encontrada nesta conta.');return true;}
+    const slash=path.lastIndexOf('/'),folder=path.slice(0,slash),name=path.slice(slash+1);
+    const stored=await supabase.storage.from('copiloto-evidencias').list(folder,{search:name,limit:100});
+    if(stored.error||!(stored.data||[]).some((item:any)=>item.name===name)){fail(res,400,'O arquivo não foi encontrado no armazenamento privado.');return true;}
+    const saved=await supabase.from('evidence_files').insert({user_id:userId,storage_path:path,file_name:fileName,mime_type:mime,file_size:size,sha256:sha,related_entity_type:'per_occurrence',related_entity_id:occurrenceId}).select('id,file_name,mime_type,file_size,created_at').single();
+    if(saved.error){console.error('Falha ao registrar comprovante:',saved.error.message);fail(res,503,'Não foi possível registrar os metadados do comprovante.');return true;}
+    res.status(201).json({ok:true,evidence:saved.data});return true;
+  }else return false;
+
+  const result=await supabase.rpc(rpcName,args);
+  if(result.error){rpcError(res,result.error,'Não foi possível concluir a operação financeira.');return true;}
+  res.status(action==='finance_create_expected_receivable'||action==='finance_create_per_action'?201:200).json({ok:true,result:result.data});
+  return true;
+}
