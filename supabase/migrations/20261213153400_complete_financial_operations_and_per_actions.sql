@@ -83,7 +83,12 @@ begin
     if v_existing.receivable_type is distinct from p_receivable_type
        or v_existing.amount_due is distinct from p_amount_due
        or v_existing.due_date is distinct from p_due_date
-       or v_existing.origin_description is distinct from btrim(p_description) then
+       or v_existing.origin_description is distinct from btrim(p_description)
+       or v_existing.payer_label is distinct from nullif(btrim(coalesce(p_payer_label,'')),'')
+       or v_existing.payment_method is distinct from p_payment_method
+       or v_existing.machine_id is distinct from p_machine_id
+       or v_existing.fee_estimated is distinct from p_fee_estimated
+       or v_existing.net_estimated is distinct from p_amount_due-p_fee_estimated then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     return jsonb_build_object('receivable_id',v_existing.id,'idempotent',true);
@@ -278,7 +283,8 @@ begin
   if found then
     if v_existing.receivable_id is distinct from p_receivable_id
        or v_existing.scheduled_at is distinct from p_scheduled_at
-       or v_existing.channel is distinct from p_channel then
+       or v_existing.channel is distinct from p_channel
+       or v_existing.message_preview is distinct from btrim(p_message_preview) then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     return jsonb_build_object('schedule_id',v_existing.id,'idempotent',true);
@@ -349,7 +355,24 @@ begin
 
   select * into v_existing from public.per_actions
    where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
-  if found then return jsonb_build_object('occurrence_id',v_existing.occurrence_id,'action_id',v_existing.id,'idempotent',true); end if;
+  if found then
+    if v_existing.title is distinct from btrim(p_action_title)
+       or v_existing.description is distinct from nullif(btrim(coalesce(p_action_description,'')),'')
+       or v_existing.due_at is distinct from p_due_at
+       or v_existing.next_step is distinct from nullif(btrim(coalesce(p_next_step,'')),'') then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    select * into v_occurrence from public.per_occurrences
+     where id=v_existing.occurrence_id and user_id=p_user_id;
+    if v_occurrence.category is distinct from p_category
+       or v_occurrence.title is distinct from btrim(p_title)
+       or v_occurrence.source_type is distinct from nullif(btrim(coalesce(p_source_type,'')),'')
+       or v_occurrence.source_id is distinct from p_source_id
+       or v_occurrence.estimated_amount is distinct from p_estimated_amount then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    return jsonb_build_object('occurrence_id',v_existing.occurrence_id,'action_id',v_existing.id,'idempotent',true);
+  end if;
 
   insert into public.per_occurrences(
     user_id,category,title,source_type,source_id,estimated_amount,status,
