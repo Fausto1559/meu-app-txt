@@ -94,7 +94,7 @@ jobs:
             using ((select auth.uid()) = user_id)
             with check ((select auth.uid()) = user_id);
           revoke all on table public.per_user_settings from public, anon;
-          grant select, insert, update on table public.per_user_settings to authenticated;
+          grant select, insert, update on table public.per_user_settings to authenticated, service_role;
 
           insert into auth.users(id) values
             ('10000000-0000-4000-8000-000000000001'),
