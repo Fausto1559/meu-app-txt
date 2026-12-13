@@ -78,7 +78,7 @@ async function hasFinancialMutationAccess(supabase: any, userId: string): Promis
 export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelResponse, context: FinanceContext) {
   const { supabase, user } = context;
   const [settingsResult, customersResult, receivablesResult] = await Promise.all([
-    supabase.from('per_user_settings').select('fiado_global_limit,fiado_alert_threshold_percent,fiado_limit_policy').eq('user_id', user.id).maybeSingle(),
+    supabase.from('per_user_settings').select('fixed_monthly_costs,contribution_per_sale,fiado_global_limit,fiado_alert_threshold_percent,fiado_limit_policy').eq('user_id', user.id).maybeSingle(),
     supabase.from('customers').select('id,name,phone,email,individual_credit_limit,alert_threshold_percent,created_at').eq('user_id', user.id).is('archived_at', null).order('name'),
     supabase.from('receivables').select('id,customer_id,amount_due,due_date,payment_method,status,origin_description,created_at').eq('user_id', user.id).eq('receivable_type','customer_credit').neq('status','canceled').order('due_date'),
   ]);
@@ -104,7 +104,11 @@ export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelR
   if (exposure.error) return fail(res, 503, 'Não foi possível consultar o limite global.');
   return res.status(200).json({
     ok: true,
-    settings: settingsResult.data || { fiado_global_limit: null, fiado_alert_threshold_percent: null, fiado_limit_policy: 'alert_only' },
+    settings: settingsResult.data || { fixed_monthly_costs: null, contribution_per_sale: null, fiado_global_limit: null, fiado_alert_threshold_percent: null, fiado_limit_policy: 'alert_only' },
+    perSettings: {
+      fixedMonthlyCosts: settingsResult.data?.fixed_monthly_costs == null ? null : Number(settingsResult.data.fixed_monthly_costs),
+      contributionPerSale: settingsResult.data?.contribution_per_sale == null ? null : Number(settingsResult.data.contribution_per_sale),
+    },
     globalExposure: Number(exposure.data?.exposure || 0),
     customers,
     receivables: enriched,
@@ -123,6 +127,29 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
     return fail(res, 503, 'Não foi possível validar o acesso financeiro. Nenhuma alteração foi realizada.');
   }
   if (!hasAccess) return fail(res, 403, 'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
+  if (action === 'finance_save_per_settings') {
+    const fixedCosts = body.fixedMonthlyCosts === '' || body.fixedMonthlyCosts == null
+      ? null : amount(body.fixedMonthlyCosts, true);
+    const contribution = body.contributionPerSale === '' || body.contributionPerSale == null
+      ? null : amount(body.contributionPerSale, true);
+    if (fixedCosts === null && body.fixedMonthlyCosts !== '' && body.fixedMonthlyCosts != null) {
+      return fail(res, 400, 'Custos fixos mensais inválidos.');
+    }
+    if (contribution === null && body.contributionPerSale !== '' && body.contributionPerSale != null) {
+      return fail(res, 400, 'Contribuição por venda inválida.');
+    }
+    const { error } = await supabase.from('per_user_settings').upsert({
+      user_id: user.id,
+      fixed_monthly_costs: fixedCosts,
+      contribution_per_sale: contribution,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+    if (error) {
+      console.error('Falha ao salvar parâmetros do P.E.R.:', error.message);
+      return fail(res, 503, 'Não foi possível salvar os parâmetros do P.E.R.');
+    }
+    return res.status(200).json({ ok: true });
+  }
   if (action === 'finance_save_limits') {
     const globalLimit = body.globalLimit === '' || body.globalLimit == null ? null : amount(body.globalLimit, true);
     const threshold = body.alertThreshold === '' || body.alertThreshold == null ? null : amount(body.alertThreshold, true);
