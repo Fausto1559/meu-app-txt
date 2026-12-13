@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { hasFinancialMutationAccess } from './financeRecovery.js';
 
 type AnyClient = any;
 function fail(res: VercelResponse, status: number, error: string) { res.status(status).json({ ok: false, error }); }
@@ -57,7 +58,7 @@ const CATEGORIES = [
   { key:'desperdicios_financeiros', label:'Despesas contestadas', guidance:'Despesas marcadas como contestadas. Confirmar perda, estorno ou solução antes de contabilizar recuperação.' },
 ] as const;
 
-function detectLeaks(input: { receivables:any[]; balances:any[]; payments:any[]; adjustments:any[]; expenses:any[] }) {
+export function detectFinancialLeaks(input: { receivables:any[]; balances:any[]; payments:any[]; adjustments:any[]; expenses:any[] }) {
   const today=businessToday();
   const balanceById=new Map(input.balances.map((row:any)=>[row.receivable_id,row]));
   const overdue=input.receivables.filter((row:any)=>{
@@ -136,9 +137,12 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
   const actions=act.data||[],occurrences=occ.data||[],results=res.data||[];
   const occurrenceMap=new Map(occurrences.map((row:any)=>[row.id,row]));
   const actionsEnriched=actions.map((row:any)=>({...row,occurrence:occurrenceMap.get(row.occurrence_id)||null,results:results.filter((item:any)=>item.occurrence_id===row.occurrence_id)}));
-  const expected=receivables.filter((row:any)=>row.status==='open').reduce((s:number,row:any)=>s+Number(row.amount_due||0),0);
-  const received=payments.filter((row:any)=>row.status==='confirmed').reduce((s:number,row:any)=>s+Number(row.gross_amount_received||0),0);
-  const fees=payments.filter((row:any)=>row.status==='confirmed').reduce((s:number,row:any)=>s+Number(row.fee_withheld||0),0);
+  const expected=receivables.filter((row:any)=>row.status==='open').reduce((s:number,row:any)=>{
+    const balance:any=balanceMap.get(row.id);
+    return s+Math.max(0,Number(balance?.open_balance||0)+Number(balance?.confirmed_gross_received||0));
+  },0);
+  const received=balances.reduce((s:number,row:any)=>s+Number(row.confirmed_gross_received||0),0);
+  const fees=balances.reduce((s:number,row:any)=>s+Number(row.confirmed_fees_withheld||0),0);
   const open=receivableItems.reduce((s:number,row:any)=>s+Math.max(0,Number(row.balance.open_balance)||0),0);
   const openExpenses=expenseBalances.reduce((s:number,row:any)=>s+Math.max(0,Number(row.open_balance)||0),0);
   const financialResults=results.filter((row:any)=>row.result_type!=='non_financial');
@@ -148,7 +152,7 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     expenses:expenses.map((row:any)=>({...row,balance:expenseBalances.find((item:any)=>item.expense_id===row.id)||null,payments:expensePayments.filter((item:any)=>item.expense_id===row.id)})),
     machines:m.data||[],payments,reversals,adjustments,expensePayments,promises,schedules,
     summary:{expectedReceivables:expected,confirmedReceived:received,openReceivables:open,confirmedCardFees:fees,openExpenses},
-    detectors:detectLeaks({receivables,balances,payments,adjustments,expenses}),
+    detectors:detectFinancialLeaks({receivables,balances,payments,adjustments,expenses}),
     occurrences,actions:actionsEnriched,results,
     proven:{recovered:sumType('recovered_value'),confirmedSavings:sumType('confirmed_saving'),avoidedLoss:sumType('avoided_loss_with_evidence'),
       total:sumType('recovered_value')+sumType('confirmed_saving')+sumType('avoided_loss_with_evidence'),
@@ -159,6 +163,16 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
 export async function handleFinancialRadarAction(req:VercelRequest,res:VercelResponse,supabase:AnyClient,userId:string,body:Record<string,any>):Promise<boolean>{
   const action=textValue(body.action,64);
   if(!action||!action.startsWith('finance_'))return false;
+  try {
+    if(!(await hasFinancialMutationAccess(supabase,userId))) {
+      fail(res,403,'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
+      return true;
+    }
+  } catch (error) {
+    console.error('Falha ao validar permissão para alteração financeira:',error instanceof Error?error.message:'erro desconhecido');
+    fail(res,503,'Não foi possível validar o acesso financeiro. Nenhuma alteração foi realizada.');
+    return true;
+  }
   const key=(value:unknown)=>textValue(value,128);
   let rpcName:string|undefined,args:Record<string,unknown>={};
   if(action==='finance_create_expected_receivable'){
@@ -224,4 +238,19 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
   if(result.error){rpcError(res,result.error,'Não foi possível concluir a operação financeira.');return true;}
   res.status(action==='finance_create_expected_receivable'||action==='finance_create_per_action'?201:200).json({ok:true,result:result.data});
   return true;
+}
+
+
+export async function handleFinancialRadarRead(
+  req: VercelRequest,
+  res: VercelResponse,
+  context: { supabase: AnyClient; user: { id: string } },
+) {
+  try {
+    const radar=await loadFinancialRadar(context.supabase,context.user.id);
+    return res.status(200).json({ok:true,...radar});
+  } catch (error) {
+    console.error('Falha ao consultar Radar financeiro:',error instanceof Error?error.message:'erro desconhecido');
+    return fail(res,503,'Não foi possível carregar o Radar de Recebimentos. Seus dados foram preservados.');
+  }
 }
