@@ -8,6 +8,9 @@ alter table public.receivable_adjustments add column if not exists idempotency_k
 alter table public.per_occurrence_results add column if not exists idempotency_key text;
 create unique index if not exists receivables_user_idempotency_uidx
   on public.receivables(user_id,idempotency_key) where idempotency_key is not null;
+create unique index if not exists receivable_payment_reversals_user_idempotency_uidx
+  on public.receivable_payment_reversals(user_id,idempotency_key);
+
 create unique index if not exists expenses_user_idempotency_uidx
   on public.expenses(user_id,idempotency_key) where idempotency_key is not null;
 create unique index if not exists receivable_adjustments_user_idempotency_uidx
@@ -504,8 +507,8 @@ begin
     if p_amount is null or p_amount<=0 or p_evidence_file_id is null then raise exception 'FINANCIAL_RESULT_REQUIRES_AMOUNT_AND_EVIDENCE' using errcode='22023'; end if;
     perform 1 from public.evidence_files
      where id=p_evidence_file_id and user_id=p_user_id
-       and related_entity_type='per_occurrence'
-       and related_entity_id=p_occurrence_id;
+       and related_entity_type='expense'
+       and related_entity_id=p_expense_id;
     if not found then raise exception 'EVIDENCE_FILE_NOT_FOUND' using errcode='P0002'; end if;
   end if;
 
