@@ -432,6 +432,12 @@ begin
   end if;
   select * into v_before from public.per_actions where id=p_action_id and user_id=p_user_id for update;
   if not found then raise exception 'PER_ACTION_NOT_FOUND' using errcode='P0002'; end if;
+  if p_status='completed' and not exists (
+    select 1 from public.per_occurrence_results r
+     where r.user_id=p_user_id and r.occurrence_id=v_before.occurrence_id and r.action_id=p_action_id
+  ) then
+    raise exception 'PER_ACTION_RESULT_REQUIRED' using errcode='P0001';
+  end if;
   update public.per_actions set status=p_status,due_at=p_due_at,
     next_step=nullif(btrim(coalesce(p_next_step,'')),''),updated_at=now()
   where id=p_action_id and user_id=p_user_id returning * into v_after;
@@ -715,7 +721,10 @@ begin
   if coalesce(v_balance,v_expense.amount)<=0 then raise exception 'EXPENSE_ALREADY_PAID' using errcode='P0001'; end if;
   if p_amount_paid>coalesce(v_balance,v_expense.amount) then raise exception 'EXPENSE_PAYMENT_EXCEEDS_BALANCE' using errcode='P0001'; end if;
   if p_evidence_file_id is not null then
-    perform 1 from public.evidence_files where id=p_evidence_file_id and user_id=p_user_id;
+    perform 1 from public.evidence_files
+     where id=p_evidence_file_id and user_id=p_user_id
+       and related_entity_type='per_occurrence'
+       and related_entity_id=p_occurrence_id;
     if not found then raise exception 'EVIDENCE_FILE_NOT_FOUND' using errcode='P0002'; end if;
   end if;
   insert into public.expense_payments(user_id,expense_id,amount_paid,paid_at,payment_method,status,idempotency_key,external_reference,evidence_file_id)
