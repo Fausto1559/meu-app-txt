@@ -12,6 +12,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
+  if (req.method === 'GET' && req.query?.public === 'legal-profile') {
+    const supplier = getLegalSupplierProfile();
+    if (!supplier.ready || !supplier.profile) {
+      return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
+    }
+    return res.status(200).json({ ok: true, supplier: supplier.profile });
+  }
+
   if (req.method !== 'GET') {
     res.setHeader('Allow', 'GET');
     return jsonError(res, 405, 'Method Not Allowed');
