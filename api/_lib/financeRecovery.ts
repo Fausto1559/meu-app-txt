@@ -130,10 +130,28 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
     if (globalLimit === null && body.globalLimit !== '' && body.globalLimit != null) return fail(res, 400, 'Limite global inválido.');
     if (threshold === null && body.alertThreshold !== '' && body.alertThreshold != null) return fail(res, 400, 'Percentual de alerta inválido.');
     if (threshold !== null && threshold > 100) return fail(res, 400, 'O alerta deve ficar entre 0 e 100%.');
-    const { error } = await supabase.from('per_user_settings').upsert({ user_id: user.id, fiado_global_limit: globalLimit, fiado_alert_threshold_percent: threshold, fiado_limit_policy: policy, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
-    if (error) {
-      console.error('Falha ao salvar limites de fiado:', error.message);
+    const settingsPatch = {
+      fiado_global_limit: globalLimit,
+      fiado_alert_threshold_percent: threshold,
+      fiado_limit_policy: policy,
+      updated_at: new Date().toISOString(),
+    };
+    const updateResult = await supabase.from('per_user_settings')
+      .update(settingsPatch)
+      .eq('user_id', user.id)
+      .select('user_id')
+      .maybeSingle();
+    if (updateResult.error) {
+      console.error('Falha ao atualizar limites de fiado:', updateResult.error.message);
       return fail(res, 503, 'Não foi possível salvar os limites de fiado.');
+    }
+    if (!updateResult.data) {
+      const insertResult = await supabase.from('per_user_settings')
+        .insert({ user_id: user.id, ...settingsPatch });
+      if (insertResult.error) {
+        console.error('Falha ao criar configurações de fiado:', insertResult.error.message);
+        return fail(res, 503, 'Não foi possível salvar os limites de fiado.');
+      }
     }
     return res.status(200).json({ ok: true });
   }
