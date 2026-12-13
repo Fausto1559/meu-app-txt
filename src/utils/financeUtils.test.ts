@@ -123,9 +123,10 @@ describe('financeUtils - 100% Cobertura Total', () => {
 
   it('2 - cobre 100% de parsePortugueseVoiceCommand (linhas 895, 901-928) e exportReportToCSV', () => {
     const semNumero = parsePortugueseVoiceCommand('lancamento avulso', 'vendas', todayISO);
-    expect(semNumero.grossAmount).toBe(150);
+    expect(semNumero).toBeNull();
     const comZero = parsePortugueseVoiceCommand('venda 0 reais', 'vendas', todayISO);
-    expect(comZero.grossAmount).toBe(150);
+    expect(comZero).toBeNull();
+    expect(parsePortugueseVoiceCommand('', 'vendas', todayISO)).toBeNull();
 
     const parcelado = parsePortugueseVoiceCommand(
       'venda 1.200,50 em 3x parcelado ontem',
