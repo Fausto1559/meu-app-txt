@@ -3,8 +3,17 @@
 begin;
 
 alter table public.receivables add column if not exists idempotency_key text;
+alter table public.expenses add column if not exists idempotency_key text;
+alter table public.receivable_adjustments add column if not exists idempotency_key text;
+alter table public.per_occurrence_results add column if not exists idempotency_key text;
 create unique index if not exists receivables_user_idempotency_uidx
   on public.receivables(user_id,idempotency_key) where idempotency_key is not null;
+create unique index if not exists expenses_user_idempotency_uidx
+  on public.expenses(user_id,idempotency_key) where idempotency_key is not null;
+create unique index if not exists receivable_adjustments_user_idempotency_uidx
+  on public.receivable_adjustments(user_id,idempotency_key) where idempotency_key is not null;
+create unique index if not exists per_occurrence_results_user_idempotency_uidx
+  on public.per_occurrence_results(user_id,idempotency_key) where idempotency_key is not null;
 
 alter table public.payment_promises add column if not exists idempotency_key text;
 create unique index if not exists payment_promises_user_idempotency_uidx
@@ -439,7 +448,8 @@ create or replace function public.finance_record_per_result(
   p_result_type text,
   p_amount numeric,
   p_evidence_file_id uuid,
-  p_confirmation_notes text
+  p_confirmation_notes text,
+  p_idempotency_key text
 )
 returns jsonb
 language plpgsql
@@ -447,40 +457,85 @@ security invoker
 set search_path=pg_catalog,public
 as $function$
 declare
+  v_occurrence public.per_occurrences%rowtype;
+  v_action public.per_actions%rowtype;
+  v_existing public.per_occurrence_results%rowtype;
   v_row public.per_occurrence_results%rowtype;
+  v_total numeric(14,2);
 begin
   if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
   if p_result_type not in ('recovered_value','confirmed_saving','avoided_loss_with_evidence','non_financial') then raise exception 'PER_RESULT_TYPE_INVALID' using errcode='22023'; end if;
+  if p_idempotency_key is null or length(p_idempotency_key) not between 8 and 128 then raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023'; end if;
+
+  select * into v_existing from public.per_occurrence_results
+   where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
+  if found then
+    if v_existing.occurrence_id is distinct from p_occurrence_id
+       or v_existing.action_id is distinct from p_action_id
+       or v_existing.result_type is distinct from p_result_type
+       or v_existing.amount is distinct from p_amount
+       or v_existing.evidence_file_id is distinct from p_evidence_file_id then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    return jsonb_build_object('result_id',v_existing.id,'confirmed_at',v_existing.confirmed_at,'idempotent',true);
+  end if;
+
+  select * into v_occurrence from public.per_occurrences
+   where id=p_occurrence_id and user_id=p_user_id for update;
+  if not found then raise exception 'PER_OCCURRENCE_NOT_FOUND' using errcode='P0002'; end if;
+
+  if p_action_id is not null then
+    select * into v_action from public.per_actions
+     where id=p_action_id and user_id=p_user_id and occurrence_id=p_occurrence_id for update;
+    if not found then raise exception 'PER_ACTION_OCCURRENCE_MISMATCH' using errcode='23503'; end if;
+  end if;
+
   if p_result_type='non_financial' then
     if p_amount is not null or p_evidence_file_id is not null then raise exception 'NON_FINANCIAL_RESULT_MUST_NOT_HAVE_AMOUNT_OR_FILE' using errcode='22023'; end if;
   else
-    if p_amount is null or p_amount<0 or p_evidence_file_id is null then raise exception 'FINANCIAL_RESULT_REQUIRES_AMOUNT_AND_EVIDENCE' using errcode='22023'; end if;
+    if p_amount is null or p_amount<=0 or p_evidence_file_id is null then raise exception 'FINANCIAL_RESULT_REQUIRES_AMOUNT_AND_EVIDENCE' using errcode='22023'; end if;
     perform 1 from public.evidence_files where id=p_evidence_file_id and user_id=p_user_id;
     if not found then raise exception 'EVIDENCE_FILE_NOT_FOUND' using errcode='P0002'; end if;
   end if;
+
   insert into public.per_occurrence_results(
-    user_id,occurrence_id,action_id,result_type,amount,evidence_file_id,confirmation_notes
+    user_id,occurrence_id,action_id,result_type,amount,evidence_file_id,confirmation_notes,idempotency_key
   ) values (
     p_user_id,p_occurrence_id,p_action_id,p_result_type,p_amount,p_evidence_file_id,
-    nullif(btrim(coalesce(p_confirmation_notes,'')),'')
+    nullif(btrim(coalesce(p_confirmation_notes,'')),''),p_idempotency_key
   ) returning * into v_row;
+
+  select coalesce(sum(amount) filter(where result_type<>'non_financial'),0)
+    into v_total
+  from public.per_occurrence_results
+  where user_id=p_user_id and occurrence_id=p_occurrence_id;
+
+  update public.per_occurrences set
+    confirmed_amount=v_total,
+    status='resolved',
+    updated_at=now()
+  where id=p_occurrence_id and user_id=p_user_id;
 
   insert into public.financial_audit_events(user_id,actor_user_id,entity_type,entity_id,event_type,after_data)
   values(p_user_id,p_user_id,'per_occurrence',p_occurrence_id,'result_confirmed',
     jsonb_build_object('result_id',v_row.id,'action_id',p_action_id,'result_type',p_result_type,'amount',p_amount,'evidence_file_id',p_evidence_file_id));
+
   if p_action_id is not null then
     update public.per_actions set status='completed',updated_at=now()
     where id=p_action_id and user_id=p_user_id;
   end if;
-  return jsonb_build_object('result_id',v_row.id,'confirmed_at',v_row.confirmed_at);
+
+  return jsonb_build_object('result_id',v_row.id,'confirmed_at',v_row.confirmed_at,'idempotent',false);
 end;
 $function$;
+
 
 create or replace function public.finance_confirm_receivable_discount(
   p_user_id uuid,
   p_receivable_id uuid,
   p_amount numeric,
-  p_reason text
+  p_reason text,
+  p_idempotency_key text
 )
 returns jsonb
 language plpgsql
@@ -490,24 +545,43 @@ as $function$
 declare
   v_balance numeric(14,2);
   v_row public.receivable_adjustments%rowtype;
+  v_existing public.receivable_adjustments%rowtype;
 begin
   if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
   if p_amount is null or p_amount<=0 or length(btrim(coalesce(p_reason,'')))<3 then raise exception 'DISCOUNT_DETAILS_INVALID' using errcode='22023'; end if;
+  if p_idempotency_key is null or length(p_idempotency_key) not between 8 and 128 then raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023'; end if;
+
+  select * into v_existing from public.receivable_adjustments
+   where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
+  if found then
+    if v_existing.receivable_id is distinct from p_receivable_id
+       or v_existing.amount is distinct from p_amount
+       or v_existing.reason is distinct from btrim(p_reason)
+       or v_existing.adjustment_type is distinct from 'discount' then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    return jsonb_build_object('adjustment_id',v_existing.id,'amount',v_existing.amount,'idempotent',true);
+  end if;
+
   perform 1 from public.receivables where id=p_receivable_id and user_id=p_user_id and status='open' for update;
   if not found then raise exception 'RECEIVABLE_NOT_FOUND' using errcode='P0002'; end if;
-  select open_balance into v_balance from public.receivable_balances where receivable_id=p_receivable_id and user_id=p_user_id;
+
+  select open_balance into v_balance from public.receivable_balances
+   where receivable_id=p_receivable_id and user_id=p_user_id;
   if p_amount>coalesce(v_balance,0) then raise exception 'DISCOUNT_EXCEEDS_OPEN_BALANCE' using errcode='P0001'; end if;
+
   insert into public.receivable_adjustments(
-    user_id,receivable_id,adjustment_type,effect,amount,reason,status,approved_by
+    user_id,receivable_id,adjustment_type,effect,amount,reason,status,approved_by,idempotency_key
   ) values (
-    p_user_id,p_receivable_id,'discount','reduce',p_amount,btrim(p_reason),'confirmed',p_user_id
+    p_user_id,p_receivable_id,'discount','reduce',p_amount,btrim(p_reason),'confirmed',p_user_id,p_idempotency_key
   ) returning * into v_row;
   insert into public.financial_audit_events(user_id,actor_user_id,entity_type,entity_id,event_type,after_data,reason)
   values(p_user_id,p_user_id,'receivable',p_receivable_id,'discount_confirmed',
     jsonb_build_object('adjustment_id',v_row.id,'amount',p_amount),btrim(p_reason));
-  return jsonb_build_object('adjustment_id',v_row.id,'amount',p_amount);
+  return jsonb_build_object('adjustment_id',v_row.id,'amount',p_amount,'idempotent',false);
 end;
 $function$;
+
 
 create or replace function public.finance_update_collection_schedule(
   p_user_id uuid,
@@ -544,15 +618,188 @@ begin
 end;
 $function$;
 
+ 
+create or replace function public.finance_create_expense(
+  p_user_id uuid,
+  p_description text,
+  p_category text,
+  p_supplier_name text,
+  p_amount numeric,
+  p_competence_date date,
+  p_due_date date,
+  p_status text,
+  p_idempotency_key text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=pg_catalog,public
+as $function$
+declare
+  v_existing public.expenses%rowtype;
+  v_row public.expenses%rowtype;
+begin
+  if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
+  if length(btrim(coalesce(p_description,''))) not between 2 and 200 then raise exception 'EXPENSE_DESCRIPTION_INVALID' using errcode='22023'; end if;
+  if p_amount is null or p_amount<=0 or p_amount>999999999999.99 then raise exception 'EXPENSE_AMOUNT_INVALID' using errcode='22023'; end if;
+  if p_status not in ('planned','open') then raise exception 'EXPENSE_STATUS_INVALID' using errcode='22023'; end if;
+  if p_idempotency_key is null or length(p_idempotency_key) not between 8 and 128 then raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023'; end if;
+  select * into v_existing from public.expenses where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
+  if found then
+    if v_existing.description is distinct from btrim(p_description)
+       or v_existing.amount is distinct from p_amount
+       or v_existing.competence_date is distinct from p_competence_date
+       or v_existing.due_date is distinct from p_due_date then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    return jsonb_build_object('expense_id',v_existing.id,'idempotent',true);
+  end if;
+  insert into public.expenses(user_id,description,category,supplier_name,amount,competence_date,due_date,status,idempotency_key)
+  values(p_user_id,btrim(p_description),nullif(btrim(coalesce(p_category,'')),''),nullif(btrim(coalesce(p_supplier_name,'')),''),p_amount,p_competence_date,p_due_date,p_status,p_idempotency_key)
+  returning * into v_row;
+  insert into public.financial_audit_events(user_id,actor_user_id,entity_type,entity_id,event_type,after_data)
+  values(p_user_id,p_user_id,'expense',v_row.id,'expense_created',jsonb_build_object('description',v_row.description,'amount',v_row.amount,'category',v_row.category,'due_date',v_row.due_date,'status',v_row.status));
+  return jsonb_build_object('expense_id',v_row.id,'idempotent',false);
+end;
+$function$;
+
+create or replace function public.finance_confirm_expense_payment(
+  p_user_id uuid,
+  p_expense_id uuid,
+  p_amount_paid numeric,
+  p_paid_at timestamptz,
+  p_payment_method text,
+  p_external_reference text,
+  p_evidence_file_id uuid,
+  p_idempotency_key text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=pg_catalog,public
+as $function$
+declare
+  v_expense public.expenses%rowtype;
+  v_existing public.expense_payments%rowtype;
+  v_row public.expense_payments%rowtype;
+  v_balance numeric(14,2);
+begin
+  if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
+  if p_amount_paid is null or p_amount_paid<=0 or p_paid_at is null then raise exception 'EXPENSE_PAYMENT_INVALID' using errcode='22023'; end if;
+  if p_payment_method is not null and p_payment_method not in ('pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia') then raise exception 'PAYMENT_METHOD_INVALID' using errcode='22023'; end if;
+  if p_idempotency_key is null or length(p_idempotency_key) not between 8 and 128 then raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023'; end if;
+  select * into v_existing from public.expense_payments where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
+  if found then
+    if v_existing.expense_id is distinct from p_expense_id or v_existing.amount_paid is distinct from p_amount_paid or v_existing.status<>'confirmed' then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    return jsonb_build_object('expense_payment_id',v_existing.id,'idempotent',true);
+  end if;
+  select * into v_expense from public.expenses where id=p_expense_id and user_id=p_user_id and status<>'canceled' for update;
+  if not found then raise exception 'EXPENSE_NOT_FOUND' using errcode='P0002'; end if;
+  select open_balance into v_balance from public.expense_balances where expense_id=p_expense_id and user_id=p_user_id;
+  if coalesce(v_balance,v_expense.amount)<=0 then raise exception 'EXPENSE_ALREADY_PAID' using errcode='P0001'; end if;
+  if p_amount_paid>coalesce(v_balance,v_expense.amount) then raise exception 'EXPENSE_PAYMENT_EXCEEDS_BALANCE' using errcode='P0001'; end if;
+  if p_evidence_file_id is not null then
+    perform 1 from public.evidence_files where id=p_evidence_file_id and user_id=p_user_id;
+    if not found then raise exception 'EVIDENCE_FILE_NOT_FOUND' using errcode='P0002'; end if;
+  end if;
+  insert into public.expense_payments(user_id,expense_id,amount_paid,paid_at,payment_method,status,idempotency_key,external_reference,evidence_file_id)
+  values(p_user_id,p_expense_id,p_amount_paid,p_paid_at,p_payment_method,'confirmed',p_idempotency_key,nullif(btrim(coalesce(p_external_reference,'')),''),p_evidence_file_id)
+  returning * into v_row;
+  insert into public.financial_audit_events(user_id,actor_user_id,entity_type,entity_id,event_type,after_data)
+  values(p_user_id,p_user_id,'expense',p_expense_id,'expense_payment_confirmed',jsonb_build_object('payment_id',v_row.id,'amount_paid',p_amount_paid,'paid_at',p_paid_at,'evidence_file_id',p_evidence_file_id));
+  return jsonb_build_object('expense_payment_id',v_row.id,'idempotent',false);
+end;
+$function$;
+
+create or replace function public.finance_reverse_expense_payment(
+  p_user_id uuid,
+  p_payment_id uuid,
+  p_amount_reversed numeric,
+  p_reason text,
+  p_idempotency_key text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=pg_catalog,public
+as $function$
+declare
+  v_payment public.expense_payments%rowtype;
+  v_existing public.expense_payment_reversals%rowtype;
+  v_reversed numeric(14,2);
+  v_row public.expense_payment_reversals%rowtype;
+begin
+  if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
+  if p_amount_reversed is null or p_amount_reversed<=0 or length(btrim(coalesce(p_reason,'')))<3 then raise exception 'EXPENSE_REVERSAL_INVALID' using errcode='22023'; end if;
+  if p_idempotency_key is null or length(p_idempotency_key) not between 8 and 128 then raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023'; end if;
+  select * into v_existing from public.expense_payment_reversals where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
+  if found then
+    if v_existing.expense_payment_id is distinct from p_payment_id or v_existing.amount_reversed is distinct from p_amount_reversed or v_existing.reason is distinct from btrim(p_reason) then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    return jsonb_build_object('reversal_id',v_existing.id,'idempotent',true);
+  end if;
+  select * into v_payment from public.expense_payments where id=p_payment_id and user_id=p_user_id and status='confirmed' for update;
+  if not found then raise exception 'EXPENSE_PAYMENT_NOT_FOUND' using errcode='P0002'; end if;
+  select coalesce(sum(amount_reversed),0) into v_reversed from public.expense_payment_reversals where user_id=p_user_id and expense_payment_id=p_payment_id;
+  if v_reversed+p_amount_reversed>v_payment.amount_paid then raise exception 'EXPENSE_REVERSAL_EXCEEDS_PAYMENT' using errcode='P0001'; end if;
+  insert into public.expense_payment_reversals(user_id,expense_payment_id,amount_reversed,reversed_at,reason,authorized_by,idempotency_key)
+  values(p_user_id,p_payment_id,p_amount_reversed,now(),btrim(p_reason),p_user_id,p_idempotency_key)
+  returning * into v_row;
+  insert into public.financial_audit_events(user_id,actor_user_id,entity_type,entity_id,event_type,after_data,reason)
+  values(p_user_id,p_user_id,'expense_payment',p_payment_id,'expense_payment_reversed',jsonb_build_object('reversal_id',v_row.id,'amount_reversed',p_amount_reversed),btrim(p_reason));
+  return jsonb_build_object('reversal_id',v_row.id,'idempotent',false);
+end;
+$function$;
+
+create or replace function public.finance_update_payment_promise(
+  p_user_id uuid,
+  p_promise_id uuid,
+  p_status text,
+  p_notes text
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path=pg_catalog,public
+as $function$
+declare
+  v_before public.payment_promises%rowtype;
+  v_after public.payment_promises%rowtype;
+begin
+  if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
+  if p_status not in ('fulfilled','overdue','renegotiated','canceled') then raise exception 'PROMISE_STATUS_INVALID' using errcode='22023'; end if;
+  select * into v_before from public.payment_promises where id=p_promise_id and user_id=p_user_id for update;
+  if not found then raise exception 'PAYMENT_PROMISE_NOT_FOUND' using errcode='P0002'; end if;
+  if p_status='fulfilled' then
+    perform 1 from public.receivable_balances where receivable_id=v_before.receivable_id and user_id=p_user_id and open_balance<=0;
+    if not found then raise exception 'PROMISE_NOT_FULFILLED_BY_RECEIPT' using errcode='P0001'; end if;
+  end if;
+  update public.payment_promises set status=p_status,notes=coalesce(nullif(btrim(coalesce(p_notes,'')),''),notes),updated_at=now()
+  where id=p_promise_id and user_id=p_user_id returning * into v_after;
+  insert into public.financial_audit_events(user_id,actor_user_id,entity_type,entity_id,event_type,before_data,after_data)
+  values(p_user_id,p_user_id,'payment_promise',p_promise_id,'promise_status_updated',
+    jsonb_build_object('status',v_before.status),jsonb_build_object('status',v_after.status,'notes',v_after.notes));
+  return jsonb_build_object('promise_id',v_after.id,'status',v_after.status);
+end;
+$function$;
+
+
 revoke all on function public.finance_create_nonfiado_receivable(uuid,text,text,text,uuid,numeric,numeric,date,text,text) from public,anon,authenticated;
 revoke all on function public.finance_reverse_receivable_payment(uuid,uuid,numeric,numeric,text,text) from public,anon,authenticated;
 revoke all on function public.finance_create_payment_promise(uuid,uuid,numeric,date,text,text,text) from public,anon,authenticated;
 revoke all on function public.finance_schedule_collection(uuid,uuid,timestamptz,text,text,text) from public,anon,authenticated;
 revoke all on function public.finance_create_per_action(uuid,text,text,uuid,text,text,numeric,text,text,timestamptz,text,text) from public,anon,authenticated;
 revoke all on function public.finance_update_per_action(uuid,uuid,text,timestamptz,text) from public,anon,authenticated;
-revoke all on function public.finance_record_per_result(uuid,uuid,uuid,text,numeric,uuid,text) from public,anon,authenticated;
-revoke all on function public.finance_confirm_receivable_discount(uuid,uuid,numeric,text) from public,anon,authenticated;
+revoke all on function public.finance_record_per_result(uuid,uuid,uuid,text,numeric,uuid,text,text) from public,anon,authenticated;
+revoke all on function public.finance_confirm_receivable_discount(uuid,uuid,numeric,text,text) from public,anon,authenticated;
 revoke all on function public.finance_update_collection_schedule(uuid,uuid,text) from public,anon,authenticated;
+revoke all on function public.finance_create_expense(uuid,text,text,text,numeric,date,date,text,text) from public,anon,authenticated;
+revoke all on function public.finance_confirm_expense_payment(uuid,uuid,numeric,timestamptz,text,text,uuid,text) from public,anon,authenticated;
+revoke all on function public.finance_reverse_expense_payment(uuid,uuid,numeric,text,text) from public,anon,authenticated;
+revoke all on function public.finance_update_payment_promise(uuid,uuid,text,text) from public,anon,authenticated;
 
 grant execute on function public.finance_create_nonfiado_receivable(uuid,text,text,text,uuid,numeric,numeric,date,text,text) to service_role;
 grant execute on function public.finance_reverse_receivable_payment(uuid,uuid,numeric,numeric,text,text) to service_role;
@@ -560,8 +807,12 @@ grant execute on function public.finance_create_payment_promise(uuid,uuid,numeri
 grant execute on function public.finance_schedule_collection(uuid,uuid,timestamptz,text,text,text) to service_role;
 grant execute on function public.finance_create_per_action(uuid,text,text,uuid,text,text,numeric,text,text,timestamptz,text,text) to service_role;
 grant execute on function public.finance_update_per_action(uuid,uuid,text,timestamptz,text) to service_role;
-grant execute on function public.finance_record_per_result(uuid,uuid,uuid,text,numeric,uuid,text) to service_role;
-grant execute on function public.finance_confirm_receivable_discount(uuid,uuid,numeric,text) to service_role;
+grant execute on function public.finance_record_per_result(uuid,uuid,uuid,text,numeric,uuid,text,text) to service_role;
+grant execute on function public.finance_confirm_receivable_discount(uuid,uuid,numeric,text,text) to service_role;
 grant execute on function public.finance_update_collection_schedule(uuid,uuid,text) to service_role;
+grant execute on function public.finance_create_expense(uuid,text,text,text,numeric,date,date,text,text) to service_role;
+grant execute on function public.finance_confirm_expense_payment(uuid,uuid,numeric,timestamptz,text,text,uuid,text) to service_role;
+grant execute on function public.finance_reverse_expense_payment(uuid,uuid,numeric,text,text) to service_role;
+grant execute on function public.finance_update_payment_promise(uuid,uuid,text,text) to service_role;
 
 commit;
