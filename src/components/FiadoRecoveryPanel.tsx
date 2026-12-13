@@ -1,0 +1,172 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../supabaseClient';
+import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
+
+type Customer = { id: string; name: string; phone: string | null; individual_credit_limit: number | null; alert_threshold_percent: number | null };
+type Receivable = {
+  id: string; customer_id: string; amount_due: number; due_date: string; payment_method: string;
+  origin_description: string; balance: { open_balance: number; confirmed_gross_received: number; balance_status: string };
+  customer: Customer | null;
+};
+type Snapshot = {
+  settings: { fiado_global_limit: number | null; fiado_alert_threshold_percent: number | null; fiado_limit_policy: string };
+  globalExposure: number; customers: Customer[]; receivables: Receivable[];
+};
+const METHODS = [
+  ['pix','Pix'],['dinheiro','Dinheiro'],['transferencia','Transferência'],
+  ['credito_vista','Crédito'],['credito_parcelado','Crédito parcelado'],['debito','Débito'],['boleto','Boleto'],
+] as const;
+const inputClass = 'w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400';
+const labelClass = 'block space-y-1 text-xs font-semibold text-slate-300';
+
+export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => {
+  const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [globalLimit, setGlobalLimit] = useState('');
+  const [alertThreshold, setAlertThreshold] = useState('');
+  const [limitPolicy, setLimitPolicy] = useState('alert_only');
+  const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
+  const [individualLimit, setIndividualLimit] = useState('');
+  const [customerAlert, setCustomerAlert] = useState('');
+  const [saleCustomer, setSaleCustomer] = useState('');
+  const [saleDescription, setSaleDescription] = useState('');
+  const [saleAmount, setSaleAmount] = useState('');
+  const [saleDueDate, setSaleDueDate] = useState('');
+  const [saleMethod, setSaleMethod] = useState('pix');
+  const [paymentTarget, setPaymentTarget] = useState<Receivable | null>(null);
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentFee, setPaymentFee] = useState('0');
+
+  const request = useCallback(async (method: 'GET' | 'POST', body?: Record<string, unknown>) => {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !data.session?.access_token || data.session.user.id !== userId) {
+      throw new Error('Sessão inválida. Entre novamente para acessar o fiado.');
+    }
+    const response = await fetch('/api/billing/status?resource=finance-recovery', {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + data.session.access_token,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) throw new Error(payload.error || 'Não foi possível concluir a operação.');
+    return payload;
+  }, [userId]);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const payload = await request('GET');
+      const data = payload as Snapshot;
+      setSnapshot(data);
+      setGlobalLimit(data.settings.fiado_global_limit == null ? '' : String(data.settings.fiado_global_limit));
+      setAlertThreshold(data.settings.fiado_alert_threshold_percent == null ? '' : String(data.settings.fiado_alert_threshold_percent));
+      setLimitPolicy(data.settings.fiado_limit_policy || 'alert_only');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Falha ao carregar fiado.');
+    } finally {
+      setLoading(false);
+    }
+  }, [request]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const openTotal = useMemo(() => snapshot?.receivables.reduce((sum, r) => sum + Number(r.balance.open_balance || 0), 0) || 0, [snapshot]);
+  const overdue = useMemo(() => snapshot?.receivables.filter(r => r.balance.open_balance > 0 && r.due_date < new Date().toISOString().slice(0,10)) || [], [snapshot]);
+
+  const runAction = async (action: string, fields: Record<string, unknown>, success: string) => {
+    setBusy(true); setError(null); setNotice(null);
+    try {
+      await request('POST', { action, ...fields });
+      setNotice(success);
+      await refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível salvar.');
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section data-testid="fiado-recovery-panel" className="space-y-4 rounded-2xl border border-amber-500/30 bg-[#101a2d] p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-amber-300">Recuperação de recebimentos · Fiado</p>
+          <h2 className="mt-1 text-lg font-extrabold text-white">Clientes, limites e pagamentos</h2>
+          <p className="mt-1 text-xs text-slate-400">Saldo em aberto considera somente pagamentos confirmados. Abrir WhatsApp não significa cobrança enviada.</p>
+        </div>
+        <button type="button" onClick={() => void refresh()} disabled={loading || busy} className="rounded-lg border border-[#344663] px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">Atualizar</button>
+      </div>
+      {error && <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">{notice}</p>}
+      {loading && <p role="status" className="text-xs text-slate-400">Carregando dados da conta…</p>}
+      {snapshot && <>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-3"><p className="text-xs text-slate-400">Fiado em aberto</p><p className="mt-1 text-xl font-extrabold text-white">{formatBRL(openTotal)}</p></article>
+          <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-3"><p className="text-xs text-slate-400">Limite global utilizado</p><p className="mt-1 text-xl font-extrabold text-white">{formatBRL(snapshot.globalExposure)}</p><p className="text-[10px] text-slate-500">Limite: {snapshot.settings.fiado_global_limit == null ? 'não configurado' : formatBRL(snapshot.settings.fiado_global_limit)}</p></article>
+          <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-3"><p className="text-xs text-slate-400">Recebimentos vencidos</p><p className="mt-1 text-xl font-extrabold text-rose-200">{overdue.length}</p></article>
+        </div>
+
+        <form className="grid gap-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4 sm:grid-cols-4" onSubmit={e => { e.preventDefault(); void runAction('finance_save_limits',{globalLimit,alertThreshold,limitPolicy},'Limites de fiado salvos.'); }}>
+          <div className="sm:col-span-4"><h3 className="text-sm font-bold text-white">Limite global e alertas</h3></div>
+          <label className={labelClass}>Limite global (R$)<input className={inputClass} type="number" min="0" step="0.01" value={globalLimit} onChange={e=>setGlobalLimit(e.target.value)} placeholder="Sem limite configurado"/></label>
+          <label className={labelClass}>Alerta a partir de (%)<input className={inputClass} type="number" min="0" max="100" step="0.01" value={alertThreshold} onChange={e=>setAlertThreshold(e.target.value)} placeholder="Ex.: 80"/></label>
+          <label className={labelClass}>Ao ultrapassar limite<select className={inputClass} value={limitPolicy} onChange={e=>setLimitPolicy(e.target.value)}><option value="alert_only">Alertar e permitir</option><option value="require_confirmation">Exigir exceção justificada</option></select></label>
+          <div className="flex items-end"><button disabled={busy} className="w-full rounded-lg bg-emerald-600 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">Salvar limites</button></div>
+        </form>
+
+        <div className="grid gap-3 lg:grid-cols-2">
+          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_customer',{name:customerName,phone:customerPhone,individualLimit,alertThreshold:customerAlert},'Cliente cadastrado.');setCustomerName('');setCustomerPhone('');setIndividualLimit('');setCustomerAlert('');}}>
+            <h3 className="text-sm font-bold text-white">Cadastrar cliente</h3>
+            <label className={labelClass}>Nome<input className={inputClass} required minLength={2} maxLength={120} value={customerName} onChange={e=>setCustomerName(e.target.value)}/></label>
+            <label className={labelClass}>Telefone (opcional)<input className={inputClass} value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="DDD + número"/></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={labelClass}>Limite individual (R$)<input className={inputClass} type="number" min="0" step="0.01" value={individualLimit} onChange={e=>setIndividualLimit(e.target.value)} placeholder="Opcional"/></label>
+              <label className={labelClass}>Alerta individual (%)<input className={inputClass} type="number" min="0" max="100" step="0.01" value={customerAlert} onChange={e=>setCustomerAlert(e.target.value)} placeholder="Opcional"/></label>
+            </div>
+            <button disabled={busy} className="w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-100 disabled:opacity-50">Cadastrar cliente</button>
+          </form>
+
+          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_fiado',{customerId:saleCustomer,description:saleDescription,amount:saleAmount,dueDate:saleDueDate,paymentMethod:saleMethod},'Venda fiado registrada e incluída no Radar.');setSaleDescription('');setSaleAmount('');}}>
+            <h3 className="text-sm font-bold text-white">Registrar venda fiado</h3>
+            <label className={labelClass}>Cliente<select className={inputClass} required value={saleCustomer} onChange={e=>setSaleCustomer(e.target.value)}><option value="">Selecione</option>{snapshot.customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label className={labelClass}>Descrição<input className={inputClass} required minLength={2} maxLength={200} value={saleDescription} onChange={e=>setSaleDescription(e.target.value)} placeholder="Produto ou serviço"/></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={labelClass}>Valor (R$)<input className={inputClass} required type="number" min="0.01" step="0.01" value={saleAmount} onChange={e=>setSaleAmount(e.target.value)}/></label>
+              <label className={labelClass}>Vencimento<input className={inputClass} required type="date" value={saleDueDate} onChange={e=>setSaleDueDate(e.target.value)}/></label>
+            </div>
+            <label className={labelClass}>Forma de recebimento<select className={inputClass} value={saleMethod} onChange={e=>setSaleMethod(e.target.value)}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+            <button disabled={busy || snapshot.customers.length===0} className="w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">Registrar fiado</button>
+            {snapshot.customers.length===0 && <p className="text-[10px] text-amber-200">Cadastre um cliente antes de registrar o fiado.</p>}
+          </form>
+        </div>
+
+        <div className="space-y-2">
+          <h3 className="text-sm font-bold text-white">Contas de fiado e recebimentos parciais</h3>
+          {snapshot.receivables.length===0 ? <p className="rounded-lg border border-[#263653] p-3 text-xs text-slate-400">Nenhum fiado registrado nesta conta.</p> : snapshot.receivables.map(r=>{
+            const open=Number(r.balance.open_balance||0);
+            return <article key={r.id} className="grid gap-2 rounded-xl border border-[#263653] bg-[#0b1120] p-3 sm:grid-cols-[1fr_auto] sm:items-center">
+              <div className="min-w-0"><p className="truncate text-sm font-bold text-white">{r.customer?.name || 'Cliente'} · {r.origin_description}</p><p className="text-[10px] text-slate-400">Vencimento {formatShortDateBR(r.due_date)} · Total {formatBRL(r.amount_due)} · Recebido {formatBRL(r.balance.confirmed_gross_received)}</p><p className="text-xs font-bold text-amber-200">Saldo aberto: {formatBRL(open)}</p></div>
+              <div className="flex items-center gap-2">{open>0 && <button type="button" onClick={()=>{setPaymentTarget(r);setPaymentAmount(String(open));setPaymentFee('0');}} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-200">Registrar pagamento</button>}</div>
+            </article>;
+          })}
+        </div>
+      </>}
+      {paymentTarget && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-payment-title">
+        <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_confirm_payment',{receivableId:paymentTarget.id,amount:paymentAmount,feeWithheld:paymentFee,paymentMethod:paymentTarget.payment_method},'Pagamento confirmado e saldo atualizado.').then(()=>setPaymentTarget(null));}}>
+          <h3 id="fiado-payment-title" className="text-base font-extrabold text-white">Confirmar recebimento</h3>
+          <p className="text-xs text-slate-400">{paymentTarget.customer?.name} · saldo atual {formatBRL(paymentTarget.balance.open_balance)}</p>
+          <label className={labelClass}>Valor recebido (R$)<input className={inputClass} type="number" min="0.01" max={paymentTarget.balance.open_balance} step="0.01" required value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)}/></label>
+          <label className={labelClass}>Taxa descontada (R$)<input className={inputClass} type="number" min="0" step="0.01" required value={paymentFee} onChange={e=>setPaymentFee(e.target.value)}/></label>
+          <p className="text-[10px] text-slate-500">O valor não pode superar o saldo em aberto. O registro fica auditado.</p>
+          <div className="flex gap-2"><button type="button" onClick={()=>setPaymentTarget(null)} className="flex-1 rounded-lg border border-[#344663] px-3 py-2 text-xs text-white">Cancelar</button><button disabled={busy} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Confirmar pagamento</button></div>
+        </form>
+      </div>}
+    </section>
+  );
+};
