@@ -3,6 +3,7 @@ import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { asaasRequest } from '../_lib/asaas.js';
 import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
+import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -37,6 +38,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { supabase, user } = context;
 
     const financeResource = query?.resource;
+    if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
+      return await handleFinancialRadarRead(req, res, { supabase, user });
+    }
     if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
       return await handleFinanceRecoveryRead(req, res, { supabase, user });
     }
@@ -48,7 +52,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || !(body as {action: string}).action.startsWith('finance_')) {
         return jsonError(res, 400, 'Operação financeira não reconhecida.');
       }
-      return await handleFinanceRecoveryAction(req, res, { supabase, user }, body as Record<string, any>);
+      const financeBody = body as Record<string, any>;
+      if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
+      return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
     }
 
     // The first authenticated request creates the authoritative trial window.
