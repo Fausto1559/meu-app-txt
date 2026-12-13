@@ -530,7 +530,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 <div className="sm:col-span-3"><button className={secondaryButtonClass} disabled={busy}>Atualizar acompanhamento</button></div>
               </form>
               <form className="grid grid-cols-1 sm:grid-cols-4 gap-2 border-t border-[#263653] pt-3" onSubmit={(event)=>void handleResult(event,action)}>
-                <label className={labelClass}>Resultado<select name="resultType" className={inputClass} onChange={event=>}>{RESULT_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+                <label className={labelClass}>Resultado<select name="resultType" className={inputClass}>{RESULT_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
                 <label className={labelClass}>Valor comprovado (R$)<input name="amount" className={inputClass} type="number" min="0.01" step="0.01"/></label>
                 <label className={labelClass}>Comprovante (PDF/JPG/PNG/WebP)<input name="evidence" className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png,image/webp"/></label>
                 <label className={labelClass}>Observação<input name="confirmationNotes" className={inputClass} maxLength={1000}/></label>
