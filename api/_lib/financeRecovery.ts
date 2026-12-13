@@ -103,7 +103,7 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
     const overrideReason = body.overrideReason == null || body.overrideReason === '' ? null : text(body.overrideReason, 500);
     if (!customerId || !description || description.length < 2 || value === null || !dueDate || !method || !methods.has(method)) return fail(res, 400, 'Cliente, descrição, valor, vencimento e forma de recebimento são obrigatórios.');
     if (body.overrideReason && !overrideReason) return fail(res, 400, 'Justificativa da exceção é inválida.');
-    const key = text(body.idempotencyKey, 128) || globalThis.crypto.globalThis.crypto.randomUUID();
+    const key = text(body.idempotencyKey, 128) || globalThis.crypto.randomUUID();
     const { data, error } = await supabase.rpc('finance_create_fiado_sale', { p_user_id: user.id, p_customer_id: customerId, p_description: description, p_amount: value, p_due_date: dueDate, p_payment_method: method, p_idempotency_key: key, p_limit_override_reason: overrideReason });
     if (error) {
       if (error.message?.includes('FIADO_LIMIT_CONFIRMATION_REQUIRED')) return fail(res, 409, 'Limite de fiado atingido. Confirme conscientemente a exceção e informe o motivo.');
