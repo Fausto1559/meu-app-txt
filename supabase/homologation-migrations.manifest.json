@@ -2,7 +2,7 @@
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
   "verifiedAgainstDatabaseOn": "2026-12-13",
-  "note": "CI allowlist for the isolated P127 homologation project only. The guard checks repository files and does not connect to or execute SQL. Production remains outside this runner.",
+  "note": "CI allowlist for the isolated P127 homologation project only. It verifies the checked-in migrations and does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -150,9 +150,9 @@
       "filename": "20261213150431_harden_finance_idempotency.sql"
     },
     {
-      "version": "20261213153400",
+      "version": "20261213162525",
       "name": "complete_financial_operations_and_per_actions",
-      "filename": "20261213153400_complete_financial_operations_and_per_actions.sql"
+      "filename": "20261213162525_complete_financial_operations_and_per_actions.sql"
     }
   ]
 }
