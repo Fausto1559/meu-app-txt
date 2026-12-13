@@ -156,27 +156,33 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
     });
     if (stored.error) throw new Error('Falha ao armazenar o comprovante: ' + stored.error.message);
 
-    const digest = await sha256(file);
-    const response = await fetch('/api/billing/status', {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer ' + sessionData.session.access_token,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        action: 'finance_register_evidence',
-        storagePath,
-        fileName: file.name,
-        mimeType: file.type,
-        fileSize: file.size,
-        sha256: digest,
-        entityType,
-        entityId,
-      }),
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok || !payload.ok) throw new Error(payload.error || 'Não foi possível validar o comprovante.');
-    return payload.evidence as { id: string; file_name: string };
+    try {
+      const digest = await sha256(file);
+      const response = await fetch('/api/billing/status', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + sessionData.session.access_token,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          action: 'finance_register_evidence',
+          storagePath,
+          fileName: file.name,
+          mimeType: file.type,
+          fileSize: file.size,
+          sha256: digest,
+          entityType,
+          entityId,
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok) throw new Error(payload.error || 'Não foi possível validar o comprovante.');
+      return payload.evidence as { id: string; file_name: string };
+    } catch (cause) {
+      // Remove an upload that failed server-side verification to avoid orphaned private files.
+      await supabase.storage.from('copiloto-evidencias').remove([storagePath]).catch(() => undefined);
+      throw cause;
+    }
   };
 
   const overdueReceivables = useMemo(() => snapshot?.receivables.filter((row) =>
@@ -319,14 +325,31 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 border-t border-[#263653] pt-3">
             <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
               event.preventDefault();
-              const data = new FormData(event.currentTarget);
+              const form = event.currentTarget;
+              const data = new FormData(form);
+              void runAction('finance_confirm_receivable_discount', {
+                receivableId: row.id,
+                amount: String(data.get('amount') || ''),
+                reason: String(data.get('reason') || ''),
+                idempotencyKey: makeKey(),
+              }, 'Desconto registrado e auditado; não foi contado como dinheiro recebido.').then((ok) => { if (ok) form.reset(); });
+            }}>
+              <h4 className="text-xs font-bold text-amber-200">Registrar desconto autorizado</h4>
+              <label className={labelClass}>Desconto (R$)<input name="amount" className={inputClass} type="number" min="0.01" max={openBalance} step="0.01" required/></label>
+              <label className={labelClass}>Motivo<input name="reason" className={inputClass} minLength={3} maxLength={500} required/></label>
+              <button className={secondaryButtonClass} disabled={busy}>Confirmar desconto</button>
+            </form>
+            <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
+              event.preventDefault();
+              const form = event.currentTarget;
+              const data = new FormData(form);
               void runAction('finance_confirm_payment', {
                 receivableId: row.id,
                 amount: String(data.get('amount') || ''),
                 feeWithheld: String(data.get('fee') || '0'),
                 paymentMethod: String(data.get('method') || row.payment_method),
                 idempotencyKey: makeKey(),
-              }, 'Recebimento confirmado e saldo recalculado.').then((ok) => { if (ok) event.currentTarget.reset(); });
+              }, 'Recebimento confirmado e saldo recalculado.').then((ok) => { if (ok) form.reset(); });
             }}>
               <h4 className="text-xs font-bold text-emerald-200">Registrar recebimento parcial</h4>
               <label className={labelClass}>Valor recebido (R$)<input className={inputClass} name="amount" type="number" min="0.01" max={openBalance} step="0.01" required/></label>
@@ -336,11 +359,11 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
             </form>
             {row.customer_id && (
               <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
-                event.preventDefault(); const data = new FormData(event.currentTarget);
+                event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
                 void runAction('finance_create_payment_promise', {
                   receivableId: row.id, promisedAmount: String(data.get('amount') || ''), promisedDate: String(data.get('date') || ''),
                   sourceChannel: String(data.get('channel') || 'whatsapp'), notes: String(data.get('notes') || ''), idempotencyKey: makeKey(),
-                }, 'Promessa de pagamento registrada.').then((ok) => { if (ok) event.currentTarget.reset(); });
+                }, 'Promessa de pagamento registrada.').then((ok) => { if (ok) form.reset(); });
               }}>
                 <h4 className="text-xs font-bold text-amber-200">Registrar promessa</h4>
                 <label className={labelClass}>Valor prometido (R$)<input name="amount" className={inputClass} type="number" min="0.01" max={openBalance} step="0.01" defaultValue={openBalance} required/></label>
@@ -373,7 +396,30 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
         )}
         {(row.promises?.length > 0 || row.schedules?.length > 0) && (
           <div className="border-t border-[#263653] pt-2 text-[11px] text-slate-400 space-y-1">
-            {row.promises?.map((promise: AnyRow) => <p key={promise.id}>Promessa: {moneyText(promise.promised_amount)} em {formatShortDateBR(promise.promised_date)} · {promise.status}</p>)}
+            {row.promises?.map((promise: AnyRow) => (
+              <div key={promise.id} className="flex flex-wrap items-center gap-2">
+                <span>Promessa: {moneyText(promise.promised_amount)} em {formatShortDateBR(promise.promised_date)} · {promise.status}</span>
+                {['registered','overdue'].includes(promise.status) && (
+                  <>
+                    <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => {
+                      const notes = window.prompt('Observação da renegociação:', promise.notes || '');
+                      if (notes === null) return;
+                      void runAction('finance_update_payment_promise', {
+                        promiseId: promise.id, status: 'renegotiated', notes, 
+                      }, 'Promessa marcada como renegociada.');
+                    }}>Renegociar</button>
+                    <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => {
+                      const notes = window.prompt('Motivo do cancelamento da promessa:');
+                      if (!notes?.trim()) return;
+                      void runAction('finance_update_payment_promise', {
+                        promiseId: promise.id, status: 'canceled', notes: notes.trim(),
+                      }, 'Promessa cancelada.');
+                    }}>Cancelar promessa</button>
+                  </>
+                )}
+                {promise.status === 'fulfilled' && <span className="text-emerald-300">Recebível totalmente liquidado</span>}
+              </div>
+            ))}
             {row.schedules?.map((schedule: AnyRow) => (
               <p key={schedule.id} className="flex flex-wrap items-center gap-2">
                 Lembrete: {formatShortDateBR(String(schedule.scheduled_at).slice(0,10))} · {schedule.status} · {schedule.channel}
@@ -490,6 +536,20 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 <div><p className="text-sm font-bold text-white">{expense.description}</p><p className="text-[10px] text-slate-400">{expense.category || 'Sem categoria'} · {expense.supplier_name || 'Fornecedor não informado'} · {expense.status}</p></div>
                 <div className="text-right"><p className="text-sm font-bold text-white">{moneyText(expense.amount)}</p><p className="text-[10px] text-amber-200">Em aberto: {moneyText(expense.balance?.open_balance ?? expense.amount)}</p></div>
               </div>
+              {expense.payments?.filter((payment: AnyRow) => payment.status === 'confirmed').map((payment: AnyRow) => (
+                <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#263653] pt-2 text-[11px] text-slate-400">
+                  <span>Pagamento confirmado {formatShortDateBR(String(payment.paid_at || '').slice(0,10))} · {moneyText(payment.amount_paid)}</span>
+                  <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => {
+                    const reason=window.prompt('Motivo do estorno da despesa:');
+                    if(!reason?.trim()) return;
+                    const amount=window.prompt('Valor a estornar (R$):',String(payment.amount_paid));
+                    if(!amount) return;
+                    void runAction('finance_reverse_expense_payment',{
+                      paymentId:payment.id,amountReversed:amount,reason:reason.trim(),idempotencyKey:makeKey(),
+                    },'Estorno de despesa registrado de forma compensatória.');
+                  }}>Estornar pagamento</button>
+                </div>
+              ))}
               {Number(expense.balance?.open_balance ?? expense.amount)>0 && (
                 <form className="grid grid-cols-1 sm:grid-cols-5 gap-2" onSubmit={(event)=>{
                   event.preventDefault();
@@ -530,11 +590,11 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 <span className="text-[10px] text-amber-200">{action.status} · {action.due_at ? formatShortDateBR(String(action.due_at).slice(0,10)) : 'Sem prazo'}</span>
               </div>
               <form className="grid grid-cols-1 sm:grid-cols-3 gap-2" onSubmit={(event)=>{
-                event.preventDefault();const data=new FormData(event.currentTarget);
+                event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
                 void runAction('finance_update_per_action',{
                   actionId:action.id,status:String(data.get('status')||action.status),dueAt:data.get('dueAt')?new Date(String(data.get('dueAt'))).toISOString():null,
                   nextStep:String(data.get('nextStep')||''),
-                },'Ação atualizada.').then(ok=>{if(ok)event.currentTarget.reset();});
+                },'Ação atualizada.').then(ok=>{if(ok)form.reset();});
               }}>
                 <label className={labelClass}>Situação<select name="status" className={inputClass} defaultValue={action.status}>{ACTION_STATUSES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
                 <label className={labelClass}>Prazo<input name="dueAt" className={inputClass} type="datetime-local" defaultValue={action.due_at ? String(action.due_at).slice(0,16) : ''}/></label>
