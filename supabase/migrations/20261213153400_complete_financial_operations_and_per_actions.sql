@@ -226,7 +226,9 @@ begin
   if found then
     if v_existing.receivable_id is distinct from p_receivable_id
        or v_existing.promised_amount is distinct from p_promised_amount
-       or v_existing.promised_date is distinct from p_promised_date then
+       or v_existing.promised_date is distinct from p_promised_date
+       or v_existing.source_channel is distinct from nullif(btrim(coalesce(p_source_channel,'')),'')
+       or v_existing.notes is distinct from nullif(btrim(coalesce(p_notes,'')),'') then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     return jsonb_build_object('promise_id',v_existing.id,'idempotent',true);
@@ -494,7 +496,10 @@ begin
     if p_amount is not null or p_evidence_file_id is not null then raise exception 'NON_FINANCIAL_RESULT_MUST_NOT_HAVE_AMOUNT_OR_FILE' using errcode='22023'; end if;
   else
     if p_amount is null or p_amount<=0 or p_evidence_file_id is null then raise exception 'FINANCIAL_RESULT_REQUIRES_AMOUNT_AND_EVIDENCE' using errcode='22023'; end if;
-    perform 1 from public.evidence_files where id=p_evidence_file_id and user_id=p_user_id;
+    perform 1 from public.evidence_files
+     where id=p_evidence_file_id and user_id=p_user_id
+       and related_entity_type='per_occurrence'
+       and related_entity_id=p_occurrence_id;
     if not found then raise exception 'EVIDENCE_FILE_NOT_FOUND' using errcode='P0002'; end if;
   end if;
 
@@ -693,7 +698,13 @@ begin
   if p_idempotency_key is null or length(p_idempotency_key) not between 8 and 128 then raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023'; end if;
   select * into v_existing from public.expense_payments where user_id=p_user_id and idempotency_key=p_idempotency_key for update;
   if found then
-    if v_existing.expense_id is distinct from p_expense_id or v_existing.amount_paid is distinct from p_amount_paid or v_existing.status<>'confirmed' then
+    if v_existing.expense_id is distinct from p_expense_id
+       or v_existing.amount_paid is distinct from p_amount_paid
+       or v_existing.paid_at is distinct from p_paid_at
+       or v_existing.payment_method is distinct from p_payment_method
+       or v_existing.external_reference is distinct from nullif(btrim(coalesce(p_external_reference,'')),'')
+       or v_existing.evidence_file_id is distinct from p_evidence_file_id
+       or v_existing.status<>'confirmed' then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     return jsonb_build_object('expense_payment_id',v_existing.id,'idempotent',true);
@@ -777,7 +788,10 @@ begin
   select * into v_before from public.payment_promises where id=p_promise_id and user_id=p_user_id for update;
   if not found then raise exception 'PAYMENT_PROMISE_NOT_FOUND' using errcode='P0002'; end if;
   if p_status='fulfilled' then
-    perform 1 from public.receivable_balances where receivable_id=v_before.receivable_id and user_id=p_user_id and open_balance<=0;
+    perform 1 from public.receivable_balances
+     where receivable_id=v_before.receivable_id
+       and user_id=p_user_id
+       and confirmed_gross_received>=v_before.promised_amount;
     if not found then raise exception 'PROMISE_NOT_FULFILLED_BY_RECEIPT' using errcode='P0001'; end if;
   end if;
   update public.payment_promises set status=p_status,notes=coalesce(nullif(btrim(coalesce(p_notes,'')),''),notes),updated_at=now()
@@ -817,5 +831,75 @@ grant execute on function public.finance_create_expense(uuid,text,text,text,nume
 grant execute on function public.finance_confirm_expense_payment(uuid,uuid,numeric,timestamptz,text,text,uuid,text) to service_role;
 grant execute on function public.finance_reverse_expense_payment(uuid,uuid,numeric,text,text) to service_role;
 grant execute on function public.finance_update_payment_promise(uuid,uuid,text,text) to service_role;
+
+
+-- Promessas só são cumpridas por valores efetivamente recebidos e confirmados.
+-- Um estorno compensatório reabre a promessa quando o recebido líquido deixa de cobri-la.
+create or replace function app_private.sync_payment_promises()
+returns trigger
+language plpgsql
+security invoker
+set search_path=pg_catalog,public
+as $function$
+declare
+  v_receivable_id uuid;
+  v_promise record;
+  v_received numeric(14,2);
+  v_next_status text;
+begin
+  if tg_table_name='receivable_payments' then
+    v_receivable_id:=new.receivable_id;
+  else
+    select receivable_id into v_receivable_id
+      from public.receivable_payments
+     where id=new.payment_id and user_id=new.user_id;
+  end if;
+  if v_receivable_id is null then return new; end if;
+
+  select coalesce(confirmed_gross_received,0) into v_received
+    from public.receivable_balances
+   where receivable_id=v_receivable_id and user_id=new.user_id;
+  v_received:=coalesce(v_received,0);
+
+  for v_promise in
+    select id,promised_amount,promised_date,status
+      from public.payment_promises
+     where user_id=new.user_id and receivable_id=v_receivable_id
+       and status in ('registered','overdue','fulfilled')
+     for update
+  loop
+    v_next_status:=case
+      when v_received>=v_promise.promised_amount then 'fulfilled'
+      when v_promise.promised_date<current_date then 'overdue'
+      else 'registered'
+    end;
+    if v_next_status is distinct from v_promise.status then
+      update public.payment_promises set status=v_next_status,updated_at=now()
+       where id=v_promise.id and user_id=new.user_id;
+      insert into public.financial_audit_events(
+        user_id,actor_user_id,entity_type,entity_id,event_type,before_data,after_data
+      ) values(
+        new.user_id,new.user_id,'payment_promise',v_promise.id,'promise_auto_reconciled',
+        jsonb_build_object('status',v_promise.status),
+        jsonb_build_object('status',v_next_status,'confirmed_gross_received',v_received)
+      );
+    end if;
+  end loop;
+  return new;
+end;
+$function$;
+revoke all on function app_private.sync_payment_promises() from public,anon,authenticated;
+grant execute on function app_private.sync_payment_promises() to service_role;
+
+drop trigger if exists receivable_payments_sync_promises on public.receivable_payments;
+create trigger receivable_payments_sync_promises
+after insert on public.receivable_payments
+for each row when (new.status='confirmed')
+execute function app_private.sync_payment_promises();
+
+drop trigger if exists receivable_payment_reversals_sync_promises on public.receivable_payment_reversals;
+create trigger receivable_payment_reversals_sync_promises
+after insert on public.receivable_payment_reversals
+for each row execute function app_private.sync_payment_promises();
 
 commit;
