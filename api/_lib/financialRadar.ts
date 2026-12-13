@@ -60,43 +60,82 @@ const CATEGORIES = [
 
 export function detectFinancialLeaks(input: { receivables:any[]; balances:any[]; payments:any[]; adjustments:any[]; expenses:any[] }) {
   const today=businessToday();
+  const cutoff=new Date(today+'T12:00:00-03:00');
+  cutoff.setDate(cutoff.getDate()-89);
+  const cutoffDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo'}).format(cutoff);
+  const within90Days=(row:any)=>String(row.competence_date||row.due_date||row.created_at||'').slice(0,10)>=cutoffDay
+    && String(row.competence_date||row.due_date||row.created_at||'').slice(0,10)<=today;
+
   const balanceById=new Map(input.balances.map((row:any)=>[row.receivable_id,row]));
   const overdue=input.receivables.filter((row:any)=>{
     const balance:any=balanceById.get(row.id);
     return row.status==='open' && row.due_date<today && Number(balance?.open_balance??row.amount_due)>0;
   });
   const overdueAmount=overdue.reduce((sum:number,row:any)=>sum+Math.max(0,Number((balanceById.get(row.id) as any)?.open_balance??row.amount_due)||0),0);
+
   const discounts=input.adjustments.filter((row:any)=>row.status==='confirmed' && ['discount','write_off'].includes(row.adjustment_type));
   const discountAmount=discounts.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0);
+
   const cardPayments=input.payments.filter((row:any)=>row.status==='confirmed' && ['credito_vista','credito_parcelado','debito'].includes(row.payment_method) && Number(row.fee_withheld||0)>0);
   const cardFees=cardPayments.reduce((sum:number,row:any)=>sum+Number(row.fee_withheld||0),0);
+
   const tariffPattern=/tarifa|pacote banc[aá]rio|anuidade|manuten[cç][aã]o de conta|ted|doc|servi[cç]o banc[aá]rio/i;
   const interestPattern=/juros|multa|mora|encargo|iof/i;
-  const tariffs=input.expenses.filter((row:any)=>tariffPattern.test([row.category,row.description,row.supplier_name].filter(Boolean).join(' '))&&row.status!=='canceled');
-  const interest=input.expenses.filter((row:any)=>interestPattern.test([row.category,row.description,row.supplier_name].filter(Boolean).join(' '))&&row.status!=='canceled');
-  const disputed=input.expenses.filter((row:any)=>row.status==='disputed');
-  const recurrent=new Map<string,{label:string,count:number,total:number}>();
-  for(const expense of input.expenses.filter((row:any)=>row.status!=='canceled')){
+  const recentExpenses=input.expenses.filter((row:any)=>row.status!=='canceled'&&within90Days(row));
+  const tariffs=recentExpenses.filter((row:any)=>tariffPattern.test([row.category,row.description,row.supplier_name].filter(Boolean).join(' ')));
+  const interest=recentExpenses.filter((row:any)=>interestPattern.test([row.category,row.description,row.supplier_name].filter(Boolean).join(' ')));
+  const disputed=recentExpenses.filter((row:any)=>row.status==='disputed');
+
+  const recurrent=new Map<string,{label:string,count:number,total:number;items:any[]}>();
+  for(const expense of recentExpenses){
     const supplier=String(expense.supplier_name||'').trim().toLowerCase();
     const category=String(expense.category||'Sem categoria').trim();
     if(!supplier&&category==='Sem categoria')continue;
     const key=(supplier||category.toLowerCase())+'|'+category.toLowerCase();
-    const group=recurrent.get(key)||{label:expense.supplier_name||category,count:0,total:0};
-    group.count+=1;group.total+=Number(expense.amount||0);recurrent.set(key,group);
+    const group=recurrent.get(key)||{label:expense.supplier_name||category,count:0,total:0,items:[]};
+    group.count+=1;group.total+=Number(expense.amount||0);group.items.push(expense);
+    recurrent.set(key,group);
   }
   const recurring=[...recurrent.values()].filter(item=>item.count>=2).sort((a,b)=>b.total-a.total).slice(0,8);
+
+  // Duplicate invoices are only candidates for human review. Identical amount,
+  // supplier/category and close dates can still represent legitimate installments.
+  const duplicateGroups=new Map<string,any[]>();
+  for(const expense of recentExpenses){
+    const supplier=String(expense.supplier_name||'').trim().toLowerCase().replace(/\\s+/g,' ');
+    const category=String(expense.category||'').trim().toLowerCase();
+    const description=String(expense.description||'').trim().toLowerCase().replace(/\\s+/g,' ');
+    const amount=Number(expense.amount||0).toFixed(2);
+    if(!supplier||!amount||Number(amount)<=0)continue;
+    const key=[supplier,category,description,amount].join('|');
+    const group=duplicateGroups.get(key)||[];
+    group.push(expense);
+    duplicateGroups.set(key,group);
+  }
+  const duplicateCandidates:any[]=[];
+  for(const group of duplicateGroups.values()){
+    if(group.length<2)continue;
+    const sorted=[...group].sort((a,b)=>String(a.competence_date||a.due_date||a.created_at).localeCompare(String(b.competence_date||b.due_date||b.created_at)));
+    for(let index=1;index<sorted.length;index++){
+      const prior=new Date(String(sorted[index-1].competence_date||sorted[index-1].due_date||sorted[index-1].created_at).slice(0,10)+'T12:00:00-03:00');
+      const current=new Date(String(sorted[index].competence_date||sorted[index].due_date||sorted[index].created_at).slice(0,10)+'T12:00:00-03:00');
+      const days=Math.abs(current.getTime()-prior.getTime())/86400000;
+      if(days<=7)duplicateCandidates.push({kind:'possible_duplicate',previousExpenseId:sorted[index-1].id,expense:sorted[index],amount:Number(sorted[index].amount||0),daysBetween:Math.round(days)});
+    }
+  }
+
   const totals={
     inadimplencia:{count:overdue.length,amount:overdueAmount,items:overdue,note:'Saldo vencido em aberto; não é valor recuperado.'},
-    descontos_excessivos:{count:discounts.length,amount:discountAmount,items:discounts,note:'Descontos/baixas lançados; o sistema não presume excesso.'},
-    taxas_cartao:{count:cardPayments.length,amount:cardFees,items:cardPayments,note:'Taxas efetivamente registradas; comparar com contrato e extrato.'},
-    tarifas_bancarias:{count:tariffs.length,amount:tariffs.reduce((s:number,r:any)=>s+Number(r.amount||0),0),items:tariffs,note:'Classificação textual preliminar; confirme no extrato bancário.'},
-    juros_encargos:{count:interest.length,amount:interest.reduce((s:number,r:any)=>s+Number(r.amount||0),0),items:interest,note:'Classificação textual preliminar; confirme origem e período.'},
-    gastos_desnecessarios:{count:recurring.length,amount:recurring.reduce((s:number,r)=>s+r.total,0),items:recurring,note:'Repetição não prova desperdício; revisão humana obrigatória.'},
-    desperdicios_financeiros:{count:disputed.length,amount:disputed.reduce((s:number,r:any)=>s+Number(r.amount||0),0),items:disputed,note:'Despesas contestadas não são automaticamente perdas ou recuperações.'},
+    descontos_excessivos:{count:discounts.length,amount:discountAmount,items:discounts,note:'Descontos/baixas confirmados; revisar autorização e política. O sistema não presume excesso.'},
+    taxas_cartao:{count:cardPayments.length,amount:cardFees,items:cardPayments,note:'Taxas efetivamente registradas em pagamentos confirmados; comparar com contrato e extrato.'},
+    tarifas_bancarias:{count:tariffs.length,amount:tariffs.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0),items:tariffs,note:'Classificação textual preliminar dos últimos 90 dias; confirmar no extrato.'},
+    juros_encargos:{count:interest.length,amount:interest.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0),items:interest,note:'Classificação textual preliminar dos últimos 90 dias; confirmar origem e período.'},
+    gastos_desnecessarios:{count:recurring.length,amount:recurring.reduce((sum:number,row)=>sum+row.total,0),items:recurring,note:'Repetição no mesmo fornecedor/categoria nos últimos 90 dias; não prova necessidade ou desperdício.'},
+    desperdicios_financeiros:{count:disputed.length+duplicateCandidates.length,amount:disputed.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0)+duplicateCandidates.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0),items:[...disputed,...duplicateCandidates],note:'Despesas contestadas ou possíveis duplicidades; validar documentos antes de reconhecer perda.'},
   };
   return CATEGORIES.map(category=>{
     const value=(totals as any)[category.key];
-    return {category:category.key,label:category.label,guidance:category.guidance,status:value.count>0?'review':'no_data',
+    return {category:category.key,label:category.label,status:value.count>0?'review':'no_data',
       count:value.count,observedAmount:value.amount,evidenceBasis:value.note,items:value.items.slice(0,20)};
   });
 }
