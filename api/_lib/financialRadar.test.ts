@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { detectFinancialLeaks } from './financialRadar';
+import { describe, expect, it, vi } from 'vitest';
+import { detectFinancialLeaks, handleFinancialRadarAction, handleFinancialRadarRead } from './financialRadar';
 
 function localToday(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -84,5 +84,133 @@ describe('P.E.R. seven financial detectors', () => {
     });
     expect(byCategory(detectors, 'taxas_cartao')).toMatchObject({ status: 'no_data', count: 0, observedAmount: 0 });
     expect(byCategory(detectors, 'tarifas_bancarias')).toMatchObject({ status: 'no_data', count: 0, observedAmount: 0 });
+  });
+});
+
+
+function responseMock() {
+  const response: any = {
+    statusCode: 200,
+    payload: undefined,
+    status: vi.fn(function (this: any, code: number) { this.statusCode = code; return this; }),
+    json: vi.fn(function (this: any, value: unknown) { this.payload = value; return this; }),
+  };
+  return response;
+}
+
+describe('financial Radar API tenant access', () => {
+  it('scopes every radar table query to the authenticated user id', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const filters: Array<{ table: string; column: string; value: unknown }> = [];
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn((column: string, value: unknown) => { filters.push({ table, column, value }); return builder; }),
+          neq: vi.fn(() => builder),
+          order: vi.fn(() => builder),
+          limit: vi.fn(() => builder),
+          is: vi.fn(() => builder),
+          in: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+          then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
+            Promise.resolve({ data: [], error: null }).then(resolve, reject),
+        };
+        return builder;
+      }),
+    };
+    const response = responseMock();
+
+    await handleFinancialRadarRead({ method: 'GET' } as any, response, {
+      supabase,
+      user: { id: userId },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.payload.ok).toBe(true);
+    expect(response.payload.detectors).toHaveLength(7);
+    const queriedTables = [...new Set(filters.map((filter) => filter.table))];
+    expect(queriedTables.length).toBeGreaterThanOrEqual(13);
+    for (const table of queriedTables) {
+      expect(filters.some((filter) => filter.table === table && filter.column === 'user_id' && filter.value === userId)).toBe(true);
+    }
+  });
+
+  it('uses the authenticated identity, not a client-supplied user id, for writes', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: { receivable_id: 'receivable-a' }, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const response = responseMock();
+    const handled = await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_create_expected_receivable',
+      userId: '20000000-0000-4000-8000-000000000002',
+      receivableType: 'pix_pending',
+      payerLabel: 'Cliente A',
+      paymentMethod: 'pix',
+      description: 'Pix previsto',
+      amountDue: 100,
+      feeEstimated: 0,
+      dueDate: '2026-12-30',
+      idempotencyKey: 'radar-write-key-001',
+    });
+
+    expect(handled).toBe(true);
+    expect(response.statusCode).toBe(201);
+    expect(rpc).toHaveBeenCalledWith('finance_create_nonfiado_receivable', expect.objectContaining({
+      p_user_id: userId,
+      p_receivable_type: 'pix_pending',
+    }));
+    expect(rpc.mock.calls[0][1]).not.toHaveProperty('p_user_id', '20000000-0000-4000-8000-000000000002');
+  });
+
+  it('blocks financial writes after trial expiration', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: { id: 'must-not-run' }, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? null : {
+              access_status: 'trial',
+              trial_ends_at: '2020-01-01T00:00:00.000Z',
+              current_subscription_id: null,
+            },
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const response = responseMock();
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_create_expected_receivable',
+      receivableType: 'pix_pending',
+      payerLabel: 'Cliente',
+      paymentMethod: 'pix',
+      description: 'Pix previsto',
+      amountDue: 100,
+      feeEstimated: 0,
+      dueDate: '2026-12-30',
+      idempotencyKey: 'radar-write-key-002',
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
   });
 });
