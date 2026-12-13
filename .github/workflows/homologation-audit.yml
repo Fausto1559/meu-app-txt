@@ -107,10 +107,13 @@ jobs:
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-bootstrap.sql"
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261213134900_create_financial_recovery_foundation.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261213141145_create_financial_recovery_foundation.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261213143500_harden_finance_idempotency.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261213150239_harden_financial_recovery_view_grants.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261213150431_harden_finance_idempotency.sql
 
           cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
           insert into public.customers(id,user_id,name) values
@@ -192,6 +195,21 @@ jobs:
           -- service_role may see both tenants; the app role may not.
           set role service_role;
           select public.schema_test_assert((select count(*)=2 from public.customers),'service_role bypass and grants');
+          select public.schema_test_assert(
+            has_table_privilege('service_role','public.receivable_balances','SELECT')
+            and not has_table_privilege('service_role','public.receivable_balances','INSERT')
+            and not has_table_privilege('service_role','public.receivable_balances','UPDATE')
+            and not has_table_privilege('service_role','public.receivable_balances','DELETE')
+            and has_table_privilege('service_role','public.fiado_global_exposure','SELECT')
+            and not has_table_privilege('service_role','public.fiado_global_exposure','INSERT')
+            and not has_table_privilege('service_role','public.fiado_global_exposure','UPDATE')
+            and not has_table_privilege('service_role','public.fiado_global_exposure','DELETE')
+            and has_table_privilege('service_role','public.fiado_customer_exposure','SELECT')
+            and not has_table_privilege('service_role','public.fiado_customer_exposure','INSERT')
+            and not has_table_privilege('service_role','public.fiado_customer_exposure','UPDATE')
+            and not has_table_privilege('service_role','public.fiado_customer_exposure','DELETE'),
+            'service_role financial exposure views are read-only'
+          );
           reset role;
 
 
