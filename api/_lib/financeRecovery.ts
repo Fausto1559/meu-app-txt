@@ -22,7 +22,7 @@ function dateOnly(value: unknown): string | null {
 }
 const methods = new Set(['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia']);
 
-async function hasFinancialMutationAccess(supabase: any, userId: string): Promise<boolean> {
+export async function hasFinancialMutationAccess(supabase: any, userId: string): Promise<boolean> {
   const owner = await supabase.from('admin_memberships')
     .select('user_id')
     .eq('user_id', userId)
