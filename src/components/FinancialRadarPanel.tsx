@@ -85,7 +85,6 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
-  const [activeEvidenceAction, setActiveEvidenceAction] = useState<string | null>(null);
 
   const request = useCallback(async (method: 'GET' | 'POST', body?: AnyRow) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -186,7 +185,8 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
 
   const createExpectedReceivable = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const ok = await runAction('finance_create_expected_receivable', {
       receivableType: String(data.get('receivableType') || 'pix_pending'),
       payerLabel: String(data.get('payerLabel') || ''),
@@ -198,12 +198,13 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
       machineId: null,
       idempotencyKey: makeKey(),
     }, 'Recebível previsto registrado.');
-    if (ok) event.currentTarget.reset();
+    if (ok) form.reset();
   };
 
   const createExpense = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const ok = await runAction('finance_create_expense', {
       description: String(data.get('description') || ''),
       category: String(data.get('category') || ''),
@@ -214,7 +215,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
       status: 'open',
       idempotencyKey: makeKey(),
     }, 'Despesa registrada.');
-    if (ok) event.currentTarget.reset();
+    if (ok) form.reset();
   };
 
   const createActionFromDetector = (detector: AnyRow) => runAction('finance_create_per_action', {
@@ -351,15 +352,18 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
             )}
             {row.customer_id && (
               <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
-                event.preventDefault(); const data = new FormData(event.currentTarget);
-                const scheduledAt = new Date(String(data.get('dateTime') || '')).toISOString();
+                event.preventDefault(); const form = event.currentTarget; const data = new FormData(form);
+                const scheduledInput = String(data.get('dateTime') || '');
+                const scheduledDate = new Date(scheduledInput);
+                if (!Number.isFinite(scheduledDate.getTime())) { setError('Informe uma data e hora válidas.'); return; }
+                const scheduledAt = scheduledDate.toISOString();
                 void runAction('finance_schedule_collection', {
                   receivableId: row.id, scheduledAt, channel: String(data.get('channel') || 'whatsapp_manual'),
                   messagePreview: String(data.get('message') || 'Lembrete de recebimento.'), idempotencyKey: makeKey(),
-                }, 'Lembrete registrado. Nenhuma mensagem foi enviada automaticamente.').then((ok) => { if (ok) event.currentTarget.reset(); });
+                }, 'Lembrete registrado. Nenhuma mensagem foi enviada automaticamente.').then((ok) => { if (ok) form.reset(); });
               }}>
                 <h4 className="text-xs font-bold text-sky-200">Agendar lembrete manual</h4>
-                <label className={labelClass}>Data e hora<input name="dateTime" className={inputClass} type="datetime-local" required min={new Date(Date.now()+60000).toISOString().slice(0,16)}/></label>
+                <label className={labelClass}>Data e hora<input name="dateTime" className={inputClass} type="datetime-local" required min={(() => { const d=new Date(Date.now()+60000); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16); })()}/></label>
                 <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp_manual">WhatsApp manual</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
                 <label className={labelClass}>Mensagem sugerida<textarea name="message" className={inputClass} rows={2} maxLength={2000} defaultValue={'Olá! Passando para lembrar do pagamento de ' + moneyText(openBalance) + '.'}/></label>
                 <button className={secondaryButtonClass} disabled={busy}>Agendar lembrete</button>
@@ -526,7 +530,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 <div className="sm:col-span-3"><button className={secondaryButtonClass} disabled={busy}>Atualizar acompanhamento</button></div>
               </form>
               <form className="grid grid-cols-1 sm:grid-cols-4 gap-2 border-t border-[#263653] pt-3" onSubmit={(event)=>void handleResult(event,action)}>
-                <label className={labelClass}>Resultado<select name="resultType" className={inputClass} onChange={event=>setActiveEvidenceAction(event.target.value==='non_financial'?null:action.id)}>{RESULT_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+                <label className={labelClass}>Resultado<select name="resultType" className={inputClass} onChange={event=>}>{RESULT_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
                 <label className={labelClass}>Valor comprovado (R$)<input name="amount" className={inputClass} type="number" min="0.01" step="0.01"/></label>
                 <label className={labelClass}>Comprovante (PDF/JPG/PNG/WebP)<input name="evidence" className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png,image/webp"/></label>
                 <label className={labelClass}>Observação<input name="confirmationNotes" className={inputClass} maxLength={1000}/></label>
