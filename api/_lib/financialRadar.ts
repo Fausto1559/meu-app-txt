@@ -135,7 +135,7 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
   };
   return CATEGORIES.map(category=>{
     const value=(totals as any)[category.key];
-    return {category:category.key,label:category.label,status:value.count>0?'review':'no_data',
+    return {category:category.key,label:category.label,guidance:category.guidance,status:value.count>0?'review':'no_data',
       count:value.count,observedAmount:value.amount,evidenceBasis:value.note,items:value.items.slice(0,20)};
   });
 }
