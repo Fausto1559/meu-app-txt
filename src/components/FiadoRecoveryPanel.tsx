@@ -80,6 +80,25 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
 
   const openTotal = useMemo(() => snapshot?.receivables.reduce((sum, r) => sum + Number(r.balance.open_balance || 0), 0) || 0, [snapshot]);
   const overdue = useMemo(() => snapshot?.receivables.filter(r => r.balance.open_balance > 0 && r.due_date < new Date().toISOString().slice(0,10)) || [], [snapshot]);
+  const customerExposure = useMemo(() => {
+    const totals = new Map<string, number>();
+    for (const receivable of snapshot?.receivables || []) {
+      totals.set(receivable.customer_id, (totals.get(receivable.customer_id) || 0) + Number(receivable.balance.open_balance || 0));
+    }
+    return totals;
+  }, [snapshot]);
+  const customerWarnings = useMemo(() => (snapshot?.customers || []).filter(customer => {
+    const limit = Number(customer.individual_credit_limit || 0);
+    if (limit <= 0) return false;
+    const exposure = customerExposure.get(customer.id) || 0;
+    return exposure >= limit || (customer.alert_threshold_percent != null && exposure / limit * 100 >= Number(customer.alert_threshold_percent));
+  }), [snapshot, customerExposure]);
+  const globalLimit = Number(snapshot?.settings.fiado_global_limit || 0);
+  const globalAlert = snapshot?.settings.fiado_alert_threshold_percent;
+  const globalWarning = globalLimit > 0 && (
+    snapshot!.globalExposure >= globalLimit ||
+    (globalAlert != null && snapshot!.globalExposure / globalLimit * 100 >= Number(globalAlert))
+  );
 
   const runAction = async (action: string, fields: Record<string, unknown>, success: string) => {
     setBusy(true); setError(null); setNotice(null);
@@ -106,6 +125,12 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
       {notice && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">{notice}</p>}
       {loading && <p role="status" className="text-xs text-slate-400">Carregando dados da conta…</p>}
       {snapshot && <>
+        {(globalWarning || customerWarnings.length > 0 || overdue.length > 0) && <div role="status" className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-100">
+          <p className="font-extrabold">Alertas de recuperação</p>
+          {globalWarning && <p className="mt-1">O limite/percentual global configurado foi atingido.</p>}
+          {customerWarnings.length > 0 && <p className="mt-1">{customerWarnings.length} cliente(s) atingiram o limite ou percentual de alerta individual.</p>}
+          {overdue.length > 0 && <p className="mt-1">{overdue.length} recebimento(s) estão vencidos.</p>}
+        </div>}
         <div className="grid gap-3 sm:grid-cols-3">
           <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-3"><p className="text-xs text-slate-400">Fiado em aberto</p><p className="mt-1 text-xl font-extrabold text-white">{formatBRL(openTotal)}</p></article>
           <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-3"><p className="text-xs text-slate-400">Limite global utilizado</p><p className="mt-1 text-xl font-extrabold text-white">{formatBRL(snapshot.globalExposure)}</p><p className="text-[10px] text-slate-500">Limite: {snapshot.settings.fiado_global_limit == null ? 'não configurado' : formatBRL(snapshot.settings.fiado_global_limit)}</p></article>
