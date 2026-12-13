@@ -11,11 +11,11 @@ describe('legal supplier profile', () => {
 
   it('accepts only complete and valid supplier details', () => {
     const result = getLegalSupplierProfile({
-      LEGAL_SUPPLIER_NAME: 'Operador de Teste',
-      LEGAL_SUPPLIER_DOCUMENT: '529.982.247-25',
-      LEGAL_SUPPLIER_ADDRESS: 'Rua de Teste, 100, Centro, Valparaíso-SP, CEP 16880-000',
-      LEGAL_CONTACT_EMAIL: 'legal@example.com',
-      LEGAL_SUPPORT_EMAIL: 'suporte@example.com',
+      COPILOT_LEGAL_ENTITY_NAME: 'Operador de Teste',
+      COPILOT_LEGAL_ENTITY_TAX_ID: '529.982.247-25',
+      COPILOT_LEGAL_ENTITY_ADDRESS: 'Rua de Teste, 100, Centro, Valparaíso-SP, CEP 16880-000',
+      COPILOT_LEGAL_CONTACT_EMAIL: 'legal@example.com',
+      COPILOT_LEGAL_SUPPORT_CONTACT: 'suporte@example.com',
     });
     expect(result.ready).toBe(true);
     expect(result.profile?.name).toBe('Operador de Teste');
