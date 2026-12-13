@@ -1,6 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createHash } from 'node:crypto';
-import { Buffer } from 'node:buffer';
 import { hasFinancialMutationAccess } from './financeRecovery.js';
 
 type AnyClient = any;
@@ -265,7 +263,8 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
     if(downloaded.data.size!==size){fail(res,400,'O tamanho real do arquivo não confere com o informado.');return true;}
     const actualMime=downloaded.data.type||mime;
     if(actualMime!==mime){fail(res,400,'O tipo real do arquivo não confere com o informado.');return true;}
-    const actualSha=createHash('sha256').update(Buffer.from(await downloaded.data.arrayBuffer())).digest('hex');
+    const digest=await globalThis.crypto.subtle.digest('SHA-256',await downloaded.data.arrayBuffer());
+    const actualSha=Array.from(new Uint8Array(digest)).map((value)=>value.toString(16).padStart(2,'0')).join('');
     if(actualSha!==sha){fail(res,400,'O hash SHA-256 do arquivo não confere.');return true;}
     const saved=await supabase.from('evidence_files').insert({user_id:userId,storage_path:path,file_name:fileName,mime_type:mime,file_size:size,sha256:actualSha,related_entity_type:entityType,related_entity_id:entityId}).select('id,file_name,mime_type,file_size,created_at').single();
     if(saved.error){console.error('Falha ao registrar comprovante:',saved.error.message);fail(res,503,'Não foi possível registrar os metadados do comprovante.');return true;}
