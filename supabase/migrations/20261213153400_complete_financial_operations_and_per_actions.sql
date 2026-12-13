@@ -219,6 +219,7 @@ declare
   v_receivable public.receivables%rowtype;
   v_existing public.payment_promises%rowtype;
   v_balance numeric(14,2);
+  v_promised_total numeric(14,2);
   v_row public.payment_promises%rowtype;
 begin
   if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
@@ -244,7 +245,13 @@ begin
   end if;
   select open_balance into v_balance from public.receivable_balances
    where receivable_id=p_receivable_id and user_id=p_user_id;
-  if p_promised_amount>coalesce(v_balance,0) then raise exception 'PROMISE_EXCEEDS_OPEN_BALANCE' using errcode='P0001'; end if;
+  select coalesce(sum(promised_amount),0) into v_promised_total
+    from public.payment_promises
+   where user_id=p_user_id and receivable_id=p_receivable_id
+     and status in ('registered','overdue');
+  if coalesce(v_promised_total,0)+p_promised_amount>coalesce(v_balance,0) then
+    raise exception 'PROMISE_EXCEEDS_OPEN_BALANCE' using errcode='P0001';
+  end if;
 
   insert into public.payment_promises(
     user_id,receivable_id,customer_id,promised_amount,promised_date,status,source_channel,notes,idempotency_key
@@ -803,7 +810,7 @@ begin
     perform 1 from public.receivable_balances
      where receivable_id=v_before.receivable_id
        and user_id=p_user_id
-       and open_balance<=0;
+       and balance_status='settled';
     if not found then raise exception 'PROMISE_NOT_FULFILLED_BY_RECEIPT' using errcode='P0001'; end if;
   end if;
   update public.payment_promises set status=p_status,notes=coalesce(nullif(btrim(coalesce(p_notes,'')),''),notes),updated_at=now()
@@ -887,7 +894,12 @@ begin
       -- A promise is marked fulfilled only after the entire receivable is settled.
       -- Payments are not allocated to individual promises, so partial totals cannot
       -- safely prove which commitment was met.
-      when v_open_balance<=0 then 'fulfilled'
+      when exists (
+        select 1 from public.receivable_balances rb
+         where rb.receivable_id=v_receivable_id
+           and rb.user_id=new.user_id
+           and rb.balance_status='settled'
+      ) then 'fulfilled'
       when v_promise.promised_date<timezone('America/Sao_Paulo',now())::date then 'overdue'
       else 'registered'
     end;
