@@ -193,9 +193,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    if (!getLegalSupplierProfile().ready) return sendError(res, 503, 'Contratação bloqueada: identificação e canais oficiais do fornecedor ainda não configurados. Nenhuma cobrança foi criada.');
-    if (!isCurrentContractAcceptance(body)) return sendError(res, 400, 'Leia e aceite os Termos de Uso e a Política de Privacidade vigentes antes de contratar.');
-
     const planKey = String(body.planKey || '') as PlanKey;
     const plan = PLANS[planKey];
     if (!plan) return sendError(res, 400, 'Plano selecionado inválido.');
@@ -213,6 +210,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const email = user.email;
     if (!email) return sendError(res, 400, 'A conta autenticada não possui e-mail confirmado.');
+
+    if (!getLegalSupplierProfile().ready) return sendError(res, 503, 'Contratação bloqueada: identificação e canais oficiais do fornecedor ainda não configurados. Nenhuma cobrança foi criada.');
+    if (!isCurrentContractAcceptance(body)) return sendError(res, 400, 'Leia e aceite os Termos de Uso e a Política de Privacidade vigentes antes de contratar.');
 
     const { error: acceptanceError } = await supabase.from('contract_acceptances').insert({
       user_id: user.id, terms_version: body.termsVersion, privacy_version: body.privacyVersion,
