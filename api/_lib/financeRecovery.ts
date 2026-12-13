@@ -22,6 +22,59 @@ function dateOnly(value: unknown): string | null {
 }
 const methods = new Set(['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia']);
 
+async function hasFinancialMutationAccess(supabase: any, userId: string): Promise<boolean> {
+  const owner = await supabase.from('admin_memberships')
+    .select('user_id')
+    .eq('user_id', userId)
+    .eq('role', 'owner')
+    .eq('is_active', true)
+    .maybeSingle();
+  if (owner.error) throw owner.error;
+  if (owner.data) return true;
+
+  const accountResult = await supabase.from('billing_accounts')
+    .select('access_status,trial_ends_at,current_subscription_id')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (accountResult.error) throw accountResult.error;
+  const account = accountResult.data;
+  if (!account) return false;
+
+  const now = Date.now();
+  if (account.access_status === 'trial') {
+    const trialEnd = typeof account.trial_ends_at === 'string' ? Date.parse(account.trial_ends_at) : Number.NaN;
+    return Number.isFinite(trialEnd) && trialEnd > now;
+  }
+  if (account.access_status !== 'active' || typeof account.current_subscription_id !== 'string') return false;
+
+  const subscriptionResult = await supabase.from('subscriptions')
+    .select('status,current_period_end,metadata')
+    .eq('id', account.current_subscription_id)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (subscriptionResult.error) throw subscriptionResult.error;
+  const subscription = subscriptionResult.data;
+  if (!subscription) return false;
+
+  if (subscription.status === 'active') {
+    const periodEnd = typeof subscription.current_period_end === 'string'
+      ? Date.parse(subscription.current_period_end)
+      : Number.NaN;
+    return Number.isFinite(periodEnd) && periodEnd > now;
+  }
+  if (subscription.status === 'canceled') {
+    const metadataEnd = typeof subscription.metadata?.accessEndsAt === 'string'
+      ? Date.parse(subscription.metadata.accessEndsAt)
+      : Number.NaN;
+    const periodEnd = typeof subscription.current_period_end === 'string'
+      ? Date.parse(subscription.current_period_end)
+      : Number.NaN;
+    const accessEnd = Number.isFinite(metadataEnd) ? metadataEnd : periodEnd;
+    return Number.isFinite(accessEnd) && accessEnd > now;
+  }
+  return false;
+}
+
 export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelResponse, context: FinanceContext) {
   const { supabase, user } = context;
   const [settingsResult, customersResult, receivablesResult] = await Promise.all([
@@ -61,6 +114,15 @@ export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelR
 export async function handleFinanceRecoveryAction(req: VercelRequest, res: VercelResponse, context: FinanceContext, body: Record<string, any>) {
   const { supabase, user } = context;
   const action = text(body.action, 64);
+  if (!action || !action.startsWith('finance_')) return fail(res, 400, 'Operação financeira não reconhecida.');
+  let hasAccess = false;
+  try {
+    hasAccess = await hasFinancialMutationAccess(supabase, user.id);
+  } catch (error) {
+    console.error('Falha ao validar acesso financeiro:', error instanceof Error ? error.message : 'erro desconhecido');
+    return fail(res, 503, 'Não foi possível validar o acesso financeiro. Nenhuma alteração foi realizada.');
+  }
+  if (!hasAccess) return fail(res, 403, 'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
   if (action === 'finance_save_limits') {
     const globalLimit = body.globalLimit === '' || body.globalLimit == null ? null : amount(body.globalLimit, true);
     const threshold = body.alertThreshold === '' || body.alertThreshold == null ? null : amount(body.alertThreshold, true);
