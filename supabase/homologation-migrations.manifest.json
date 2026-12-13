@@ -153,6 +153,11 @@
       "version": "20261213162525",
       "name": "complete_financial_operations_and_per_actions",
       "filename": "20261213162525_complete_financial_operations_and_per_actions.sql"
+    },
+    {
+      "version": "20261213170000",
+      "name": "allow_owner_cleanup_of_private_evidence",
+      "filename": "20261213170000_allow_owner_cleanup_of_private_evidence.sql"
     }
   ]
 }
