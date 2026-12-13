@@ -138,6 +138,11 @@
       "version": "20261213134900",
       "name": "create_financial_recovery_foundation",
       "filename": "20261213134900_create_financial_recovery_foundation.sql"
+    },
+    {
+      "version": "20261213142100",
+      "name": "harden_financial_recovery_view_grants",
+      "filename": "20261213142100_harden_financial_recovery_view_grants.sql"
     }
   ]
 }
