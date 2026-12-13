@@ -25,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SubscriptionReportDetails } from './components/ReportsSection';
+import type { LegalSupplierProfile } from './legal/contract';
 
 const LazyFieldCardsGrid = React.lazy(() =>
   import('./components/FieldCardsGrid').then((module) => ({ default: module.FieldCardsGrid }))
@@ -385,6 +386,7 @@ export default function App() {
   const [billingValidationError, setBillingValidationError] = useState<string | null>(null);
   const [billingRefreshCounter, setBillingRefreshCounter] = useState(0);
   const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionReportDetails | null>(null);
+  const [legalSupplierProfile, setLegalSupplierProfile] = useState<LegalSupplierProfile | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<'essencial' | 'profissional' | 'pro' | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -416,6 +418,7 @@ export default function App() {
         if (cancelled) return;
         const account = payload.account;
         setSubscriptionDetails(account.subscription || null);
+        setLegalSupplierProfile(payload.legalSupplierProfile || null);
         const startedAt = new Date(account.trialStartedAt).getTime();
         if (Number.isFinite(startedAt)) {
           setTrialStartMs(startedAt);
@@ -434,6 +437,7 @@ export default function App() {
           setBillingAccessStatus('unavailable');
           setBillingValidationError(error instanceof Error ? error.message : 'Não foi possível validar a assinatura.');
           setActivePlan(null);
+          setLegalSupplierProfile(null);
         }
       }
     };
@@ -2199,6 +2203,7 @@ export default function App() {
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
               planKey={checkoutPlan}
+              legalSupplierProfile={legalSupplierProfile}
               onClose={() => setCheckoutPlan(null)}
               onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
             />
@@ -2349,6 +2354,7 @@ export default function App() {
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
               planKey={checkoutPlan}
+              legalSupplierProfile={legalSupplierProfile}
               onClose={() => setCheckoutPlan(null)}
               onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
             />
@@ -3654,6 +3660,7 @@ export default function App() {
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
               planKey={checkoutPlan}
+              legalSupplierProfile={legalSupplierProfile}
               onClose={() => setCheckoutPlan(null)}
               onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
             />
