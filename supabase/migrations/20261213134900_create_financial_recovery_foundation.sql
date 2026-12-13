@@ -932,6 +932,7 @@ declare
   v_limit_scope text;
   v_open_balance numeric(14,2) := 0;
   v_reason text := nullif(btrim(coalesce(p_limit_override_reason,'')),'');
+  v_existing_exception_reason text;
 begin
   if p_user_id is null then
     raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501';
@@ -951,6 +952,8 @@ begin
 
   -- Repetição da mesma requisição retorna o registro original; chave reutilizada
   -- com dados diferentes é recusada e nunca cria uma segunda venda.
+  -- Serializa a mesma chave por usuário antes de procurar o registro existente.
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':' || p_idempotency_key, 0));
   select * into v_existing_sale
   from public.sales
   where user_id=p_user_id and idempotency_key=p_idempotency_key
@@ -967,6 +970,16 @@ begin
     order by created_at asc limit 1;
     if not found then
       raise exception 'IDEMPOTENT_SALE_WITHOUT_RECEIVABLE' using errcode='XX000';
+    end if;
+    if v_receivable.due_date is distinct from p_due_date
+      or v_receivable.payment_method is distinct from p_payment_method then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
+    end if;
+    select reason into v_existing_exception_reason
+    from public.fiado_limit_exceptions
+    where user_id=p_user_id and sale_id=v_existing_sale.id;
+    if v_existing_exception_reason is distinct from v_reason then
+      raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     select coalesce(open_balance,0) into v_open_balance
     from public.receivable_balances
@@ -1141,6 +1154,8 @@ begin
     raise exception 'IDEMPOTENCY_KEY_INVALID' using errcode='22023';
   end if;
 
+  -- Serializa a mesma chave antes de procurar o pagamento já confirmado.
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':' || p_idempotency_key, 0));
   select * into v_existing_payment
   from public.receivable_payments
   where user_id=p_user_id and idempotency_key=p_idempotency_key
@@ -1150,6 +1165,8 @@ begin
       or v_existing_payment.gross_amount_received is distinct from p_gross_amount_received
       or v_existing_payment.fee_withheld is distinct from p_fee_withheld
       or v_existing_payment.payment_method is distinct from p_payment_method
+      or v_existing_payment.received_at is distinct from p_received_at
+      or v_existing_payment.notes is distinct from nullif(btrim(coalesce(p_notes,'')),'')
       or v_existing_payment.status<>'confirmed' then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
