@@ -198,7 +198,7 @@ jobs:
           cat > "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql" <<'SQL'
           begin;
           set local role service_role;
-          do $
+          do $rpc$
           declare
             v_user uuid := '10000000-0000-4000-8000-000000000001';
             v_customer jsonb;
@@ -310,12 +310,12 @@ jobs:
               'authorized exception records limit breach'
             );
           end
-          $;
+          $rpc$;
           reset role;
           rollback;
           SQL
 
-          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \\
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql"
 
           -- Customer mismatch is rejected even when the composite FK would skip NULLs.
