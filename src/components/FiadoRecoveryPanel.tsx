@@ -41,6 +41,9 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentFee, setPaymentFee] = useState('0');
   const [overrideReason, setOverrideReason] = useState('');
+  const [saleIdempotencyKey, setSaleIdempotencyKey] = useState(() => globalThis.crypto.randomUUID());
+  const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState(() => globalThis.crypto.randomUUID());
+  const [paymentMethod, setPaymentMethod] = useState('pix');
 
   const request = useCallback(async (method: 'GET' | 'POST', body?: Record<string, unknown>) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -149,7 +152,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
         </form>
 
         <div className="grid gap-3 lg:grid-cols-2">
-          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_customer',{name:customerName,phone:customerPhone,individualLimit,alertThreshold:customerAlert},'Cliente cadastrado.');setCustomerName('');setCustomerPhone('');setIndividualLimit('');setCustomerAlert('');}}>
+          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_customer',{name:customerName,phone:customerPhone,individualLimit,alertThreshold:customerAlert},'Cliente cadastrado.').then(ok=>{if(ok){setCustomerName('');setCustomerPhone('');setIndividualLimit('');setCustomerAlert('');}});}}>
             <h3 className="text-sm font-bold text-white">Cadastrar cliente</h3>
             <label className={labelClass}>Nome<input className={inputClass} required minLength={2} maxLength={120} value={customerName} onChange={e=>setCustomerName(e.target.value)}/></label>
             <label className={labelClass}>Telefone (opcional)<input className={inputClass} value={customerPhone} onChange={e=>setCustomerPhone(e.target.value)} placeholder="DDD + número"/></label>
@@ -160,16 +163,16 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
             <button disabled={busy} className="w-full rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-100 disabled:opacity-50">Cadastrar cliente</button>
           </form>
 
-          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_fiado',{customerId:saleCustomer,description:saleDescription,amount:saleAmount,dueDate:saleDueDate,paymentMethod:saleMethod,overrideReason:overrideReason || null,idempotencyKey:crypto.randomUUID()},'Venda fiado registrada e incluída no Radar.');setSaleDescription('');setSaleAmount('');setOverrideReason('');}}>
+          <form className="space-y-3 rounded-xl border border-[#263653] bg-[#0b1120] p-4" onSubmit={e=>{e.preventDefault();void runAction('finance_create_fiado',{customerId:saleCustomer,description:saleDescription,amount:saleAmount,dueDate:saleDueDate,paymentMethod:saleMethod,overrideReason:overrideReason || null,idempotencyKey:saleIdempotencyKey},'Venda fiado registrada e incluída no Radar.').then(ok=>{if(ok){setSaleDescription('');setSaleAmount('');setOverrideReason('');setSaleIdempotencyKey(globalThis.crypto.randomUUID());}});}}>
             <h3 className="text-sm font-bold text-white">Registrar venda fiado</h3>
-            <label className={labelClass}>Cliente<select className={inputClass} required value={saleCustomer} onChange={e=>setSaleCustomer(e.target.value)}><option value="">Selecione</option>{snapshot.customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
-            <label className={labelClass}>Descrição<input className={inputClass} required minLength={2} maxLength={200} value={saleDescription} onChange={e=>setSaleDescription(e.target.value)} placeholder="Produto ou serviço"/></label>
+            <label className={labelClass}>Cliente<select className={inputClass} required value={saleCustomer} onChange={e=>{setSaleCustomer(e.target.value);setSaleIdempotencyKey(globalThis.crypto.randomUUID());}}><option value="">Selecione</option>{snapshot.customers.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label className={labelClass}>Descrição<input className={inputClass} required minLength={2} maxLength={200} value={saleDescription} onChange={e=>{setSaleDescription(e.target.value);setSaleIdempotencyKey(globalThis.crypto.randomUUID());}} placeholder="Produto ou serviço"/></label>
             <div className="grid grid-cols-2 gap-2">
-              <label className={labelClass}>Valor (R$)<input className={inputClass} required type="number" min="0.01" step="0.01" value={saleAmount} onChange={e=>setSaleAmount(e.target.value)}/></label>
-              <label className={labelClass}>Vencimento<input className={inputClass} required type="date" value={saleDueDate} onChange={e=>setSaleDueDate(e.target.value)}/></label>
+              <label className={labelClass}>Valor (R$)<input className={inputClass} required type="number" min="0.01" step="0.01" value={saleAmount} onChange={e=>{setSaleAmount(e.target.value);setSaleIdempotencyKey(globalThis.crypto.randomUUID());}}/></label>
+              <label className={labelClass}>Vencimento<input className={inputClass} required type="date" value={saleDueDate} onChange={e=>{setSaleDueDate(e.target.value);setSaleIdempotencyKey(globalThis.crypto.randomUUID());}}/></label>
             </div>
-            <label className={labelClass}>Forma de recebimento<select className={inputClass} value={saleMethod} onChange={e=>setSaleMethod(e.target.value)}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
-            {limitPolicy === 'require_confirmation' && <label className={labelClass}>Justificativa de exceção (somente se exceder o limite)<input className={inputClass} maxLength={500} value={overrideReason} onChange={e=>setOverrideReason(e.target.value)} placeholder="Motivo para autorizar acima do limite"/></label>}
+            <label className={labelClass}>Forma de recebimento<select className={inputClass} value={saleMethod} onChange={e=>{setSaleMethod(e.target.value);setSaleIdempotencyKey(globalThis.crypto.randomUUID());}}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+            {limitPolicy === 'require_confirmation' && <label className={labelClass}>Justificativa de exceção (somente se exceder o limite)<input className={inputClass} maxLength={500} value={overrideReason} onChange={e=>{setOverrideReason(e.target.value);setSaleIdempotencyKey(globalThis.crypto.randomUUID());}} placeholder="Motivo para autorizar acima do limite"/></label>}
             <button disabled={busy || snapshot.customers.length===0} className="w-full rounded-lg bg-amber-600 px-3 py-2 text-xs font-extrabold text-white disabled:opacity-50">Registrar fiado</button>
             {snapshot.customers.length===0 && <p className="text-[10px] text-amber-200">Cadastre um cliente antes de registrar o fiado.</p>}
           </form>
@@ -181,17 +184,18 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
             const open=Number(r.balance.open_balance||0);
             return <article key={r.id} className="grid gap-2 rounded-xl border border-[#263653] bg-[#0b1120] p-3 sm:grid-cols-[1fr_auto] sm:items-center">
               <div className="min-w-0"><p className="truncate text-sm font-bold text-white">{r.customer?.name || 'Cliente'} · {r.origin_description}</p><p className="text-[10px] text-slate-400">Vencimento {formatShortDateBR(r.due_date)} · Total {formatBRL(r.amount_due)} · Recebido {formatBRL(r.balance.confirmed_gross_received)}</p><p className="text-xs font-bold text-amber-200">Saldo aberto: {formatBRL(open)}</p></div>
-              <div className="flex items-center gap-2">{open>0 && <button type="button" onClick={()=>{setPaymentTarget(r);setPaymentAmount(String(open));setPaymentFee('0');}} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-200">Registrar pagamento</button>}</div>
+              <div className="flex items-center gap-2">{open>0 && <button type="button" onClick={()=>{setPaymentTarget(r);setPaymentAmount(String(open));setPaymentFee('0');setPaymentMethod(r.payment_method);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-200">Registrar pagamento</button>}</div>
             </article>;
           })}
         </div>
       </>}
       {paymentTarget && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-payment-title">
-        <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_confirm_payment',{receivableId:paymentTarget.id,amount:paymentAmount,feeWithheld:paymentFee,paymentMethod:paymentTarget.payment_method,idempotencyKey:crypto.randomUUID()},'Pagamento confirmado e saldo atualizado.').then(ok=>{if(ok)setPaymentTarget(null);});}}>
+        <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_confirm_payment',{receivableId:paymentTarget.id,amount:paymentAmount,feeWithheld:paymentFee,paymentMethod,idempotencyKey:paymentIdempotencyKey},'Pagamento confirmado e saldo atualizado.').then(ok=>{if(ok){setPaymentTarget(null);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}});}}>
           <h3 id="fiado-payment-title" className="text-base font-extrabold text-white">Confirmar recebimento</h3>
           <p className="text-xs text-slate-400">{paymentTarget.customer?.name} · saldo atual {formatBRL(paymentTarget.balance.open_balance)}</p>
-          <label className={labelClass}>Valor recebido (R$)<input className={inputClass} type="number" min="0.01" max={paymentTarget.balance.open_balance} step="0.01" required value={paymentAmount} onChange={e=>setPaymentAmount(e.target.value)}/></label>
-          <label className={labelClass}>Taxa descontada (R$)<input className={inputClass} type="number" min="0" step="0.01" required value={paymentFee} onChange={e=>setPaymentFee(e.target.value)}/></label>
+          <label className={labelClass}>Valor recebido (R$)<input className={inputClass} type="number" min="0.01" max={paymentTarget.balance.open_balance} step="0.01" required value={paymentAmount} onChange={e=>{setPaymentAmount(e.target.value);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}}/></label>
+          <label className={labelClass}>Forma do recebimento<select className={inputClass} value={paymentMethod} onChange={e=>{setPaymentMethod(e.target.value);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+          <label className={labelClass}>Taxa descontada (R$)<input className={inputClass} type="number" min="0" step="0.01" required value={paymentFee} onChange={e=>{setPaymentFee(e.target.value);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}}/></label>
           <p className="text-[10px] text-slate-500">O valor não pode superar o saldo em aberto. O registro fica auditado.</p>
           <div className="flex gap-2"><button type="button" onClick={()=>setPaymentTarget(null)} className="flex-1 rounded-lg border border-[#344663] px-3 py-2 text-xs text-white">Cancelar</button><button disabled={busy} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Confirmar pagamento</button></div>
         </form>
