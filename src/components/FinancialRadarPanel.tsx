@@ -1,0 +1,542 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { supabase } from '../supabaseClient';
+import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
+
+type AnyRow = Record<string, any>;
+type RadarSnapshot = {
+  today: string;
+  summary: {
+    expectedReceivables: number;
+    confirmedReceived: number;
+    openReceivables: number;
+    confirmedCardFees: number;
+    openExpenses: number;
+  };
+  receivables: AnyRow[];
+  expenses: AnyRow[];
+  detectors: AnyRow[];
+  occurrences: AnyRow[];
+  actions: AnyRow[];
+  promises: AnyRow[];
+  schedules: AnyRow[];
+  machines: AnyRow[];
+  proven: {
+    recovered: number;
+    confirmedSavings: number;
+    avoidedLoss: number;
+    total: number;
+    note: string;
+  };
+};
+
+const METHODS = [
+  ['pix', 'Pix'],
+  ['credito_vista', 'Crédito'],
+  ['credito_parcelado', 'Crédito parcelado'],
+  ['debito', 'Débito'],
+  ['dinheiro', 'Dinheiro'],
+  ['boleto', 'Boleto'],
+  ['transferencia', 'Transferência'],
+] as const;
+
+const ACTION_STATUSES = [
+  ['to_do', 'A fazer'],
+  ['in_progress', 'Em andamento'],
+  ['waiting_third_party', 'Aguardando terceiro'],
+  ['waiting_confirmation', 'Aguardando confirmação'],
+  ['canceled', 'Cancelada'],
+  ['not_executable', 'Não executável'],
+] as const;
+
+const RESULT_TYPES = [
+  ['recovered_value', 'Valor recuperado'],
+  ['confirmed_saving', 'Economia confirmada'],
+  ['avoided_loss_with_evidence', 'Perda evitada com evidência'],
+  ['non_financial', 'Resultado não financeiro'],
+] as const;
+
+const panelClass = 'rounded-xl border border-[#263653] bg-[#0b1120] p-4';
+const inputClass = 'w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400';
+const labelClass = 'block space-y-1 text-xs font-semibold text-slate-300';
+const buttonClass = 'rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-100 hover:bg-emerald-500/20 disabled:opacity-50';
+const secondaryButtonClass = 'rounded-lg border border-[#344663] px-3 py-2 text-xs font-bold text-slate-200 hover:bg-[#17233d] disabled:opacity-50';
+
+function makeKey() {
+  return globalThis.crypto.randomUUID();
+}
+
+function todayLocal() {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+}
+
+async function sha256(file: File): Promise<string> {
+  const digest = await globalThis.crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+  return Array.from(new Uint8Array(digest)).map((value) => value.toString(16).padStart(2, '0')).join('');
+}
+
+function moneyText(value: unknown) {
+  return formatBRL(Number(value || 0));
+}
+
+export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) => {
+  const [snapshot, setSnapshot] = useState<RadarSnapshot | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [activeEvidenceAction, setActiveEvidenceAction] = useState<string | null>(null);
+
+  const request = useCallback(async (method: 'GET' | 'POST', body?: AnyRow) => {
+    const { data, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !data.session?.access_token || data.session.user.id !== userId) {
+      throw new Error('Sessão inválida. Entre novamente para consultar o Radar financeiro.');
+    }
+    const response = await fetch('/api/billing/status?resource=finance-radar', {
+      method,
+      headers: {
+        Authorization: 'Bearer ' + data.session.access_token,
+        ...(body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) throw new Error(payload.error || 'Não foi possível concluir a operação.');
+    return payload;
+  }, [userId]);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const payload = await request('GET');
+      setSnapshot(payload as RadarSnapshot);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Falha ao consultar o Radar financeiro.');
+    } finally {
+      setLoading(false);
+    }
+  }, [request]);
+
+  useEffect(() => { void refresh(); }, [refresh, refreshVersion]);
+
+  const runAction = async (action: string, fields: AnyRow, success: string) => {
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await request('POST', { action, ...fields });
+      setNotice(success);
+      setRefreshVersion((value) => value + 1);
+      return true;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível salvar.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const uploadEvidence = async (file: File, entityType: 'per_occurrence' | 'expense', entityId: string) => {
+    if (!file || file.size <= 0 || file.size > 10 * 1024 * 1024) {
+      throw new Error('O comprovante deve ter até 10 MB.');
+    }
+    if (!['application/pdf', 'image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Use comprovante PDF, JPG, PNG ou WebP.');
+    }
+    const extension = file.name.split('.').pop()?.toLowerCase().replace(/[^a-z0-9]/g, '') || 'bin';
+    const storagePath = userId + '/' + globalThis.crypto.randomUUID() + '.' + extension;
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session?.access_token || sessionData.session.user.id !== userId) {
+      throw new Error('Sessão inválida para enviar o comprovante.');
+    }
+    const stored = await supabase.storage.from('copiloto-evidencias').upload(storagePath, file, {
+      upsert: false,
+      contentType: file.type,
+      cacheControl: '3600',
+    });
+    if (stored.error) throw new Error('Falha ao armazenar o comprovante: ' + stored.error.message);
+
+    const digest = await sha256(file);
+    const response = await fetch('/api/billing/status', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + sessionData.session.access_token,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        action: 'finance_register_evidence',
+        storagePath,
+        fileName: file.name,
+        mimeType: file.type,
+        fileSize: file.size,
+        sha256: digest,
+        entityType,
+        entityId,
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok || !payload.ok) throw new Error(payload.error || 'Não foi possível validar o comprovante.');
+    return payload.evidence as { id: string; file_name: string };
+  };
+
+  const overdueReceivables = useMemo(() => snapshot?.receivables.filter((row) =>
+    row.status === 'open' && row.due_date < (snapshot.today || todayLocal()) && Number(row.balance?.open_balance || 0) > 0
+  ) || [], [snapshot]);
+
+  const createExpectedReceivable = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const ok = await runAction('finance_create_expected_receivable', {
+      receivableType: String(data.get('receivableType') || 'pix_pending'),
+      payerLabel: String(data.get('payerLabel') || ''),
+      paymentMethod: String(data.get('paymentMethod') || 'pix'),
+      description: String(data.get('description') || ''),
+      amountDue: String(data.get('amountDue') || ''),
+      feeEstimated: String(data.get('feeEstimated') || '0'),
+      dueDate: String(data.get('dueDate') || ''),
+      machineId: null,
+      idempotencyKey: makeKey(),
+    }, 'Recebível previsto registrado.');
+    if (ok) event.currentTarget.reset();
+  };
+
+  const createExpense = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const data = new FormData(event.currentTarget);
+    const ok = await runAction('finance_create_expense', {
+      description: String(data.get('description') || ''),
+      category: String(data.get('category') || ''),
+      supplierName: String(data.get('supplierName') || ''),
+      amount: String(data.get('amount') || ''),
+      competenceDate: String(data.get('competenceDate') || ''),
+      dueDate: String(data.get('dueDate') || ''),
+      status: 'open',
+      idempotencyKey: makeKey(),
+    }, 'Despesa registrada.');
+    if (ok) event.currentTarget.reset();
+  };
+
+  const createActionFromDetector = (detector: AnyRow) => runAction('finance_create_per_action', {
+    category: detector.category,
+    title: detector.label + ' · revisar evidência',
+    limitation: detector.evidenceBasis,
+    estimatedAmount: detector.observedAmount,
+    actionTitle: 'Validar e tratar: ' + detector.label,
+    description: detector.guidance,
+    nextStep: detector.guidance,
+    sourceType: 'detector_' + detector.category,
+    sourceId: null,
+    dueAt: null,
+    idempotencyKey: makeKey(),
+  }, 'Ação criada na Central de Ações P.E.R.');
+
+  const handleResult = async (
+    event: React.FormEvent<HTMLFormElement>,
+    actionRow: AnyRow,
+  ) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const resultType = String(data.get('resultType') || 'non_financial');
+    const amount = String(data.get('amount') || '');
+    const file = data.get('evidence') as File | null;
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      let evidenceFileId: string | null = null;
+      if (resultType !== 'non_financial') {
+        if (!file || file.size === 0) throw new Error('Anexe comprovante para registrar resultado financeiro.');
+        const uploaded = await uploadEvidence(file, 'per_occurrence', actionRow.occurrence_id);
+        evidenceFileId = uploaded.id;
+      }
+      await request('POST', {
+        action: 'finance_record_per_result',
+        occurrenceId: actionRow.occurrence_id,
+        actionId: actionRow.id,
+        resultType,
+        amount: resultType === 'non_financial' ? null : amount,
+        evidenceFileId,
+        confirmationNotes: String(data.get('confirmationNotes') || ''),
+        idempotencyKey: makeKey(),
+      });
+      setNotice(resultType === 'non_financial' ? 'Resultado não financeiro registrado.' : 'Resultado financeiro registrado com comprovante.');
+      setRefreshVersion((value) => value + 1);
+      form.reset();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Não foi possível registrar o resultado.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renderReceivable = (row: AnyRow) => {
+    const openBalance = Number(row.balance?.open_balance || 0);
+    const name = row.customer?.name || row.payer_label || 'Pagador não identificado';
+    return (
+      <article key={row.id} className="rounded-xl border border-[#263653] bg-[#101a2d] p-3 space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-sm font-bold text-white">{name} · {row.origin_description}</p>
+            <p className="mt-1 text-[11px] text-slate-400">
+              {row.receivable_type === 'customer_credit' ? 'Fiado' : row.receivable_type === 'card_settlement' ? 'Repasse de cartão' : row.receivable_type === 'pix_pending' ? 'Pix previsto' : 'Outro recebível'}
+              {' · Vencimento '}{formatShortDateBR(row.due_date)}{' · '}{row.payment_method}
+            </p>
+          </div>
+          <span className="rounded-md border border-amber-500/30 px-2 py-1 text-[11px] font-bold text-amber-200">Saldo {moneyText(openBalance)}</span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+          <div><p className="text-slate-500">Previsto bruto</p><strong className="text-white">{moneyText(row.amount_due)}</strong></div>
+          <div><p className="text-slate-500">Taxa prevista</p><strong className="text-white">{moneyText(row.fee_estimated)}</strong></div>
+          <div><p className="text-slate-500">Líquido previsto</p><strong className="text-white">{moneyText(row.net_estimated)}</strong></div>
+          <div><p className="text-slate-500">Recebido confirmado</p><strong className="text-emerald-200">{moneyText(row.balance?.confirmed_gross_received)}</strong></div>
+        </div>
+        {row.payments?.length > 0 && (
+          <div className="border-t border-[#263653] pt-2 space-y-1">
+            <p className="text-[11px] font-bold text-slate-300">Recebimentos registrados</p>
+            {row.payments.map((payment: AnyRow) => (
+              <div key={payment.id} className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                <span>{formatShortDateBR(String(payment.received_at || '').slice(0, 10))} · {payment.status} · taxa {moneyText(payment.fee_withheld)}</span>
+                <span className="font-bold text-white">{moneyText(payment.gross_amount_received)}</span>
+                {payment.status === 'confirmed' && (
+                  <button type="button" disabled={busy} className={secondaryButtonClass} onClick={() => {
+                    const reason = window.prompt('Motivo do estorno:');
+                    if (!reason?.trim()) return;
+                    const amount = window.prompt('Valor bruto a estornar (R$):', String(payment.gross_amount_received));
+                    if (!amount) return;
+                    void runAction('finance_reverse_receivable_payment', {
+                      paymentId: payment.id, grossAmount: amount, feeReversed: '0', reason: reason.trim(), idempotencyKey: makeKey(),
+                    }, 'Estorno registrado de forma compensatória.');
+                  }}>Estornar</button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {openBalance > 0 && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 border-t border-[#263653] pt-3">
+            <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
+              event.preventDefault();
+              const data = new FormData(event.currentTarget);
+              void runAction('finance_confirm_payment', {
+                receivableId: row.id,
+                amount: String(data.get('amount') || ''),
+                feeWithheld: String(data.get('fee') || '0'),
+                paymentMethod: String(data.get('method') || row.payment_method),
+                idempotencyKey: makeKey(),
+              }, 'Recebimento confirmado e saldo recalculado.').then((ok) => { if (ok) event.currentTarget.reset(); });
+            }}>
+              <h4 className="text-xs font-bold text-emerald-200">Registrar recebimento parcial</h4>
+              <label className={labelClass}>Valor recebido (R$)<input className={inputClass} name="amount" type="number" min="0.01" max={openBalance} step="0.01" required/></label>
+              <label className={labelClass}>Taxa retida (R$)<input className={inputClass} name="fee" type="number" min="0" defaultValue="0" step="0.01"/></label>
+              <label className={labelClass}>Forma<select className={inputClass} name="method" defaultValue={row.payment_method}>{METHODS.map(([value,label])=><option key={value} value={value}>{label}</option>)}</select></label>
+              <button className={buttonClass} disabled={busy}>Confirmar recebimento</button>
+            </form>
+            {row.customer_id && (
+              <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
+                event.preventDefault(); const data = new FormData(event.currentTarget);
+                void runAction('finance_create_payment_promise', {
+                  receivableId: row.id, promisedAmount: String(data.get('amount') || ''), promisedDate: String(data.get('date') || ''),
+                  sourceChannel: String(data.get('channel') || 'whatsapp'), notes: String(data.get('notes') || ''), idempotencyKey: makeKey(),
+                }, 'Promessa de pagamento registrada.').then((ok) => { if (ok) event.currentTarget.reset(); });
+              }}>
+                <h4 className="text-xs font-bold text-amber-200">Registrar promessa</h4>
+                <label className={labelClass}>Valor prometido (R$)<input name="amount" className={inputClass} type="number" min="0.01" max={openBalance} step="0.01" defaultValue={openBalance} required/></label>
+                <label className={labelClass}>Data prometida<input name="date" className={inputClass} type="date" min={todayLocal()} required/></label>
+                <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp">WhatsApp</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
+                <label className={labelClass}>Observação<input name="notes" className={inputClass} maxLength={500}/></label>
+                <button className={secondaryButtonClass} disabled={busy}>Salvar promessa</button>
+              </form>
+            )}
+            {row.customer_id && (
+              <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
+                event.preventDefault(); const data = new FormData(event.currentTarget);
+                const scheduledAt = new Date(String(data.get('dateTime') || '')).toISOString();
+                void runAction('finance_schedule_collection', {
+                  receivableId: row.id, scheduledAt, channel: String(data.get('channel') || 'whatsapp_manual'),
+                  messagePreview: String(data.get('message') || 'Lembrete de recebimento.'), idempotencyKey: makeKey(),
+                }, 'Lembrete registrado. Nenhuma mensagem foi enviada automaticamente.').then((ok) => { if (ok) event.currentTarget.reset(); });
+              }}>
+                <h4 className="text-xs font-bold text-sky-200">Agendar lembrete manual</h4>
+                <label className={labelClass}>Data e hora<input name="dateTime" className={inputClass} type="datetime-local" required min={new Date(Date.now()+60000).toISOString().slice(0,16)}/></label>
+                <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp_manual">WhatsApp manual</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
+                <label className={labelClass}>Mensagem sugerida<textarea name="message" className={inputClass} rows={2} maxLength={2000} defaultValue={'Olá! Passando para lembrar do pagamento de ' + moneyText(openBalance) + '.'}/></label>
+                <button className={secondaryButtonClass} disabled={busy}>Agendar lembrete</button>
+              </form>
+            )}
+          </div>
+        )}
+        {(row.promises?.length > 0 || row.schedules?.length > 0) && (
+          <div className="border-t border-[#263653] pt-2 text-[11px] text-slate-400 space-y-1">
+            {row.promises?.map((promise: AnyRow) => <p key={promise.id}>Promessa: {moneyText(promise.promised_amount)} em {formatShortDateBR(promise.promised_date)} · {promise.status}</p>)}
+            {row.schedules?.map((schedule: AnyRow) => (
+              <p key={schedule.id} className="flex flex-wrap items-center gap-2">
+                Lembrete: {formatShortDateBR(String(schedule.scheduled_at).slice(0,10))} · {schedule.status} · {schedule.channel}
+                {schedule.status==='scheduled' && <button type="button" className={secondaryButtonClass} disabled={busy} onClick={()=>void runAction('finance_update_collection_schedule',{scheduleId:schedule.id,status:'canceled'},'Lembrete cancelado.')}>Cancelar</button>}
+                {schedule.status==='scheduled' && <button type="button" className={secondaryButtonClass} disabled={busy} onClick={()=>void runAction('finance_update_collection_schedule',{scheduleId:schedule.id,status:'completed'},'Envio marcado como confirmado pelo usuário.')}>Confirmar envio manual</button>}
+              </p>
+            ))}
+          </div>
+        )}
+      </article>
+    );
+  };
+
+  return (
+    <section data-testid="financial-radar-panel" className="space-y-4 rounded-2xl border border-sky-500/30 bg-[#101a2d] p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-sky-300">Radar de Recebimentos · Central P.E.R.</p>
+          <h2 className="mt-1 text-lg font-extrabold text-white">Previsto, recebido e recuperar agora</h2>
+          <p className="mt-1 text-xs text-slate-400">Pix, cartão, fiado, despesas, promessas e ações. Valores recuperados só contam com comprovante validado.</p>
+        </div>
+        <button type="button" className={secondaryButtonClass} onClick={() => void refresh()} disabled={loading || busy}>Atualizar</button>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">{error}</p>}
+      {notice && <p role="status" className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">{notice}</p>}
+      {loading && <p role="status" className="text-xs text-slate-400">Carregando dados financeiros da conta…</p>}
+
+      {snapshot && <>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
+          {[
+            ['Recebíveis previstos',snapshot.summary.expectedReceivables],
+            ['Recebido confirmado',snapshot.summary.confirmedReceived],
+            ['Saldo a receber',snapshot.summary.openReceivables],
+            ['Taxas de cartão confirmadas',snapshot.summary.confirmedCardFees],
+            ['Despesas em aberto',snapshot.summary.openExpenses],
+          ].map(([label,value])=>(
+            <article key={String(label)} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3">
+              <p className="text-[10px] text-slate-400">{label}</p><p className="mt-1 text-base font-extrabold text-white">{moneyText(value)}</p>
+            </article>
+          ))}
+        </div>
+        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
+          <p className="text-xs font-bold text-emerald-200">Resultados comprovados</p>
+          <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div><p className="text-slate-400">Recuperado</p><strong className="text-white">{moneyText(snapshot.proven.recovered)}</strong></div>
+            <div><p className="text-slate-400">Economia confirmada</p><strong className="text-white">{moneyText(snapshot.proven.confirmedSavings)}</strong></div>
+            <div><p className="text-slate-400">Perda evitada</p><strong className="text-white">{moneyText(snapshot.proven.avoidedLoss)}</strong></div>
+            <div><p className="text-slate-400">Total comprovado</p><strong className="text-white">{moneyText(snapshot.proven.total)}</strong></div>
+          </div>
+          <p className="mt-2 text-[10px] text-slate-500">{snapshot.proven.note}</p>
+        </div>
+
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          <form className={panelClass + ' space-y-3'} onSubmit={createExpectedReceivable}>
+            <h3 className="text-sm font-bold text-white">Cadastrar recebível previsto · Pix ou cartão</h3>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={labelClass}>Tipo<select name="receivableType" className={inputClass}><option value="pix_pending">Pix previsto</option><option value="card_settlement">Repasse de cartão</option><option value="other">Outro</option></select></label>
+              <label className={labelClass}>Forma<select name="paymentMethod" className={inputClass} defaultValue="pix">{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+            </div>
+            <label className={labelClass}>Pagador ou operadora<input name="payerLabel" className={inputClass} maxLength={160} placeholder="Nome do cliente ou adquirente"/></label>
+            <label className={labelClass}>Descrição<input name="description" className={inputClass} required minLength={2} maxLength={200} placeholder="Ex.: Repasse lote de cartão"/></label>
+            <div className="grid grid-cols-3 gap-2">
+              <label className={labelClass}>Bruto (R$)<input name="amountDue" className={inputClass} type="number" required min="0.01" step="0.01"/></label>
+              <label className={labelClass}>Taxa (R$)<input name="feeEstimated" className={inputClass} type="number" min="0" step="0.01" defaultValue="0"/></label>
+              <label className={labelClass}>Previsão<input name="dueDate" className={inputClass} type="date" required/></label>
+            </div>
+            <button className={buttonClass} disabled={busy}>Salvar recebível previsto</button>
+            <p className="text-[10px] text-slate-500">Sem integração bancária ativa: o registro é manual e não representa conciliação automática.</p>
+          </form>
+
+          <form className={panelClass + ' space-y-3'} onSubmit={createExpense}>
+            <h3 className="text-sm font-bold text-white">Cadastrar despesa para monitoramento</h3>
+            <label className={labelClass}>Descrição<input name="description" className={inputClass} required maxLength={200}/></label>
+            <div className="grid grid-cols-2 gap-2">
+              <label className={labelClass}>Categoria<input name="category" className={inputClass} maxLength={80} placeholder="Ex.: tarifas bancárias"/></label>
+              <label className={labelClass}>Fornecedor<input name="supplierName" className={inputClass} maxLength={160}/></label>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <label className={labelClass}>Valor (R$)<input name="amount" className={inputClass} type="number" min="0.01" step="0.01" required/></label>
+              <label className={labelClass}>Competência<input name="competenceDate" className={inputClass} type="date"/></label>
+              <label className={labelClass}>Vencimento<input name="dueDate" className={inputClass} type="date"/></label>
+            </div>
+            <button className={buttonClass} disabled={busy}>Salvar despesa</button>
+          </form>
+        </div>
+
+        <section className="space-y-2">
+          <div className="flex flex-wrap justify-between gap-2"><h3 className="text-sm font-bold text-white">Recebíveis · previsto versus confirmado</h3><span className="text-[10px] text-slate-500">{snapshot.receivables.length} registro(s) · {overdueReceivables.length} vencido(s)</span></div>
+          {snapshot.receivables.length === 0 ? <p className={panelClass + ' text-xs text-slate-400'}>Nenhum recebível normalizado nesta conta. Cadastre um previsto ou use o painel de fiado.</p> : snapshot.receivables.map(renderReceivable)}
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-sm font-bold text-white">Sete ralos financeiros · sinais para revisão</h3>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
+            {snapshot.detectors.map((detector)=>(
+              <article key={detector.category} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3">
+                <div className="flex items-start justify-between gap-2"><p className="text-xs font-bold text-white">{detector.label}</p><span className="text-[10px] text-amber-200">{detector.count} sinal(is)</span></div>
+                <p className="mt-1 text-base font-extrabold text-amber-100">{moneyText(detector.observedAmount)}</p>
+                <p className="mt-1 text-[10px] text-slate-400">{detector.evidenceBasis}</p>
+                <p className="mt-1 text-[10px] text-slate-500">{detector.guidance}</p>
+                {detector.count>0 && <button type="button" className={secondaryButtonClass + ' mt-3'} disabled={busy} onClick={()=>void createActionFromDetector(detector)}>Criar ação para revisar</button>}
+              </article>
+            ))}
+          </div>
+          <p className="text-[10px] text-slate-500">Um sinal não comprova irregularidade, excesso ou desperdício. Valores observados não são somados aos resultados recuperados.</p>
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-sm font-bold text-white">Despesas registradas e pagamentos</h3>
+          {snapshot.expenses.length===0 ? <p className={panelClass + ' text-xs text-slate-400'}>Nenhuma despesa normalizada cadastrada.</p> : snapshot.expenses.map((expense)=>(
+            <article key={expense.id} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3 space-y-2">
+              <div className="flex flex-wrap justify-between gap-2">
+                <div><p className="text-sm font-bold text-white">{expense.description}</p><p className="text-[10px] text-slate-400">{expense.category || 'Sem categoria'} · {expense.supplier_name || 'Fornecedor não informado'} · {expense.status}</p></div>
+                <div className="text-right"><p className="text-sm font-bold text-white">{moneyText(expense.amount)}</p><p className="text-[10px] text-amber-200">Em aberto: {moneyText(expense.balance?.open_balance ?? expense.amount)}</p></div>
+              </div>
+              {Number(expense.balance?.open_balance ?? expense.amount)>0 && (
+                <form className="grid grid-cols-1 sm:grid-cols-4 gap-2" onSubmit={(event)=>{
+                  event.preventDefault();const data=new FormData(event.currentTarget);
+                  void runAction('finance_confirm_expense_payment',{
+                    expenseId:expense.id,amountPaid:String(data.get('amount')||''),paidAt:new Date().toISOString(),
+                    paymentMethod:String(data.get('method')||'pix'),externalReference:String(data.get('reference')||''),
+                    evidenceFileId:null,idempotencyKey:makeKey(),
+                  },'Pagamento da despesa confirmado.').then(ok=>{if(ok)event.currentTarget.reset();});
+                }}>
+                  <label className={labelClass}>Pago (R$)<input name="amount" className={inputClass} type="number" min="0.01" max={Number(expense.balance?.open_balance ?? expense.amount)} step="0.01" required/></label>
+                  <label className={labelClass}>Forma<select name="method" className={inputClass}>{METHODS.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+                  <label className={labelClass}>Referência<input name="reference" className={inputClass} maxLength={180}/></label>
+                  <div className="flex items-end"><button className={buttonClass} disabled={busy}>Confirmar pagamento</button></div>
+                </form>
+              )}
+            </article>
+          ))}
+        </section>
+
+        <section className="space-y-2">
+          <h3 className="text-sm font-bold text-white">Central de Ações P.E.R.</h3>
+          {snapshot.actions.length===0 ? <p className={panelClass + ' text-xs text-slate-400'}>Nenhuma ação criada. Use os detectores acima para transformar sinais em tarefas com prazo e próximo passo.</p> : snapshot.actions.map((action)=>(
+            <article key={action.id} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div><p className="text-sm font-bold text-white">{action.title}</p><p className="text-[10px] text-slate-400">{action.occurrence?.title || 'Ocorrência P.E.R.'} · Responsável: titular da conta</p><p className="mt-1 text-[11px] text-slate-400">{action.description || action.next_step || 'Sem próximo passo definido.'}</p></div>
+                <span className="text-[10px] text-amber-200">{action.status} · {action.due_at ? formatShortDateBR(String(action.due_at).slice(0,10)) : 'Sem prazo'}</span>
+              </div>
+              <form className="grid grid-cols-1 sm:grid-cols-3 gap-2" onSubmit={(event)=>{
+                event.preventDefault();const data=new FormData(event.currentTarget);
+                void runAction('finance_update_per_action',{
+                  actionId:action.id,status:String(data.get('status')||action.status),dueAt:data.get('dueAt')?new Date(String(data.get('dueAt'))).toISOString():null,
+                  nextStep:String(data.get('nextStep')||''),
+                },'Ação atualizada.').then(ok=>{if(ok)event.currentTarget.reset();});
+              }}>
+                <label className={labelClass}>Situação<select name="status" className={inputClass} defaultValue={action.status}>{ACTION_STATUSES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+                <label className={labelClass}>Prazo<input name="dueAt" className={inputClass} type="datetime-local" defaultValue={action.due_at ? String(action.due_at).slice(0,16) : ''}/></label>
+                <label className={labelClass}>Próximo passo<input name="nextStep" className={inputClass} defaultValue={action.next_step || ''} maxLength={500}/></label>
+                <div className="sm:col-span-3"><button className={secondaryButtonClass} disabled={busy}>Atualizar acompanhamento</button></div>
+              </form>
+              <form className="grid grid-cols-1 sm:grid-cols-4 gap-2 border-t border-[#263653] pt-3" onSubmit={(event)=>void handleResult(event,action)}>
+                <label className={labelClass}>Resultado<select name="resultType" className={inputClass} onChange={event=>setActiveEvidenceAction(event.target.value==='non_financial'?null:action.id)}>{RESULT_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
+                <label className={labelClass}>Valor comprovado (R$)<input name="amount" className={inputClass} type="number" min="0.01" step="0.01"/></label>
+                <label className={labelClass}>Comprovante (PDF/JPG/PNG/WebP)<input name="evidence" className={inputClass} type="file" accept="application/pdf,image/jpeg,image/png,image/webp"/></label>
+                <label className={labelClass}>Observação<input name="confirmationNotes" className={inputClass} maxLength={1000}/></label>
+                <div className="sm:col-span-4"><button className={buttonClass} disabled={busy}>Registrar resultado e evidência</button></div>
+              </form>
+              {action.results?.length>0 && <div className="border-t border-[#263653] pt-2 space-y-1">{action.results.map((result:AnyRow)=><p key={result.id} className="text-[10px] text-emerald-200">{result.result_type} · {result.amount==null?'Sem valor financeiro':moneyText(result.amount)} · comprovante {result.evidence_file_id?'vinculado':'não aplicável'}</p>)}</div>}
+            </article>
+          ))}
+        </section>
+      </>}
+    </section>
+  );
+};
