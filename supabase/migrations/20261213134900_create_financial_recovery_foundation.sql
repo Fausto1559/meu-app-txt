@@ -1,8 +1,5 @@
--- PROPOSTA PARA REVISÃO — NÃO EXECUTAR.
--- Arquivo documental fora de supabase/migrations/. Nenhuma migration aplicada.
--- Alvo futuro: Supabase Homologação. Produção fora do escopo.
--- Escritas financeiras críticas: rotas/RPCs server-side, transacionais e auditadas.
--- public.payments permanece exclusiva do billing do Copiloto.
+-- Fundação financeira P.E.R.: clientes, fiado, recebíveis, pagamentos parciais e trilha de auditoria.
+-- Migration aditiva exclusiva para homologação P127; produção permanece fora do escopo.
 
 begin;
 
