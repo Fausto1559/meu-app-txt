@@ -556,6 +556,48 @@ export default function App() {
   const currentDayOfUsage = Math.max(1, elapsedDays + 1);
   const remainingTrialDays = Math.max(0, TRIAL_LIMIT_DAYS - elapsedDays);
 
+  const subscriptionStatusKey = (subscriptionDetails?.status || billingAccessStatus).toLowerCase();
+  const subscriptionStatusLabel = ({
+    active: 'Ativa',
+    trial: 'Em período gratuito',
+    pending: 'Aguardando pagamento',
+    past_due: 'Pagamento em atraso',
+    canceled: 'Cancelada',
+    expired: 'Encerrada',
+    suspended: 'Suspensa',
+    unavailable: 'Validação indisponível',
+    loading: 'Consultando',
+  } as Record<string, string>)[subscriptionStatusKey] || 'Não identificada';
+  const paymentStatusKey = (
+    subscriptionDetails?.payment?.gatewayStatus ||
+    subscriptionDetails?.payment?.status ||
+    ''
+  ).toLowerCase();
+  const paymentStatusLabel = ({
+    received: 'Recebida',
+    confirmed: 'Confirmada',
+    paid: 'Paga',
+    pending: 'Pendente',
+    overdue: 'Vencida',
+    canceled: 'Cancelada',
+    refunded: 'Estornada',
+  } as Record<string, string>)[paymentStatusKey] || (
+    paymentStatusKey ? paymentStatusKey.replace(/_/g, ' ') : 'Sem status'
+  );
+  const originalTrialEndDate = new Date(
+    trialStartMs + TRIAL_LIMIT_DAYS * 24 * 60 * 60 * 1000
+  ).toLocaleDateString('pt-BR');
+  const paymentDueDate = subscriptionDetails?.payment?.dueDate
+    ? new Date(`${subscriptionDetails.payment.dueDate.slice(0, 10)}T00:00:00`).toLocaleDateString('pt-BR')
+    : null;
+  const originalTrialSummary = billingAccessStatus === 'loading'
+    ? 'Período gratuito original: consultando'
+    : billingAccessStatus === 'unavailable'
+      ? 'Período gratuito original: validação indisponível'
+      : remainingTrialDays > 0
+        ? `Período gratuito original: restam ${remainingTrialDays} dias · até ${originalTrialEndDate}`
+        : `Período gratuito original: encerrado em ${originalTrialEndDate}`;
+
   const handleSelectPaidPlan = (planName: string) => {
     const normalized = planName.toLowerCase();
     if (normalized.includes('essencial')) setCheckoutPlan('essencial');
@@ -2336,11 +2378,47 @@ export default function App() {
 
           <div className="flex items-center gap-2.5 sm:gap-3">
             {/* v8 ignore start */}
-            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold hidden md:inline-flex items-center gap-1.5">
-              {activePlan
-                ? `Plano Ativo: ${activePlan}`
-                : `Dia ${currentDayOfUsage}/30 Grátis (Restam ${remainingTrialDays}d)`}
-            </span>
+            <div
+              data-testid="billing-summary"
+              aria-label="Resumo do plano, assinatura, cobrança e período gratuito original"
+              className="flex max-w-full flex-wrap items-center gap-1.5"
+            >
+              <span
+                data-testid="billing-active-plan"
+                className="inline-flex items-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300 font-semibold"
+              >
+                {activePlan
+                  ? `Plano Ativo: ${activePlan}`
+                  : subscriptionDetails?.planName
+                    ? `Plano em contratação: ${subscriptionDetails.planName}`
+                    : billingAccessStatus === 'loading'
+                      ? 'Consultando plano...'
+                      : billingAccessStatus === 'trial'
+                        ? 'Sem plano pago ativo'
+                        : 'Plano não validado'}
+              </span>
+              <span
+                data-testid="billing-subscription-status"
+                className="inline-flex items-center rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-sky-200 font-semibold"
+              >
+                Assinatura: {subscriptionStatusLabel}
+              </span>
+              {subscriptionDetails && (
+                <span
+                  data-testid="billing-payment-status"
+                  className="inline-flex items-center rounded-lg border border-slate-500/30 bg-slate-500/10 px-2.5 py-1 text-slate-200 font-semibold"
+                >
+                  Cobrança: {subscriptionDetails.payment ? paymentStatusLabel : 'sem cobrança vinculada'}
+                  {paymentDueDate ? ` · vence ${paymentDueDate}` : ''}
+                </span>
+              )}
+              <span
+                data-testid="billing-original-trial"
+                className="inline-flex items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-200 font-semibold"
+              >
+                {originalTrialSummary}
+              </span>
+            </div>
             {/* v8 ignore stop */}
             <span className="text-slate-400 truncate hidden sm:inline">
               Logado como: <strong className="text-slate-200">{userEmail}</strong>
