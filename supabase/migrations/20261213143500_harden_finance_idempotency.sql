@@ -30,7 +30,7 @@ declare
   v_limit_scope text;
   v_open_balance numeric(14,2) := 0;
   v_reason text := nullif(btrim(coalesce(p_limit_override_reason,'')),'');
-  v_existing_exception_reason text;
+  v_existing_request_reason text;
 begin
   if p_user_id is null then
     raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501';
@@ -73,10 +73,15 @@ begin
       or v_receivable.payment_method is distinct from p_payment_method then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
-    select reason into v_existing_exception_reason
-    from public.fiado_limit_exceptions
-    where user_id=p_user_id and sale_id=v_existing_sale.id;
-    if v_existing_exception_reason is distinct from v_reason then
+    select reason into v_existing_request_reason
+    from public.financial_audit_events
+    where user_id=p_user_id
+      and entity_type='sale'
+      and entity_id=v_existing_sale.id
+      and event_type='fiado_created'
+    order by created_at desc
+    limit 1;
+    if v_existing_request_reason is distinct from v_reason then
       raise exception 'IDEMPOTENCY_KEY_REUSED' using errcode='23505';
     end if;
     select coalesce(open_balance,0) into v_open_balance
