@@ -39,6 +39,9 @@ const LazyPerFinanceRecovery = React.lazy(() =>
 const LazyFiadoRecoveryPanel = React.lazy(() =>
   import('./components/FiadoRecoveryPanel').then((module) => ({ default: module.FiadoRecoveryPanel }))
 );
+const LazyFinancialRadarPanel = React.lazy(() =>
+  import('./components/FinancialRadarPanel').then((module) => ({ default: module.FinancialRadarPanel }))
+);
 const LazyFieldVoiceAndClearBar = React.lazy(() =>
   import('./components/VoiceFieldControls').then((module) => ({ default: module.FieldVoiceAndClearBar }))
 );
@@ -2778,6 +2781,12 @@ export default function App() {
             {authUserId && cloudReadyUserId === authUserId && (
               <React.Suspense fallback={<div role="status" className="sr-only">Carregando recuperação de fiado…</div>}>
                 <LazyFiadoRecoveryPanel key={authUserId} userId={authUserId} />
+              </React.Suspense>
+            )}
+
+            {authUserId && cloudReadyUserId === authUserId && (
+              <React.Suspense fallback={<div role="status" className="sr-only">Carregando Radar de Recebimentos…</div>}>
+                <LazyFinancialRadarPanel key={authUserId + ':radar'} userId={authUserId} />
               </React.Suspense>
             )}
 
