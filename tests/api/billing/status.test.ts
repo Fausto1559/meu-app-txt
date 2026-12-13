@@ -86,7 +86,7 @@ describe('GET /api/billing/status', () => {
     vi.stubEnv('COPILOT_LEGAL_SUPPORT_CONTACT', 'suporte@example.com');
     mockGetAuthenticatedUser.mockClear();
 
-    const req = { method: 'GET', url: '/api/billing/status?public=legal-profile', headers: {} } as any;
+    const req = { method: 'GET', headers: {}, query: { public: 'legal-profile' } } as any;
     const res = createResponse();
     await handler(req, res);
 
