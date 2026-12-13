@@ -871,8 +871,9 @@ export function parsePortugueseVoiceCommand(
   transcript: string,
   defaultType: TransactionType,
   todayISO: string
-): Omit<FinancialRecord, 'id'> {
+): Omit<FinancialRecord, 'id'> | null {
   const clean = transcript.trim();
+  if (!clean) return null;
   const lower = clean.toLowerCase();
 
   // 1. Detect transaction type (vendas, receber, pagar)
@@ -916,9 +917,7 @@ export function parsePortugueseVoiceCommand(
       }
     }
   }
-  if (grossAmount <= 0) {
-    grossAmount = 150.0;
-  }
+  if (grossAmount <= 0) return null;
 
   // 3. Detect payment method
   let paymentMethod: PaymentMethod = 'pix';
