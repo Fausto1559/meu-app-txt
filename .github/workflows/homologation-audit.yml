@@ -106,7 +106,7 @@ jobs:
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-bootstrap.sql"
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < docs/proposals/COPILOTO_FINANCEIRO_SCHEMA_PROPOSAL_2026-12-12.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261213134900_create_financial_recovery_foundation.sql
 
           cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
           insert into public.customers(id,user_id,name) values
