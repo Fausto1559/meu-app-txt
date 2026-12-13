@@ -12,8 +12,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  const publicRoute = new URL(req.url || '/', 'http://localhost').searchParams.get('public');
-  if (req.method === 'GET' && publicRoute === 'legal-profile') {
+  const query = (req as VercelRequest & {
+    query?: Record<string, string | string[] | undefined>;
+  }).query;
+  const publicRoute = query?.public;
+  if (req.method === 'GET' && (publicRoute === 'legal-profile' || (Array.isArray(publicRoute) && publicRoute.includes('legal-profile')))) {
     const supplier = getLegalSupplierProfile();
     if (!supplier.ready || !supplier.profile) {
       return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
