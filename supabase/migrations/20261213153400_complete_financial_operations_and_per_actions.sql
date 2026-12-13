@@ -445,8 +445,8 @@ begin
   select * into v_before from public.per_actions where id=p_action_id and user_id=p_user_id for update;
   if not found then raise exception 'PER_ACTION_NOT_FOUND' using errcode='P0002'; end if;
   if p_status='completed' and not exists (
-    select 1 from public.per_occurrence_results r
-     where r.user_id=p_user_id and r.occurrence_id=v_before.occurrence_id and r.action_id=p_action_id
+    select 1 from public.per_occurrences o
+     where o.id=v_before.occurrence_id and o.user_id=p_user_id and o.status='resolved'
   ) then
     raise exception 'PER_ACTION_RESULT_REQUIRED' using errcode='P0001';
   end if;
@@ -544,7 +544,10 @@ begin
     jsonb_build_object('result_id',v_row.id,'action_id',p_action_id,'result_type',p_result_type,'amount',p_amount,'evidence_file_id',p_evidence_file_id));
 
   if p_action_id is not null then
-    update public.per_actions set status='completed',updated_at=now()
+    update public.per_actions set
+      status=case when v_total>=coalesce(v_occurrence.estimated_amount,-1) and v_occurrence.estimated_amount is not null
+        then 'completed' else 'waiting_confirmation' end,
+      updated_at=now()
     where id=p_action_id and user_id=p_user_id;
   end if;
 
