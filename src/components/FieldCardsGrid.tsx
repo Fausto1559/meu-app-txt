@@ -99,10 +99,12 @@ const SingleFieldPanel: React.FC<SingleFieldPanelProps> = ({
         if (transcript) {
           setQuickCommand(transcript);
           const parsed = parsePortugueseVoiceCommand(transcript, field, todayISO);
-          onAddRecord({ ...parsed, type: field });
-          setFeedbackMsg(
-            `Adicionado por voz: ${parsed.title} (${formatBRL(parsed.grossAmount)})`
-          );
+          if (!parsed) {
+            setFeedbackMsg('Não identifiquei um valor. Nenhum lançamento foi salvo; informe o valor para continuar.');
+          } else {
+            onAddRecord({ ...parsed, type: field });
+            setFeedbackMsg(`Adicionado por voz: ${parsed.title} (${formatBRL(parsed.grossAmount)})`);
+          }
         }
         setIsListening(false);
       };
@@ -128,10 +130,12 @@ const SingleFieldPanel: React.FC<SingleFieldPanelProps> = ({
     e.preventDefault();
     if (!quickCommand.trim()) return;
     const parsed = parsePortugueseVoiceCommand(quickCommand, field, todayISO);
+    if (!parsed) {
+      setFeedbackMsg('Informe um valor válido. Nenhum lançamento foi salvo.');
+      return;
+    }
     onAddRecord({ ...parsed, type: field });
-    setFeedbackMsg(
-      `Lançamento adicionado em ${title}: ${formatBRL(parsed.grossAmount)}`
-    );
+    setFeedbackMsg(`Lançamento adicionado em ${title}: ${formatBRL(parsed.grossAmount)}`);
     setQuickCommand('');
   };
 
