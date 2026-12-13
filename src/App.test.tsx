@@ -150,6 +150,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
     await waitForAppReady();
+
+    expect(screen.getByTestId('billing-summary')).toBeVisible();
+    expect(screen.getByTestId('billing-active-plan')).toHaveTextContent('Plano Ativo: Essencial Básico');
+    expect(screen.getByTestId('billing-subscription-status')).toHaveTextContent('Assinatura: Ativa');
+    expect(screen.getByTestId('billing-payment-status')).toHaveTextContent('Cobrança: Recebida');
+    expect(screen.getByTestId('billing-original-trial')).toHaveTextContent('Período gratuito original: restam 10 dias');
+
     fireEvent.click(screen.getByRole('button', { name: /Planos e contratação/i }));
 
     expect(await screen.findByText('Assinatura ativa nesta conta')).toBeInTheDocument();
