@@ -791,7 +791,7 @@ begin
     perform 1 from public.receivable_balances
      where receivable_id=v_before.receivable_id
        and user_id=p_user_id
-       and confirmed_gross_received>=v_before.promised_amount;
+       and open_balance<=0;
     if not found then raise exception 'PROMISE_NOT_FULFILLED_BY_RECEIPT' using errcode='P0001'; end if;
   end if;
   update public.payment_promises set status=p_status,notes=coalesce(nullif(btrim(coalesce(p_notes,'')),''),notes),updated_at=now()
@@ -845,6 +845,7 @@ declare
   v_receivable_id uuid;
   v_promise record;
   v_received numeric(14,2);
+  v_open_balance numeric(14,2);
   v_next_status text;
 begin
   if tg_table_name='receivable_payments' then
@@ -856,10 +857,12 @@ begin
   end if;
   if v_receivable_id is null then return new; end if;
 
-  select coalesce(confirmed_gross_received,0) into v_received
+  select coalesce(confirmed_gross_received,0),coalesce(open_balance,0)
+    into v_received,v_open_balance
     from public.receivable_balances
    where receivable_id=v_receivable_id and user_id=new.user_id;
   v_received:=coalesce(v_received,0);
+  v_open_balance:=coalesce(v_open_balance,0);
 
   for v_promise in
     select id,promised_amount,promised_date,status
@@ -869,8 +872,11 @@ begin
      for update
   loop
     v_next_status:=case
-      when v_received>=v_promise.promised_amount then 'fulfilled'
-      when v_promise.promised_date<current_date then 'overdue'
+      -- A promise is marked fulfilled only after the entire receivable is settled.
+      -- Payments are not allocated to individual promises, so partial totals cannot
+      -- safely prove which commitment was met.
+      when v_open_balance<=0 then 'fulfilled'
+      when v_promise.promised_date<timezone('America/Sao_Paulo',now())::date then 'overdue'
       else 'registered'
     end;
     if v_next_status is distinct from v_promise.status then
@@ -881,7 +887,7 @@ begin
       ) values(
         new.user_id,new.user_id,'payment_promise',v_promise.id,'promise_auto_reconciled',
         jsonb_build_object('status',v_promise.status),
-        jsonb_build_object('status',v_next_status,'confirmed_gross_received',v_received)
+        jsonb_build_object('status',v_next_status,'confirmed_gross_received',v_received,'open_balance',v_open_balance)
       );
     end if;
   end loop;
