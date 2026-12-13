@@ -109,6 +109,9 @@ jobs:
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < supabase/migrations/20261213134900_create_financial_recovery_foundation.sql
 
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261213143500_harden_finance_idempotency.sql
+
           cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
           insert into public.customers(id,user_id,name) values
             ('a1000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Cliente A'),
@@ -190,6 +193,130 @@ jobs:
           set role service_role;
           select public.schema_test_assert((select count(*)=2 from public.customers),'service_role bypass and grants');
           reset role;
+
+          -- Execute the actual service-role RPCs, including idempotent retries and limit enforcement.
+          cat > "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql" <<'SQL'
+          begin;
+          set local role service_role;
+          do $
+          declare
+            v_user uuid := '10000000-0000-4000-8000-000000000001';
+            v_customer jsonb;
+            v_sale jsonb;
+            v_sale_retry jsonb;
+            v_payment jsonb;
+            v_customer_id uuid;
+            v_receivable_id uuid;
+            v_received_at timestamptz := '2026-12-13 12:00:00+00';
+            v_error_seen boolean;
+          begin
+            update public.per_user_settings
+              set fiado_global_limit=300,
+                  fiado_alert_threshold_percent=80,
+                  fiado_limit_policy='require_confirmation'
+              where user_id=v_user;
+
+            v_customer := public.finance_create_customer(
+              v_user,'Cliente RPC Homologação',null,null,200,80
+            );
+            v_customer_id := (v_customer->>'id')::uuid;
+
+            v_sale := public.finance_create_fiado_sale(
+              v_user,v_customer_id,'Venda RPC 100',100,current_date+7,'pix',
+              'rpc-sale-key-0001',null
+            );
+            v_receivable_id := (v_sale->>'receivable_id')::uuid;
+            perform public.schema_test_assert(
+              (v_sale->>'open_balance')::numeric=100,
+              'RPC fiado sale creates receivable'
+            );
+
+            v_sale_retry := public.finance_create_fiado_sale(
+              v_user,v_customer_id,'Venda RPC 100',100,current_date+7,'pix',
+              'rpc-sale-key-0001',null
+            );
+            perform public.schema_test_assert(
+              (v_sale_retry->>'idempotent')::boolean=true
+              and (v_sale_retry->>'sale_id')=(v_sale->>'sale_id'),
+              'fiado idempotent replay returns original sale'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_create_fiado_sale(
+                v_user,v_customer_id,'Venda RPC 100',100,current_date+8,'pix',
+                'rpc-sale-key-0001',null
+              );
+            exception when unique_violation then v_error_seen := true;
+            end;
+            perform public.schema_test_assert(v_error_seen,'same sale key cannot change due date');
+
+            v_payment := public.finance_confirm_receivable_payment(
+              v_user,v_receivable_id,40,0,v_received_at,'pix',
+              'rpc-payment-key-01',null
+            );
+            perform public.schema_test_assert(
+              (v_payment->>'open_balance')::numeric=60
+              and v_payment->>'balance_status'='partially_paid',
+              'first partial payment leaves correct open balance'
+            );
+
+            v_payment := public.finance_confirm_receivable_payment(
+              v_user,v_receivable_id,60,0,v_received_at,'dinheiro',
+              'rpc-payment-key-02','segunda parcela'
+            );
+            perform public.schema_test_assert(
+              (v_payment->>'open_balance')::numeric=0
+              and v_payment->>'balance_status'='settled',
+              'second partial payment settles receivable'
+            );
+
+            v_payment := public.finance_confirm_receivable_payment(
+              v_user,v_receivable_id,60,0,v_received_at,'dinheiro',
+              'rpc-payment-key-02','segunda parcela'
+            );
+            perform public.schema_test_assert(
+              (v_payment->>'idempotent')::boolean=true,
+              'payment idempotent replay returns original payment'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_confirm_receivable_payment(
+                v_user,v_receivable_id,60,0,v_received_at,'pix',
+                'rpc-payment-key-02','segunda parcela'
+              );
+            exception when unique_violation then v_error_seen := true;
+            end;
+            perform public.schema_test_assert(v_error_seen,'same payment key cannot change method');
+
+            v_error_seen := false;
+            begin
+              perform public.finance_create_fiado_sale(
+                v_user,v_customer_id,'Venda acima do limite',201,current_date+7,'pix',
+                'rpc-sale-key-0002',null
+              );
+            exception when raise_exception then
+              if sqlerrm='FIADO_LIMIT_CONFIRMATION_REQUIRED' then v_error_seen := true; else raise; end if;
+            end;
+            perform public.schema_test_assert(v_error_seen,'fiado limit requires explicit authorization');
+
+            v_sale := public.finance_create_fiado_sale(
+              v_user,v_customer_id,'Venda com exceção',201,current_date+7,'pix',
+              'rpc-sale-key-0003','Autorizado no teste com justificativa'
+            );
+            perform public.schema_test_assert(
+              (v_sale->>'limit_exceeded')::boolean=true,
+              'authorized exception records limit breach'
+            );
+          end
+          $;
+          reset role;
+          rollback;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \\
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql"
 
           -- Customer mismatch is rejected even when the composite FK would skip NULLs.
           select public.schema_test_rejected(
