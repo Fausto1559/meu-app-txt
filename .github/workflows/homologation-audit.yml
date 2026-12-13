@@ -1,4 +1,5 @@
 name: Homologation audit and build
+# Re-run PostgreSQL validation after deduplicating the P127 financial migration.
 
 on:
   push:
