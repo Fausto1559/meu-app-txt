@@ -98,7 +98,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   const globalAlert = snapshot?.settings.fiado_alert_threshold_percent;
   const globalWarning = configuredGlobalLimit > 0 && (
     snapshot!.globalExposure >= configuredGlobalLimit ||
-    (globalAlert != null && snapshot!.globalExposure / configuredGlobalLimit * 100 >= Number(globalAlert)
+    (globalAlert != null && snapshot!.globalExposure / configuredGlobalLimit * 100 >= Number(globalAlert))
   );
 
   const runAction = async (action: string, fields: Record<string, unknown>, success: string): Promise<boolean> => {
