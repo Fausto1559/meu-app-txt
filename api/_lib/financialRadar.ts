@@ -154,7 +154,7 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     supabase.from('payment_promises').select('id,receivable_id,customer_id,promised_amount,promised_date,status,source_channel,notes,created_at').eq('user_id',userId).order('promised_date').limit(500),
     supabase.from('collection_schedules').select('id,receivable_id,customer_id,scheduled_at,channel,message_preview,status,created_at').eq('user_id',userId).order('scheduled_at').limit(500),
     supabase.from('per_occurrences').select('id,category,title,source_type,source_id,estimated_amount,confirmed_amount,status,certainty,limitations,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(500),
-    supabase.from('per_actions').select('id,occurrence_id,title,description,responsible_user_id,due_at,status,next_step,created_at,updated_at').eq('user_id',userId).order('due_at').limit(500),
+    supabase.from('per_actions').select('id,occurrence_id,title,description,responsible_user_id,responsible_label,due_at,status,next_step,created_at,updated_at').eq('user_id',userId).order('due_at').limit(500),
     supabase.from('per_occurrence_results').select('id,occurrence_id,action_id,result_type,amount,confirmed_at,evidence_file_id,confirmation_notes').eq('user_id',userId).order('confirmed_at',{ascending:false}).limit(1000),
   ]);
   const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res];
@@ -247,10 +247,21 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
     const idempotencyKey=key(body.idempotencyKey);
     if(!CATEGORIES.some(item=>item.key===category)||!title||!actionTitle||!idempotencyKey||idempotencyKey.length<8||(body.estimatedAmount!=null&&body.estimatedAmount!==''&&estimate===null)||(body.dueAt&&dueAt===null)){fail(res,400,'Confira categoria, ocorrência, ação e dados opcionais.');return true;}
     rpcName='finance_create_per_action';args={p_user_id:userId,p_category:category,p_source_type:textValue(body.sourceType,40),p_source_id:textValue(body.sourceId,64),p_title:title,p_limitation:textValue(body.limitation,500),p_estimated_amount:estimate,p_action_title:actionTitle,p_action_description:textValue(body.description,1000),p_due_at:dueAt,p_next_step:textValue(body.nextStep,500),p_idempotency_key:idempotencyKey};
-  }else if(action==='finance_update_per_action'){
+  }else if(action==='finance_update_per_action_with_responsible'){
     const actionId=textValue(body.actionId,64),status=textValue(body.status,32),dueAt=body.dueAt==null||body.dueAt===''?null:(typeof body.dueAt==='string'&&Number.isFinite(Date.parse(body.dueAt))?new Date(body.dueAt).toISOString():null);
     if(!actionId||!['to_do','in_progress','waiting_third_party','waiting_confirmation','completed','canceled','not_executable'].includes(status||'')||(body.dueAt&&dueAt===null)){fail(res,400,'Confira ação, situação e prazo.');return true;}
     rpcName='finance_update_per_action';args={p_user_id:userId,p_action_id:actionId,p_status:status,p_due_at:dueAt,p_next_step:textValue(body.nextStep,500)};
+    const actionId=textValue(body.actionId,64),status=textValue(body.status,32);
+    const dueAt=body.dueAt==null||body.dueAt===''?null:(typeof body.dueAt==='string'&&Number.isFinite(Date.parse(body.dueAt))?new Date(body.dueAt).toISOString():null);
+    const rawResponsible=body.responsibleLabel==null?'':String(body.responsibleLabel);
+    const responsibleLabel=rawResponsible.trim();
+    if(!actionId||!['to_do','in_progress','waiting_third_party','waiting_confirmation','completed','canceled','not_executable'].includes(status||'')||
+       (body.dueAt&&dueAt===null)||responsibleLabel.length>120){
+      fail(res,400,'Confira ação, situação, prazo e responsável (até 120 caracteres).');return true;
+    }
+    rpcName='finance_update_per_action_with_responsible';
+    args={p_user_id:userId,p_action_id:actionId,p_status:status,p_due_at:dueAt,
+      p_next_step:textValue(body.nextStep,500),p_responsible_label:responsibleLabel||null};
   }else if(action==='finance_record_per_result'){
     const occurrenceId=textValue(body.occurrenceId,64),actionId=body.actionId==null||body.actionId===''?null:textValue(body.actionId,64);
     const resultType=textValue(body.resultType,40),amount=body.amount==null||body.amount===''?null:money(body.amount,true),evidenceId=body.evidenceFileId==null||body.evidenceFileId===''?null:textValue(body.evidenceFileId,64),idempotencyKey=key(body.idempotencyKey);
