@@ -141,7 +141,7 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261213162525_complete_financial_operations_and_per_actions.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261213170000_allow_owner_cleanup_of_private_evidence.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214091548_allow_owner_cleanup_of_private_evidence.sql
 
           cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
           insert into public.customers(id,user_id,name) values
