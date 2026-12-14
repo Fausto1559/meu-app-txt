@@ -129,6 +129,43 @@ begin
   evidence_note=excluded.evidence_note,
   updated_at=now()
  returning * into v_row;
+
+ -- Re-evaluate prior operations when a contract is first entered or corrected.
+ -- Statement facts remain immutable; only the contractual comparison changes.
+ with evaluated as (
+  select o.id,
+   c.id as contract_id,
+   c.contracted_rate_percent,
+   case when c.id is null then null
+    else round(o.gross_amount*c.contracted_rate_percent/100+c.fixed_fee_amount,2) end as expected_fee
+  from public.card_statement_operations o
+  left join lateral (
+   select rate.id,rate.contracted_rate_percent,rate.fixed_fee_amount
+   from public.card_machine_contract_rates rate
+   where rate.user_id=o.user_id
+    and lower(rate.machine_key)=lower(o.machine_name)
+    and rate.payment_method=o.payment_method
+    and rate.installment_count=o.installment_count
+    and rate.valid_from<=o.transaction_date
+    and (rate.valid_until is null or rate.valid_until>=o.transaction_date)
+   order by rate.valid_from desc,rate.created_at desc,rate.id desc
+   limit 1
+  ) c on true
+  where o.user_id=p_user_id
+ )
+ update public.card_statement_operations o
+ set contract_rate_id=e.contract_id,
+  contracted_rate_percent=e.contracted_rate_percent,
+  expected_fee_amount=e.expected_fee,
+  fee_difference=case when e.contract_id is null then null
+   else round(o.fee_amount-e.expected_fee,2) end,
+  comparison_status=case when e.contract_id is null then 'contract_missing'
+   when abs(round(o.fee_amount-e.expected_fee,2))<=0.01 then 'within_contract'
+   when round(o.fee_amount-e.expected_fee,2)>0.01 then 'overcharged'
+   else 'below_contract' end
+ from evaluated e
+ where e.id=o.id;
+
  return jsonb_build_object('contract_rate_id',v_row.id,'machine_key',v_row.machine_key,
   'payment_method',v_row.payment_method,'installment_count',v_row.installment_count,
   'contracted_rate_percent',v_row.contracted_rate_percent,'valid_from',v_row.valid_from);
