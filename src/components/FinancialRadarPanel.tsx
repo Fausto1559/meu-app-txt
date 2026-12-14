@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
+import { parseBankStatementFile } from '../utils/bankStatementParser';
 
 type AnyRow = Record<string, any>;
 type RadarSnapshot = {
@@ -20,6 +21,8 @@ type RadarSnapshot = {
   promises: AnyRow[];
   schedules: AnyRow[];
   machines: AnyRow[];
+  bankStatementImports: AnyRow[];
+  bankStatementLines: AnyRow[];
   proven: {
     recovered: number;
     confirmedSavings: number;
@@ -188,6 +191,58 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
   const overdueReceivables = useMemo(() => snapshot?.receivables.filter((row) =>
     row.status === 'open' && row.due_date < (snapshot.today || todayLocal()) && Number(row.balance?.open_balance || 0) > 0
   ) || [], [snapshot]);
+
+  const importBankStatement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    const file=data.get('statement') as File|null;
+    if(!file||file.size===0){setError('Selecione um extrato CSV ou OFX.');return;}
+    try{
+      if(file.size>2*1024*1024)throw new Error('O extrato deve ter até 2 MB.');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      const preview=parseBankStatementFile(file.name,content,file.size);
+      let binary='';
+      for(let offset=0;offset<bytes.length;offset+=0x8000){
+        binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+      }
+      const contentBase64=btoa(binary);
+      const ok=await runAction('finance_import_bank_statement',{
+        fileName:file.name,
+        fileSize:file.size,
+        contentBase64,
+      },`Extrato importado: ${preview.lines.length} lançamento(s) lido(s). Revise antes de conciliar.`);
+      if(ok)form.reset();
+    }catch(cause){
+      setError(cause instanceof Error?cause.message:'Não foi possível ler o extrato.');
+    }
+  };
+
+  const reconcileStatementLine = async (event: React.FormEvent<HTMLFormElement>,line:AnyRow) => {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    const targetId=String(data.get('targetId')||'');
+    const targetType=line.direction==='credit'?'receivable':'expense';
+    const grossAmountReceived=String(data.get('grossAmountReceived')||line.amount);
+    const feeWithheld=String(data.get('feeWithheld')||'0');
+    if(!targetId){setError('Selecione o recebível ou a despesa correspondente.');return;}
+    const ok=await runAction('finance_reconcile_bank_statement_line',{
+      lineId:line.id,targetType,targetId,
+      grossAmountReceived:targetType==='receivable'?grossAmountReceived:null,
+      feeWithheld:targetType==='receivable'?feeWithheld:'0',
+    },'Lançamento conciliado e pagamento financeiro registrado.');
+    if(ok)form.reset();
+  };
+
+  const ignoreStatementLine = async (line:AnyRow) => {
+    const reason=window.prompt('Informe por que este lançamento do extrato será ignorado:');
+    if(!reason?.trim())return;
+    await runAction('finance_ignore_bank_statement_line',{
+      lineId:line.id,reason:reason.trim(),
+    },'Lançamento ignorado com justificativa.');
+  };
 
   const createExpectedReceivable = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -506,6 +561,61 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
             <button className={buttonClass} disabled={busy}>Salvar despesa</button>
           </form>
         </div>
+
+        <section data-testid="bank-statement-reconciliation" className="space-y-3 rounded-xl border border-sky-500/20 bg-[#0b1120] p-3">
+          <div>
+            <h3 className="text-sm font-bold text-white">Importar extrato bancário · CSV ou OFX</h3>
+            <p className="mt-1 text-[10px] text-slate-400">Até 2 MB e 1.000 lançamentos. O arquivo é processado no servidor; duplicidades são identificadas. Nada é lançado automaticamente.</p>
+          </div>
+          <form className="flex flex-wrap items-end gap-2" onSubmit={importBankStatement}>
+            <label className={labelClass + ' min-w-[220px] flex-1'}>Arquivo do extrato<input name="statement" className={inputClass} type="file" accept=".csv,.ofx,text/csv,application/x-ofx" required/></label>
+            <button className={buttonClass} disabled={busy || loading}>Importar para revisão</button>
+          </form>
+          {snapshot.bankStatementImports?.length>0 && (
+            <div className="space-y-1 border-t border-[#263653] pt-2">
+              <p className="text-[11px] font-bold text-slate-300">Importações recentes</p>
+              {snapshot.bankStatementImports.slice(0,5).map((item:AnyRow)=>(
+                <p key={item.id} className="text-[10px] text-slate-400">{item.file_name} · {item.source_format.toUpperCase()} · {item.rows_inserted} novo(s) · {item.duplicates_count} duplicado(s) · {formatShortDateBR(String(item.imported_at).slice(0,10))}</p>
+              ))}
+            </div>
+          )}
+          {snapshot.bankStatementLines?.length>0 ? (
+            <div className="space-y-2 border-t border-[#263653] pt-2">
+              <p className="text-[11px] font-bold text-slate-300">Lançamentos do extrato · revisão manual</p>
+              {snapshot.bankStatementLines.map((line:AnyRow)=>(
+                <article key={line.id} className="rounded-lg border border-[#263653] bg-[#101a2d] p-3 space-y-2">
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-white">{line.description}</p>
+                      <p className="text-[10px] text-slate-400">{formatShortDateBR(line.transaction_date)} · {line.direction==='credit'?'Crédito / entrada':'Débito / saída'}{line.external_reference?' · '+line.external_reference:''}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-extrabold text-white">{moneyText(line.amount)}</p>
+                      <p className="text-[10px] text-slate-400">{line.status==='pending'?'Pendente':line.status==='matched'?'Conciliado':'Ignorado'}</p>
+                    </div>
+                  </div>
+                  {line.status==='pending' && (
+                    <form className="grid grid-cols-1 md:grid-cols-4 gap-2" onSubmit={(event)=>void reconcileStatementLine(event,line)}>
+                      {line.direction==='credit'?(
+                        <>
+                          <label className={labelClass}>Recebível<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione o recebível</option>{snapshot.receivables.filter((item:AnyRow)=>item.status==='open'&&Number(item.balance?.open_balance||0)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.customer?.name||item.payer_label||'Pagador'} · {item.origin_description} · saldo {moneyText(item.balance?.open_balance)}</option>)}</select></label>
+                          <label className={labelClass}>Bruto recebido (R$)<input name="grossAmountReceived" className={inputClass} type="number" required min="0.01" step="0.01" defaultValue={String(line.amount)}/></label>
+                          <label className={labelClass}>Taxa retida (R$)<input name="feeWithheld" className={inputClass} type="number" min="0" step="0.01" defaultValue="0"/></label>
+                        </>
+                      ):(
+                        <label className={labelClass}>Despesa<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione a despesa</option>{snapshot.expenses.filter((item:AnyRow)=>Number(item.balance?.open_balance??item.amount)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.description} · saldo {moneyText(item.balance?.open_balance??item.amount)}</option>)}</select></label>
+                      )}
+                      <div className="flex items-end"><button className={buttonClass} disabled={busy}>Conciliar lançamento</button></div>
+                    </form>
+                  )}
+                  {line.status==='matched' && <p className="text-[10px] text-emerald-200">Conciliado · bruto {moneyText(line.matched_gross_amount)} · taxa {moneyText(line.matched_fee_withheld)} · líquido {moneyText(line.amount)}</p>}
+                  {line.status==='ignored' && <p className="text-[10px] text-slate-400">Ignorado · {line.ignored_reason}</p>}
+                  {line.status==='pending' && <div className="flex justify-end"><button type="button" className={secondaryButtonClass} disabled={busy} onClick={()=>void ignoreStatementLine(line)}>Ignorar com justificativa</button></div>}
+                </article>
+              ))}
+            </div>
+          ) : <p className="text-[10px] text-slate-400">Nenhum lançamento importado. Importe um extrato para revisar e conciliar manualmente.</p>}
+        </section>
 
         <section className="space-y-2">
           <div className="flex flex-wrap justify-between gap-2"><h3 className="text-sm font-bold text-white">Recebíveis · previsto versus confirmado</h3><span className="text-[10px] text-slate-500">{snapshot.receivables.length} registro(s) · {overdueReceivables.length} vencido(s)</span></div>
