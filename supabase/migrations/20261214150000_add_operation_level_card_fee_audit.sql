@@ -74,6 +74,11 @@ create index if not exists card_statement_operations_user_date_idx
   on public.card_statement_operations(user_id,transaction_date desc);
 create index if not exists card_statement_operations_contract_idx
   on public.card_statement_operations(user_id,comparison_status,transaction_date desc);
+create index if not exists card_statement_operations_import_fk_idx
+  on public.card_statement_operations(import_id,user_id);
+create index if not exists card_statement_operations_contract_rate_fk_idx
+  on public.card_statement_operations(contract_rate_id,user_id)
+  where contract_rate_id is not null;
 
 alter table public.card_machine_contract_rates enable row level security;
 alter table public.card_statement_imports enable row level security;
