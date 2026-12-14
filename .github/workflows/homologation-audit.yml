@@ -147,7 +147,7 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214095852_remove_duplicate_reversal_idempotency_indexes.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261214103902_add_missing_financial_fk_indexes.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214105113_add_missing_financial_fk_indexes.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
