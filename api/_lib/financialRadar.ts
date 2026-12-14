@@ -184,7 +184,7 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
   const fees=balances.reduce((s:number,row:any)=>s+Number(row.confirmed_fees_withheld||0),0);
   const open=receivableItems.reduce((s:number,row:any)=>s+Math.max(0,Number(row.balance.open_balance)||0),0);
   const openExpenses=expenseBalances.reduce((s:number,row:any)=>s+Math.max(0,Number(row.open_balance)||0),0);
-  const financialResults=results.filter((row:any)=>row.result_type!=='non_financial');
+  const financialResults=results.filter((row:any)=>row.result_type!=='non_financial' && Boolean(row.evidence_file_id));
   const sumType=(type:string)=>financialResults.filter((row:any)=>row.result_type===type).reduce((s:number,row:any)=>s+Number(row.amount||0),0);
   return {
     today:businessToday(),receivables:receivableItems,
