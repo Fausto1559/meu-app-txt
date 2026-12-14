@@ -30,6 +30,15 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
     expect(()=>parseCardStatementCsv('operacoes.csv',noRef,new TextEncoder().encode(noRef).length)).toThrow(/NSU\/referência são obrigatórios/);
   });
 
+  it('requires the actual withheld fee column and never substitutes a contracted rate column', () => {
+    const contractedOnly = [
+      'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa contratada;Valor líquido',
+      '14/12/2026;Stone;NSU-009;Débito;1;100,00;1,39;98,61',
+    ].join('\\n');
+    expect(() => parseCardStatementCsv('operacoes.csv',contractedOnly,new TextEncoder().encode(contractedOnly).length))
+      .toThrow(/taxa efetivamente cobrada\/retida/i);
+  });
+
   it('requires an operation-level CSV, not a bank statement or aggregate settlement', () => {
     expect(()=>parseCardStatementCsv('conta.ofx',csv,csv.length)).toThrow(/Use o CSV/);
     expect(()=>parseCardStatementCsv('operacoes.csv','Data;Valor\n14/12/2026;100',25)).toThrow(/Cabeçalho não reconhecido/);
