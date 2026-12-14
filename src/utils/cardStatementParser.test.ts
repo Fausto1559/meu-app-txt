@@ -41,6 +41,6 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
 
   it('requires an operation-level CSV, not a bank statement or aggregate settlement', () => {
     expect(()=>parseCardStatementCsv('conta.ofx',csv,csv.length)).toThrow(/Use o CSV/);
-    expect(()=>parseCardStatementCsv('operacoes.csv','Data;Valor\n14/12/2026;100',25)).toThrow(/Cabeçalho não reconhecido/);
+    expect(()=>parseCardStatementCsv('operacoes.csv','Data;Valor\n14/12/2026;100',25)).toThrow(/Cabeçalho inválido: inclua a taxa efetivamente cobrada\/retida/i);
   });
 });
