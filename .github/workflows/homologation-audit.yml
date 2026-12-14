@@ -150,6 +150,22 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214105113_add_missing_financial_fk_indexes.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214105413_explicit_deny_client_access_to_api_rate_limits.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if not exists (
+                select 1 from pg_policy
+                where polrelid='public.api_user_rate_limits'::regclass
+                  and polname='api_user_rate_limits_deny_clients'
+              ) then raise exception 'API rate limit client deny policy missing'; end if;
+              if has_table_privilege('authenticated','public.api_user_rate_limits','SELECT')
+                 or has_table_privilege('anon','public.api_user_rate_limits','SELECT') then
+                raise exception 'API rate limit table exposed to client roles';
+              end if;
+            end \$\$;"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
               if to_regclass('public.expense_payment_reversals_idempotency_uidx') is null
                  or to_regclass('public.expense_payment_reversals_user_idempotency_uidx') is not null
