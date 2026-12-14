@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { parseBankStatementFile } from '../utils/bankStatementParser';
+import { parseCardStatementCsv } from '../utils/cardStatementParser';
 
 type AnyRow = Record<string, any>;
 type RadarSnapshot = {
@@ -23,6 +24,9 @@ type RadarSnapshot = {
   machines: AnyRow[];
   bankStatementImports: AnyRow[];
   bankStatementLines: AnyRow[];
+  cardContractRates: AnyRow[];
+  cardStatementImports: AnyRow[];
+  cardStatementOperations: AnyRow[];
   proven: {
     recovered: number;
     confirmedSavings: number;
@@ -221,6 +225,52 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
       if(ok)form.reset();
     }catch(cause){
       setError(cause instanceof Error?cause.message:'Não foi possível ler o extrato.');
+    }
+  };
+
+
+  const saveCardContractRate = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    const ok=await runAction('finance_upsert_card_contract_rate',{
+      machineKey:String(data.get('machineKey')||'').trim(),
+      machineName:String(data.get('machineName')||'').trim(),
+      paymentMethod:String(data.get('paymentMethod')||''),
+      installmentCount:Number(data.get('installmentCount')||1),
+      contractedRatePercent:String(data.get('contractedRatePercent')||''),
+      fixedFeeAmount:String(data.get('fixedFeeAmount')||'0'),
+      validFrom:String(data.get('validFrom')||''),
+      validUntil:String(data.get('validUntil')||'')||null,
+      evidenceNote:String(data.get('evidenceNote')||''),
+    },'Taxa contratada salva com vigência. A próxima importação usará essa condição.');
+    if(ok)form.reset();
+  };
+
+  const importCardStatement = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form=event.currentTarget;
+    const data=new FormData(form);
+    const file=data.get('cardStatement') as File|null;
+    if(!file||file.size===0){setError('Selecione o CSV de operações da maquininha.');return;}
+    try{
+      if(file.size>2*1024*1024)throw new Error('O CSV da maquininha deve ter até 2 MB.');
+      const content=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(new Error('Não foi possível ler o CSV da maquininha.'));
+        reader.onerror=()=>reject(reader.error||new Error('Falha na leitura do CSV da maquininha.'));
+        reader.readAsText(file,'UTF-8');
+      });
+      const bytes=new TextEncoder().encode(content);
+      const operations=parseCardStatementCsv(file.name,content,bytes.length);
+      let binary='';
+      for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
+      const ok=await runAction('finance_import_card_statement',{
+        fileName:file.name,fileSize:file.size,contentBase64:btoa(binary),
+      },'Extrato da maquininha importado: '+operations.length+' operação(ões) analisada(s) individualmente.');
+      if(ok)form.reset();
+    }catch(cause){
+      setError(cause instanceof Error?cause.message:'Não foi possível interpretar o extrato da maquininha.');
     }
   };
 
@@ -566,6 +616,58 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
             <button className={buttonClass} disabled={busy}>Salvar despesa</button>
           </form>
         </div>
+
+
+        <section data-testid="card-fee-audit" className="space-y-3 rounded-xl border border-emerald-500/20 bg-[#0b1120] p-3">
+          <div>
+            <h3 className="text-sm font-bold text-white">Taxas da maquininha · contrato versus operação real</h3>
+            <p className="mt-1 text-[10px] text-slate-400">Sem Open Finance e sem conexão paga. Cadastre a taxa do seu contrato e importe o CSV de operações da adquirente. Cada venda é comparada individualmente com a taxa efetivamente descontada e registrada no extrato.</p>
+          </div>
+          <form className="space-y-2 rounded-lg border border-[#263653] p-3" onSubmit={saveCardContractRate}>
+            <h4 className="text-xs font-bold text-emerald-200">Cadastrar condição contratada</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <label className={labelClass}>Maquininha / adquirente<input name="machineName" className={inputClass} required maxLength={120} placeholder="Ex.: Stone"/></label>
+              <label className={labelClass}>Chave no extrato<input name="machineKey" className={inputClass} required maxLength={120} placeholder="Mesmo nome exibido no CSV"/></label>
+              <label className={labelClass}>Modalidade<select name="paymentMethod" className={inputClass}><option value="debito">Débito</option><option value="credito_vista">Crédito à vista</option><option value="credito_parcelado">Crédito parcelado</option></select></label>
+              <label className={labelClass}>Número de parcelas<input name="installmentCount" className={inputClass} type="number" min="1" max="12" defaultValue="1" required/></label>
+              <label className={labelClass}>Taxa contratada (%)<input name="contractedRatePercent" className={inputClass} type="number" min="0" max="100" step="0.0001" required placeholder="Ex.: 1,39"/></label>
+              <label className={labelClass}>Tarifa fixa por operação (R$)<input name="fixedFeeAmount" className={inputClass} type="number" min="0" step="0.01" defaultValue="0" required/></label>
+              <label className={labelClass}>Vigente desde<input name="validFrom" className={inputClass} type="date" required/></label>
+              <label className={labelClass}>Vigente até<input name="validUntil" className={inputClass} type="date"/></label>
+              <label className={labelClass}>Referência do contrato / observação<input name="evidenceNote" className={inputClass} maxLength={500} placeholder="Ex.: proposta comercial, aditivo ou protocolo"/></label>
+            </div>
+            <p className="text-[10px] text-slate-500">A taxa é registrada por modalidade e parcelas, com vigência. Não use taxas simuladas como se fossem contratuais.</p>
+            <button className={buttonClass} disabled={busy}>Salvar taxa contratada</button>
+          </form>
+          <form className="flex flex-wrap items-end gap-2 border-t border-[#263653] pt-3" onSubmit={importCardStatement}>
+            <label className={labelClass+" min-w-[240px] flex-1"}>CSV de operações da maquininha<input name="cardStatement" className={inputClass} type="file" accept=".csv,text/csv" required/></label>
+            <button className={buttonClass} disabled={busy||loading}>Importar e comparar operação por operação</button>
+          </form>
+          <p className="text-[10px] text-slate-500">Colunas obrigatórias: data, maquininha, NSU/referência, forma, parcelas, bruto, taxa efetivamente cobrada e líquido. Bruto − taxa deve ser igual ao líquido em cada linha.</p>
+          {snapshot.cardContractRates?.length>0&&<div className="border-t border-[#263653] pt-2 space-y-1">
+            <h4 className="text-xs font-bold text-slate-300">Taxas contratuais cadastradas</h4>
+            {snapshot.cardContractRates.map((rate:AnyRow)=><p key={rate.id} className="text-[10px] text-slate-400">{rate.machine_name} · {rate.payment_method} · {rate.installment_count}x · contrato {Number(rate.contracted_rate_percent).toFixed(4)}% + {moneyText(rate.fixed_fee_amount)} · vigência {formatShortDateBR(rate.valid_from)} a {rate.valid_until?formatShortDateBR(rate.valid_until):'atual'}</p>)}
+          </div>}
+          {snapshot.cardStatementImports?.length>0&&<div className="border-t border-[#263653] pt-2 space-y-1">
+            <h4 className="text-xs font-bold text-slate-300">Extratos de adquirentes importados</h4>
+            {snapshot.cardStatementImports.slice(0,5).map((item:AnyRow)=><p key={item.id} className="text-[10px] text-slate-400">{item.file_name} · {item.rows_inserted} operação(ões) nova(s) · {item.duplicates_count} duplicada(s) · {formatShortDateBR(String(item.imported_at).slice(0,10))}</p>)}
+          </div>}
+          {snapshot.cardStatementOperations?.length>0&&<div className="overflow-x-auto border-t border-[#263653] pt-2">
+            <h4 className="mb-2 text-xs font-bold text-slate-300">Auditoria por operação real</h4>
+            <table className="w-full text-left text-[10px] text-slate-300">
+              <thead><tr><th className="p-2">Data / NSU</th><th className="p-2">Máquina</th><th className="p-2">Modalidade</th><th className="p-2">Bruto</th><th className="p-2">Taxa cobrada</th><th className="p-2">Taxa efetiva</th><th className="p-2">Contrato</th><th className="p-2">Diferença</th><th className="p-2">Resultado</th></tr></thead>
+              <tbody>{snapshot.cardStatementOperations.map((op:AnyRow)=><tr key={op.id} className="border-t border-[#263653]">
+                <td className="p-2">{formatShortDateBR(op.transaction_date)}<br/>{op.external_reference}</td>
+                <td className="p-2">{op.machine_name}</td><td className="p-2">{op.payment_method} · {op.installment_count}x</td>
+                <td className="p-2">{moneyText(op.gross_amount)}</td><td className="p-2">{moneyText(op.fee_amount)}</td>
+                <td className="p-2">{Number(op.effective_rate_percent).toFixed(4)}%</td>
+                <td className="p-2">{op.contracted_rate_percent==null?'Não cadastrado':Number(op.contracted_rate_percent).toFixed(4)+'%'}</td>
+                <td className="p-2">{op.fee_difference==null?'—':moneyText(op.fee_difference)}</td>
+                <td className="p-2">{op.comparison_status==='overcharged'?'Acima do contrato':op.comparison_status==='within_contract'?'Conforme':op.comparison_status==='below_contract'?'Abaixo do contrato':'Contrato ausente'}</td>
+              </tr>)}</tbody>
+            </table>
+          </div>}
+        </section>
 
         <section data-testid="bank-statement-reconciliation" className="space-y-3 rounded-xl border border-sky-500/20 bg-[#0b1120] p-3">
           <div>
