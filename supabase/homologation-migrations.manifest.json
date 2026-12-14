@@ -158,6 +158,11 @@
       "version": "20261214091548",
       "name": "allow_owner_cleanup_of_private_evidence",
       "filename": "20261214091548_allow_owner_cleanup_of_private_evidence.sql"
+    },
+    {
+      "version": "20261214095500",
+      "name": "remove_duplicate_reversal_idempotency_indexes",
+      "filename": "20261214095500_remove_duplicate_reversal_idempotency_indexes.sql"
     }
   ]
 }
