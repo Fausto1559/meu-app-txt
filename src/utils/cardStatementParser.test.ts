@@ -39,6 +39,15 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
       .toThrow(/taxa efetivamente cobrada\/retida/i);
   });
 
+  it('rejects percentage-only fee columns even when a sample row could reconcile by coincidence', () => {
+    const percentageOnly = [
+      'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa efetiva (%);Valor líquido',
+      '14/12/2026;Stone;NSU-010;Débito;1;100,00;2,39;97,61',
+    ].join('\\n');
+    expect(() => parseCardStatementCsv('operacoes.csv',percentageOnly,new TextEncoder().encode(percentageOnly).length))
+      .toThrow(/percentual, não valor monetário/i);
+  });
+
   it('requires an operation-level CSV, not a bank statement or aggregate settlement', () => {
     expect(()=>parseCardStatementCsv('conta.ofx',csv,csv.length)).toThrow(/Use o CSV/);
     expect(()=>parseCardStatementCsv('operacoes.csv','Data;Valor\n14/12/2026;100',25)).toThrow(/Cabeçalho inválido: inclua a taxa efetivamente cobrada\/retida/i);
