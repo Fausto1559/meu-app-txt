@@ -116,6 +116,7 @@ describe('financial Radar API tenant access', () => {
           neq: vi.fn(() => builder),
           order: vi.fn(() => builder),
           limit: vi.fn(() => builder),
+          range: vi.fn(async () => ({ data: [], error: null })),
           is: vi.fn(() => builder),
           in: vi.fn(() => builder),
           maybeSingle: vi.fn(async () => ({ data: null, error: null })),
