@@ -85,13 +85,13 @@ export function parseCardStatementCsv(fileName: string, content: string, sizeByt
     method:col(['forma','formapagamento','modalidade','tipopagamento','paymentmethod']),
     installments:col(['parcelas','numeroparcelas','installments']),
     gross:col(['valorbruto','bruto','venda','valordavenda','grossamount']),
-    fee:col(['taxacobrada','valortaxacobrada','taxaretida','valortaxaretida','valorretido','valordesconto','valordescontado','valormdr','mdrvalor','fee','feeamount','valorfee']),
+    fee:col(['taxacobrada','valortaxacobrada','taxaretida','valortaxaretida','valorretido','valordesconto','valordescontado','valortaxaefetiva','valormdr','mdrvalor','fee','feeamount','valorfee']),
     net:col(['valorliquido','liquido','valorpago','netamount','creditado']),
   };
   if (ix.fee < 0) {
     throw new Error('Cabeçalho inválido: inclua a taxa efetivamente cobrada/retida em cada operação (MDR/fee), não apenas a taxa contratada.');
   }
-  if (/[％%]|\\b(?:percent(?:ual)?|pct)\\b/i.test(rawHeaders[ix.fee])) {
+  if (/[％%]|(^|[^a-z])(percent(?:ual)?|pct)($|[^a-z])/i.test(rawHeaders[ix.fee])) {
     throw new Error('A coluna selecionada informa percentual, não valor monetário. Inclua o valor em reais efetivamente retido em cada operação.');
   }
   if ([ix.date,ix.machine,ix.ref,ix.method,ix.installments,ix.gross,ix.net].some(x=>x<0)) {
