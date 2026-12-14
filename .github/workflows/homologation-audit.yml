@@ -156,6 +156,28 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214110327_explicit_deny_client_access_to_api_rate_limits.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214120032_add_per_action_responsible_label.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if not exists (
+                select 1 from information_schema.columns
+                where table_schema='public' and table_name='per_actions'
+                  and column_name='responsible_label' and data_type='text'
+              ) then raise exception 'per_actions responsible_label missing'; end if;
+              if not has_function_privilege('service_role',
+                'public.finance_update_per_action_with_responsible(uuid,uuid,text,timestamp with time zone,text,text)',
+                'EXECUTE') then
+                raise exception 'responsible label RPC not granted to service_role';
+              end if;
+              if has_function_privilege('authenticated',
+                'public.finance_update_per_action_with_responsible(uuid,uuid,text,timestamp with time zone,text,text)',
+                'EXECUTE') then
+                raise exception 'responsible label RPC exposed to authenticated';
+              end if;
+            end \$\$;"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
               if not exists (
                 select 1 from pg_policy
