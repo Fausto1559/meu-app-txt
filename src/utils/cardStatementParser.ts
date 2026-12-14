@@ -31,19 +31,29 @@ function date(value: string): string {
 }
 
 function money(value: string): number {
-  let raw = value.trim().replace(/\s/g,'').replace(/R\$/gi,'').replace(/BRL/gi,'');
+  let raw = value.trim().replace(/\\s/g,'').replace(/R\\$/gi,'').replace(/BRL/gi,'');
   if (!raw) throw new Error('Valor monetário ausente no extrato da maquininha.');
   let negative = false;
-  if (/^\(.*\)$/.test(raw)) { negative = true; raw = raw.slice(1,-1); }
-  raw = raw.replace(/[+-]/g,'').replace(/[^0-9.,]/g,'');
+  if (/^\\(.*\\)$/.test(raw)) {
+    negative = true;
+    raw = raw.slice(1,-1);
+  }
+  if (raw.startsWith('-')) {
+    negative = true;
+    raw = raw.slice(1);
+  } else if (raw.startsWith('+')) {
+    raw = raw.slice(1);
+  }
+  if (/[+-]/.test(raw)) throw new Error(`Valor inválido no extrato da maquininha: ${value.slice(0,30)}`);
+  raw = raw.replace(/[^0-9.,]/g,'');
   const comma = raw.lastIndexOf(','), dot = raw.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) {
-    if (comma > dot) raw = raw.replace(/\./g,'').replace(',','.');
+    if (comma > dot) raw = raw.replace(/\\./g,'').replace(',','.');
     else raw = raw.replace(/,/g,'');
   } else if (comma >= 0) raw = raw.replace(',','.');
-  else if ((raw.match(/\./g)||[]).length > 1) {
+  else if ((raw.match(/\\./g)||[]).length > 1) {
     const last = raw.lastIndexOf('.');
-    raw = raw.slice(0,last).replace(/\./g,'') + raw.slice(last);
+    raw = raw.slice(0,last).replace(/\\./g,'') + raw.slice(last);
   } else if (dot >= 0 && raw.length-dot-1 === 3) raw = raw.replace('.','');
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > 999999999999.99 || (negative && n > 0)) {
