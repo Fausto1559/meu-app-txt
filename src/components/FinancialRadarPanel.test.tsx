@@ -139,9 +139,8 @@ describe('FinancialRadarPanel — bank statement flow', () => {
 
     const fileInput = await screen.findByLabelText(/Arquivo do extrato/);
     await user.upload(fileInput, file);
-    const form = fileInput.closest('form');
-    expect(form).toBeTruthy();
-    fireEvent.submit(form!);
+    expect((fileInput as HTMLInputElement).files?.[0]).toBe(file);
+    await user.click(screen.getByRole('button', { name: 'Importar para revisão' }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(3);
