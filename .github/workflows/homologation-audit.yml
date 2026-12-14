@@ -159,6 +159,9 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214120032_add_per_action_responsible_label.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214121419_add_bank_statement_import_and_reconciliation.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
               if not exists (
                 select 1 from information_schema.columns
