@@ -881,8 +881,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Taxas e extratos/i }));
-    expect(screen.getAllByRole('button', { name: 'Indisponível' }).length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: 'Indisponível' })[0]).toBeDisabled();
+    expect(screen.getByRole('heading', { name: /Auditoria por extratos — sem Open Finance/i })).toBeInTheDocument();
+    expect(screen.getByText(/contrato da maquininha e o extrato operacional exportado/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Indisponível' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Abrir Radar Financeiro/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('financial-radar')).toBeInTheDocument();
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Ver Relatórios Completos/i }));
