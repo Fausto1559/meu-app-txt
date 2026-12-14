@@ -99,7 +99,7 @@ jobs:
           language sql immutable
           as 'select string_to_array(trim(both ''/'' from p_name), ''/'')';
           grant usage on schema storage to authenticated, service_role;
-          grant select, insert on storage.objects to authenticated, service_role;
+          grant select, insert, delete on storage.objects to authenticated, service_role;
 
           create table public.per_user_settings (
             user_id uuid primary key references auth.users(id) on delete cascade,
@@ -139,6 +139,9 @@ jobs:
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < supabase/migrations/20261213162525_complete_financial_operations_and_per_actions.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261213170000_allow_owner_cleanup_of_private_evidence.sql
 
           cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
           insert into public.customers(id,user_id,name) values
