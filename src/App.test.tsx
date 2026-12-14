@@ -880,7 +880,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Fechamento Diário/i }));
     fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /Open Finance/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Taxas e extratos/i }));
     expect(screen.getAllByRole('button', { name: 'Indisponível' }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('button', { name: 'Indisponível' })[0]).toBeDisabled();
 
