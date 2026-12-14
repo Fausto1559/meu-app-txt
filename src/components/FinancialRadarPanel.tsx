@@ -246,7 +246,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
     const form=event.currentTarget;
     const data=new FormData(form);
     const ok=await runAction('finance_upsert_card_contract_rate',{
-      machineKey:String(data.get('machineKey')||'').trim(),
+      machineKey:String(data.get('machineName')||'').trim(),
       machineName:String(data.get('machineName')||'').trim(),
       paymentMethod:String(data.get('paymentMethod')||''),
       installmentCount:Number(data.get('installmentCount')||1),
@@ -640,8 +640,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           <form className="space-y-2 rounded-lg border border-[#263653] p-3" onSubmit={saveCardContractRate}>
             <h4 className="text-xs font-bold text-emerald-200">Cadastrar condição contratada</h4>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              <label className={labelClass}>Maquininha / adquirente<input name="machineName" className={inputClass} required maxLength={120} placeholder="Ex.: Stone"/></label>
-              <label className={labelClass}>Chave no extrato<input name="machineKey" className={inputClass} required maxLength={120} placeholder="Mesmo nome exibido no CSV"/></label>
+              <label className={labelClass}>Operadora (nome exatamente como aparece no CSV)<input name="machineName" className={inputClass} required maxLength={120} placeholder="Ex.: Stone"/></label>
               <label className={labelClass}>Modalidade<select name="paymentMethod" className={inputClass}><option value="debito">Débito</option><option value="credito_vista">Crédito à vista</option><option value="credito_parcelado">Crédito parcelado</option></select></label>
               <label className={labelClass}>Número de parcelas<input name="installmentCount" className={inputClass} type="number" min="1" max="12" defaultValue="1" required/></label>
               <label className={labelClass}>Taxa contratada (%)<input name="contractedRatePercent" className={inputClass} type="number" min="0" max="100" step="0.0001" required placeholder="Ex.: 1,39"/></label>
@@ -650,7 +649,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
               <label className={labelClass}>Vigente até<input name="validUntil" className={inputClass} type="date"/></label>
               <label className={labelClass}>Referência do contrato / observação<input name="evidenceNote" className={inputClass} maxLength={500} placeholder="Ex.: proposta comercial, aditivo ou protocolo"/></label>
             </div>
-            <p className="text-[10px] text-slate-500">A taxa é registrada por modalidade e parcelas, com vigência. Não use taxas simuladas como se fossem contratuais.</p>
+            <p className="text-[10px] text-slate-500">O nome informado identifica a operadora e deve ser igual ao campo Maquininha do CSV. Cadastre uma condição para cada modalidade, quantidade de parcelas e período de vigência. Não use taxas simuladas como se fossem contratuais.</p>
             <button className={buttonClass} disabled={busy}>Salvar taxa contratada</button>
           </form>
           <form className="flex flex-wrap items-end gap-2 border-t border-[#263653] pt-3" onSubmit={importCardStatement}>
