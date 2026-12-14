@@ -1,5 +1,4 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
-import { createHash } from 'node:crypto';
 import { parseBankStatementFile } from '../../src/utils/bankStatementParser.js';
 import { hasFinancialMutationAccess } from './financeRecovery.js';
 
@@ -247,9 +246,15 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
     }catch(error){
       fail(res,400,error instanceof Error?error.message:'Não foi possível interpretar o extrato CSV/OFX.');return true;
     }
-    const sourceHash=createHash('sha256').update(bytes).digest('hex');
+    const digestHex=async(input:Uint8Array):Promise<string>=>{
+      const stableBytes=new Uint8Array(input.byteLength);
+      stableBytes.set(input);
+      const digest=await globalThis.crypto.subtle.digest('SHA-256',stableBytes.buffer);
+      return Array.from(new Uint8Array(digest)).map((value)=>value.toString(16).padStart(2,'0')).join('');
+    };
+    const sourceHash=await digestHex(bytes);
     const seen=new Map<string,number>();
-    const lines=parsed.lines.map((line)=>{
+    const lines=await Promise.all(parsed.lines.map(async(line)=>{
       const canonical=[
         line.transactionDate,
         line.amount.toFixed(2),
@@ -259,9 +264,9 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
       ].join('|');
       const occurrence=seen.get(canonical)||0;
       seen.set(canonical,occurrence+1);
-      const fingerprint=createHash('sha256').update(userId+'|'+canonical+'|'+occurrence).digest('hex');
+      const fingerprint=await digestHex(new TextEncoder().encode(userId+'|'+canonical+'|'+occurrence));
       return {...line,fingerprint};
-    });
+    }));
     rpcName='finance_import_bank_statement';
     args={p_user_id:userId,p_source_hash:sourceHash,p_source_format:parsed.format,p_file_name:fileName,p_lines:lines};
   }else if(action==='finance_reconcile_bank_statement_line'){
