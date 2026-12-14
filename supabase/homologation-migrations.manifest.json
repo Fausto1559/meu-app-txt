@@ -183,6 +183,11 @@
       "version": "20261214131345",
       "name": "add_bank_statement_import_and_reconciliation",
       "filename": "20261214131345_add_bank_statement_import_and_reconciliation.sql"
+    },
+    {
+      "version": "20261214150000",
+      "name": "add_operation_level_card_fee_audit",
+      "filename": "20261214150000_add_operation_level_card_fee_audit.sql"
     }
   ]
 }

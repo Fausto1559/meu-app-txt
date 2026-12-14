@@ -24,6 +24,8 @@ create table if not exists public.card_machine_contract_rates (
 
 create index if not exists card_machine_contract_rates_lookup_idx
   on public.card_machine_contract_rates(user_id,machine_key,payment_method,installment_count,valid_from desc);
+create unique index if not exists card_machine_contract_rates_version_uidx
+  on public.card_machine_contract_rates(user_id,(lower(machine_key)),payment_method,installment_count,valid_from);
 
 create table if not exists public.card_statement_imports (
   id uuid primary key default gen_random_uuid(),
@@ -113,7 +115,15 @@ begin
  ) values (
   p_user_id,btrim(p_machine_key),btrim(p_machine_name),p_payment_method,p_installment_count,
   p_contracted_rate_percent,p_fixed_fee_amount,p_valid_from,p_valid_until,nullif(btrim(p_evidence_note),'')
- ) returning * into v_row;
+ )
+ on conflict (user_id,(lower(machine_key)),payment_method,installment_count,valid_from)
+ do update set machine_name=excluded.machine_name,
+  contracted_rate_percent=excluded.contracted_rate_percent,
+  fixed_fee_amount=excluded.fixed_fee_amount,
+  valid_until=excluded.valid_until,
+  evidence_note=excluded.evidence_note,
+  updated_at=now()
+ returning * into v_row;
  return jsonb_build_object('contract_rate_id',v_row.id,'machine_key',v_row.machine_key,
   'payment_method',v_row.payment_method,'installment_count',v_row.installment_count,
   'contracted_rate_percent',v_row.contracted_rate_percent,'valid_from',v_row.valid_from);
@@ -144,6 +154,8 @@ declare
  v_difference numeric(14,2);
  v_status text;
  v_fingerprint text;
+ v_has_contract boolean:=false;
+ v_rows_affected integer:=0;
 begin
  if p_user_id is null then raise exception 'AUTHENTICATED_USER_REQUIRED' using errcode='42501'; end if;
  if p_source_hash is null or p_source_hash !~ '^[0-9a-f]{64}$' then raise exception 'CARD_STATEMENT_HASH_INVALID' using errcode='22023'; end if;
@@ -164,7 +176,6 @@ begin
    v_gross:=round((v_item->>'grossAmount')::numeric,2);
    v_fee:=round((v_item->>'feeAmount')::numeric,2);
    v_net:=round((v_item->>'netAmount')::numeric,2);
-   v_rate:=round((v_item->>'effectiveRatePercent')::numeric,6);
   exception when others then raise exception 'CARD_STATEMENT_OPERATION_INVALID' using errcode='22023'; end;
   v_machine:=nullif(btrim(v_item->>'machineName'),'');
   v_reference:=nullif(btrim(v_item->>'externalReference'),'');
@@ -176,7 +187,6 @@ begin
    or (v_method in ('debito','credito_vista') and v_installments<>1)
    or (v_method='credito_parcelado' and v_installments not between 2 and 12)
    or v_gross<=0 or v_fee<0 or v_net<0 or round(v_gross-v_fee,2)<>v_net
-   or v_rate<0 or v_rate>100 or abs(v_rate-round(v_fee/v_gross*100,4))>0.0001
    or v_fingerprint is null or v_fingerprint !~ '^[0-9a-f]{64}$' then
    raise exception 'CARD_STATEMENT_OPERATION_INVALID' using errcode='22023';
   end if;
@@ -185,10 +195,12 @@ begin
    where c.user_id=p_user_id and lower(c.machine_key)=lower(v_machine)
     and c.payment_method=v_method and c.installment_count=v_installments
     and c.valid_from<=v_date and (c.valid_until is null or c.valid_until>=v_date)
-   order by c.valid_from desc limit 1;
+   order by c.valid_from desc,c.created_at desc,c.id desc limit 1;
+  v_has_contract:=found;
+  v_rate:=round(v_fee/v_gross*100,6);
 
   v_expected:=null;v_difference:=null;v_status:='contract_missing';
-  if found then
+  if v_has_contract then
    v_expected:=round(v_gross*v_contract.contracted_rate_percent/100+v_contract.fixed_fee_amount,2);
    v_difference:=round(v_fee-v_expected,2);
    v_status:=case when abs(v_difference)<=0.01 then 'within_contract'
@@ -201,11 +213,12 @@ begin
    contract_rate_id,contracted_rate_percent,expected_fee_amount,fee_difference,comparison_status
   ) values (
    p_user_id,v_import.id,v_fingerprint,v_date,v_machine,v_reference,v_method,v_installments,
-   v_gross,v_fee,v_net,v_rate,case when found then v_contract.id else null end,
-   case when found then v_contract.contracted_rate_percent else null end,
+   v_gross,v_fee,v_net,v_rate,case when v_has_contract then v_contract.id else null end,
+   case when v_has_contract then v_contract.contracted_rate_percent else null end,
    v_expected,v_difference,v_status
   ) on conflict(user_id,fingerprint) do nothing;
-  if found then v_inserted:=v_inserted+1; else v_duplicates:=v_duplicates+1; end if;
+  get diagnostics v_rows_affected = row_count;
+  if v_rows_affected=1 then v_inserted:=v_inserted+1; else v_duplicates:=v_duplicates+1; end if;
  end loop;
  update public.card_statement_imports set rows_received=v_rows,rows_inserted=v_inserted,
   duplicates_count=v_duplicates,imported_at=now() where id=v_import.id and user_id=p_user_id;

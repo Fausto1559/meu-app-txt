@@ -162,6 +162,9 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214131345_add_bank_statement_import_and_reconciliation.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214150000_add_operation_level_card_fee_audit.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
               if to_regclass('public.bank_statement_imports') is null
                  or to_regclass('public.bank_statement_lines') is null
@@ -519,6 +522,106 @@ jobs:
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql"
 
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if to_regclass('public.card_machine_contract_rates') is null
+                 or to_regclass('public.card_statement_imports') is null
+                 or to_regclass('public.card_statement_operations') is null
+                 or to_regclass('public.card_machine_contract_rates_version_uidx') is null then
+                raise exception 'operation-level card fee audit schema or contract version index missing';
+              end if;
+              if not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='card_machine_contract_rates' and policyname='card_machine_contract_rates_deny_clients')
+                 or not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='card_statement_imports' and policyname='card_statement_imports_deny_clients')
+                 or not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='card_statement_operations' and policyname='card_statement_operations_deny_clients') then
+                raise exception 'card fee tables deny policies missing';
+              end if;
+              if has_table_privilege('anon','public.card_machine_contract_rates','SELECT')
+                 or has_table_privilege('authenticated','public.card_machine_contract_rates','SELECT')
+                 or has_table_privilege('anon','public.card_statement_imports','SELECT')
+                 or has_table_privilege('authenticated','public.card_statement_imports','SELECT')
+                 or has_table_privilege('anon','public.card_statement_operations','SELECT')
+                 or has_table_privilege('authenticated','public.card_statement_operations','SELECT') then
+                raise exception 'card fee audit tables exposed to client roles';
+              end if;
+              if not has_function_privilege('service_role',
+                   'public.finance_upsert_card_contract_rate(uuid,text,text,text,integer,numeric,numeric,date,date,text)','EXECUTE')
+                 or not has_function_privilege('service_role',
+                   'public.finance_import_card_statement(uuid,text,text,jsonb)','EXECUTE')
+                 or has_function_privilege('authenticated',
+                   'public.finance_upsert_card_contract_rate(uuid,text,text,text,integer,numeric,numeric,date,date,text)','EXECUTE')
+                 or has_function_privilege('authenticated',
+                   'public.finance_import_card_statement(uuid,text,text,jsonb)','EXECUTE')
+                 or has_function_privilege('anon',
+                   'public.finance_import_card_statement(uuid,text,text,jsonb)','EXECUTE') then
+                raise exception 'card fee audit RPC grants incorrect';
+              end if;
+            end \$\$;"
+
+          cat > "$RUNNER_TEMP/copiloto-card-fee-tests.sql" <<'SQL'
+          begin;
+          set local role service_role;
+          do $card$
+          declare
+            v_user uuid := '10000000-0000-4000-8000-000000000001';
+            v_operations jsonb;
+            v_result jsonb;
+            v_count integer;
+          begin
+            perform public.finance_upsert_card_contract_rate(
+              v_user,'stone','Stone','debito',1,1.39,0,
+              '2026-01-01',null,'Contrato conferido no teste automatizado'
+            );
+            -- Forged client percentage values prove that the database calculates
+            -- the effective rate again from the actually withheld operation fee.
+            v_operations := jsonb_build_array(
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-001',
+                'paymentMethod','debito','installmentCount',1,'grossAmount',100,'feeAmount',2.39,'netAmount',97.61,
+                'effectiveRatePercent',99,'fingerprint',repeat('a',64)),
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-002',
+                'paymentMethod','debito','installmentCount',1,'grossAmount',200,'feeAmount',2.78,'netAmount',197.22,
+                'effectiveRatePercent',88,'fingerprint',repeat('b',64)),
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-003',
+                'paymentMethod','credito_vista','installmentCount',1,'grossAmount',200,'feeAmount',6.18,'netAmount',193.82,
+                'effectiveRatePercent',77,'fingerprint',repeat('c',64))
+            );
+            v_result := public.finance_import_card_statement(v_user,repeat('f',64),'operacoes.csv',v_operations);
+            if (v_result->>'rows_received')::integer<>3 or (v_result->>'rows_inserted')::integer<>3
+               or (v_result->>'duplicates_count')::integer<>0 then
+              raise exception 'card statement import did not insert all operations';
+            end if;
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='overcharged'
+                and external_reference='NSU-001' and fee_difference=1.00
+                and expected_fee_amount=1.39 and effective_rate_percent=2.390000
+                and contract_rate_id is not null;
+            if v_count<>1 then raise exception 'operation-level overcharge comparison failed'; end if;
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='within_contract'
+                and external_reference='NSU-002' and fee_difference=0
+                and effective_rate_percent=1.390000;
+            if v_count<>1 then raise exception 'operation within contractual rate was flagged incorrectly'; end if;
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='contract_missing'
+                and external_reference='NSU-003' and contract_rate_id is null;
+            if v_count<>1 then raise exception 'missing contract was not excluded from overcharge total'; end if;
+            v_result := public.finance_import_card_statement(v_user,repeat('f',64),'operacoes.csv',v_operations);
+            if (v_result->>'rows_inserted')::integer<>0 or (v_result->>'duplicates_count')::integer<>3
+               or (v_result->>'idempotent')::boolean is distinct from true then
+              raise exception 'card statement import is not idempotent';
+            end if;
+            select count(*) into v_count from public.card_statement_operations where user_id=v_user;
+            if v_count<>3 then raise exception 'card statement replay created duplicate operations'; end if;
+          end
+          $card$;
+          rollback;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-card-fee-tests.sql"
 
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
 

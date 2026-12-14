@@ -196,6 +196,18 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
     row.status === 'open' && row.due_date < (snapshot.today || todayLocal()) && Number(row.balance?.open_balance || 0) > 0
   ) || [], [snapshot]);
 
+  const cardAuditSummary = useMemo(() => {
+    const operations = snapshot?.cardStatementOperations || [];
+    const overcharges = operations.filter((row: AnyRow) =>
+      row.comparison_status === 'overcharged' && Number(row.fee_difference || 0) > 0
+    );
+    return {
+      count: overcharges.length,
+      amount: overcharges.reduce((sum: number, row: AnyRow) => sum + Number(row.fee_difference || 0), 0),
+      missingContracts: operations.filter((row: AnyRow) => row.comparison_status === 'contract_missing').length,
+    };
+  }, [snapshot]);
+
   const importBankStatement = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form=event.currentTarget;
@@ -622,6 +634,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           <div>
             <h3 className="text-sm font-bold text-white">Taxas da maquininha · contrato versus operação real</h3>
             <p className="mt-1 text-[10px] text-slate-400">Sem Open Finance e sem conexão paga. Cadastre a taxa do seu contrato e importe o CSV de operações da adquirente. Cada venda é comparada individualmente com a taxa efetivamente descontada e registrada no extrato.</p>
+            <p className="mt-2 text-[11px] text-slate-300">Excedente para conferência: <strong className="text-amber-200">{moneyText(cardAuditSummary.amount)}</strong> em {cardAuditSummary.count} operação(ões) acima do contrato. {cardAuditSummary.missingContracts} operação(ões) sem condição contratual correspondente. Esses valores são alertas de conferência, não dinheiro recuperado.</p>
           </div>
           <form className="space-y-2 rounded-lg border border-[#263653] p-3" onSubmit={saveCardContractRate}>
             <h4 className="text-xs font-bold text-emerald-200">Cadastrar condição contratada</h4>

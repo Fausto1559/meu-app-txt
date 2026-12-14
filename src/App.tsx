@@ -2513,7 +2513,7 @@ export default function App() {
               { id: 'calculadora', label: 'Calculadora', icon: Calculator },
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-              { id: 'openfinance', label: 'Open Finance', icon: Cpu },
+              { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
               ...(authUserId
                 ? [
                     ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
@@ -3394,10 +3394,10 @@ export default function App() {
             <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-6 space-y-4">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <Cpu className="w-5 h-5 text-amber-400" />
-                Integração Open Finance Brasil
+                Auditoria por extratos — sem Open Finance
               </h2>
               <p className="text-xs text-amber-200">
-                <strong>Integração ainda não disponível.</strong> Esta área é uma prévia visual: nenhuma conta bancária é conectada, nenhum dado é sincronizado e nenhuma conciliação automática ocorre nesta versão.
+                <strong>Integração ainda não disponível.</strong> Este método não conecta bancos nem contrata fornecedor de Open Finance. Para conferir taxas de cartão, cadastre a condição contratual e importe o CSV por operação no Radar Financeiro. Não há sincronização automática nem custo de conexão bancária.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
                 {[
@@ -3418,7 +3418,7 @@ export default function App() {
                       <div>
                         <div className="text-sm font-bold text-white">{bank}</div>
                         <div className="text-xs text-slate-400">
-                          Integração em desenvolvimento
+                          Sem conexão bancária neste modelo
                         </div>
                       </div>
                       <button

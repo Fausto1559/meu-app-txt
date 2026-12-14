@@ -27,7 +27,13 @@ describe('P.E.R. seven financial detectors', () => {
         { receivable_id: 'overdue-1', open_balance: 75 },
       ],
       payments: [
-        { id: 'card-1', status: 'confirmed', payment_method: 'credito_vista', fee_withheld: 5 },
+        { id: 'card-1', status: 'confirmed', payment_method: 'credito_vista', fee_withheld: 45.90 },
+      ],
+      cardStatementOperations: [
+        { id: 'card-over', comparison_status: 'overcharged', fee_difference: 5 },
+        { id: 'card-normal', comparison_status: 'within_contract', fee_difference: 0 },
+        { id: 'card-under', comparison_status: 'below_contract', fee_difference: -2 },
+        { id: 'card-no-contract', comparison_status: 'contract_missing', fee_difference: null },
       ],
       adjustments: [
         { id: 'discount-1', status: 'confirmed', adjustment_type: 'discount', amount: 20 },
@@ -393,4 +399,99 @@ describe('financial Radar API tenant access', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+});
+
+
+describe('card acquirer statement import API', () => {
+  it('re-parses real operation rows on the server and derives hashes and identity there', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: { import_id: 'card-import-a', rows_received: 2, rows_inserted: 2, duplicates_count: 0 }, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const csv = [
+      'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido',
+      '14/12/2026;Stone;NSU-101;Débito;1;100,00;2,39;97,61',
+      '14/12/2026;Stone;NSU-102;Crédito à vista;1;200,00;6,18;193,82',
+    ].join('\\n');
+    const bytes = Buffer.from(csv, 'utf8');
+    const response = responseMock();
+
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_import_card_statement',
+      userId: '20000000-0000-4000-8000-000000000002',
+      fileName: 'operacoes.csv',
+      fileSize: bytes.length,
+      contentBase64: bytes.toString('base64'),
+    });
+
+    expect(response.statusCode, JSON.stringify(response.payload)).toBe(201);
+    expect(rpc).toHaveBeenCalledOnce();
+    const [rpcName, args] = rpc.mock.calls[0];
+    expect(rpcName).toBe('finance_import_card_statement');
+    expect(args.p_user_id).toBe(userId);
+    expect(args.p_user_id).not.toBe('20000000-0000-4000-8000-000000000002');
+    expect(args.p_source_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(args.p_operations).toHaveLength(2);
+    expect(args.p_operations[0]).toMatchObject({
+      transactionDate: '2026-12-14',
+      machineName: 'Stone',
+      externalReference: 'NSU-101',
+      paymentMethod: 'debito',
+      installmentCount: 1,
+      grossAmount: 100,
+      feeAmount: 2.39,
+      netAmount: 97.61,
+      effectiveRatePercent: 2.39,
+    });
+    expect(args.p_operations[1].effectiveRatePercent).toBe(3.09);
+    expect(args.p_operations.every((row: any) => /^[0-9a-f]{64}$/.test(row.fingerprint))).toBe(true);
+  });
+
+  it('rejects inconsistent operation amounts before any database write', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: {}, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const csv = [
+      'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido',
+      '14/12/2026;Stone;NSU-201;Débito;1;100,00;2,39;98,00',
+    ].join('\\n');
+    const bytes = Buffer.from(csv, 'utf8');
+    const response = responseMock();
+
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_import_card_statement',
+      fileName: 'operacoes-invalidas.csv',
+      fileSize: bytes.length,
+      contentBase64: bytes.toString('base64'),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.payload.error).toMatch(/não corresponde ao líquido na operação 1/i);
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

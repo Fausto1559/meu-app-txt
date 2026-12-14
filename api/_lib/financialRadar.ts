@@ -63,14 +63,14 @@ function rpcError(res: VercelResponse, error: any, fallback: string) {
 const CATEGORIES = [
   { key:'inadimplencia', label:'Inadimplência', guidance:'Recebíveis vencidos com saldo em aberto. Confirmar contato, contestação e promessa antes de cobrar.' },
   { key:'descontos_excessivos', label:'Descontos concedidos', guidance:'Descontos e baixas registrados. Rever política e autorização; o registro não prova excesso.' },
-  { key:'taxas_cartao', label:'Taxas de cartão', guidance:'Taxas efetivamente retidas em pagamentos confirmados. Comparar com o contrato da adquirente.' },
+  { key:'taxas_cartao', label:'Excedente de taxas de cartão', guidance:'Somente operações reais do extrato da adquirente cuja taxa efetiva supera a taxa contratada vigente.' },
   { key:'tarifas_bancarias', label:'Tarifas bancárias', guidance:'Despesas classificadas por descrição/fornecedor. Validar extrato e pacote contratado.' },
   { key:'juros_encargos', label:'Juros e encargos', guidance:'Despesas identificadas como juros, multas ou encargos. Conferir contrato, fatura e período.' },
   { key:'gastos_desnecessarios', label:'Gastos recorrentes para revisar', guidance:'Repetição por fornecedor/categoria é apenas sinal para análise; não significa gasto desnecessário.' },
   { key:'desperdicios_financeiros', label:'Despesas contestadas', guidance:'Despesas marcadas como contestadas. Confirmar perda, estorno ou solução antes de contabilizar recuperação.' },
 ] as const;
 
-export function detectFinancialLeaks(input: { receivables:any[]; balances:any[]; payments:any[]; adjustments:any[]; expenses:any[] }) {
+export function detectFinancialLeaks(input: { receivables:any[]; balances:any[]; payments:any[]; adjustments:any[]; expenses:any[]; cardStatementOperations?:any[] }) {
   const today=businessToday();
   const cutoff=new Date(today+'T12:00:00-03:00');
   cutoff.setDate(cutoff.getDate()-89);
@@ -88,8 +88,8 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
   const discounts=input.adjustments.filter((row:any)=>row.status==='confirmed' && ['discount','write_off'].includes(row.adjustment_type));
   const discountAmount=discounts.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0);
 
-  const cardPayments=input.payments.filter((row:any)=>row.status==='confirmed' && ['credito_vista','credito_parcelado','debito'].includes(row.payment_method) && Number(row.fee_withheld||0)>0);
-  const cardFees=cardPayments.reduce((sum:number,row:any)=>sum+Number(row.fee_withheld||0),0);
+  const cardOvercharges=(input.cardStatementOperations||[]).filter((row:any)=>row.comparison_status==='overcharged' && Number(row.fee_difference||0)>0);
+  const cardOverchargeAmount=cardOvercharges.reduce((sum:number,row:any)=>sum+Number(row.fee_difference||0),0);
 
   const tariffPattern=/tarifa|pacote banc[aá]rio|anuidade|manuten[cç][aã]o de conta|ted|doc|servi[cç]o banc[aá]rio/i;
   const interestPattern=/juros|multa|mora|encargo|iof/i;
@@ -139,7 +139,7 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
   const totals={
     inadimplencia:{count:overdue.length,amount:overdueAmount,items:overdue,note:'Saldo vencido em aberto; não é valor recuperado.'},
     descontos_excessivos:{count:discounts.length,amount:discountAmount,items:discounts,note:'Descontos/baixas confirmados; revisar autorização e política. O sistema não presume excesso.'},
-    taxas_cartao:{count:cardPayments.length,amount:cardFees,items:cardPayments,note:'Taxas efetivamente registradas em pagamentos confirmados; comparar com contrato e extrato.'},
+    taxas_cartao:{count:cardOvercharges.length,amount:cardOverchargeAmount,items:cardOvercharges,note:'Somente o excedente positivo entre a taxa efetiva de cada operação real do extrato e a condição contratual vigente. Não é valor recuperado até haver devolução comprovada.'},
     tarifas_bancarias:{count:tariffs.length,amount:tariffs.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0),items:tariffs,note:'Classificação textual preliminar dos últimos 90 dias; confirmar no extrato.'},
     juros_encargos:{count:interest.length,amount:interest.reduce((sum:number,row:any)=>sum+Number(row.amount||0),0),items:interest,note:'Classificação textual preliminar dos últimos 90 dias; confirmar origem e período.'},
     gastos_desnecessarios:{count:recurring.length,amount:recurring.reduce((sum:number,row)=>sum+row.total,0),items:recurring,note:'Repetição no mesmo fornecedor/categoria nos últimos 90 dias; não prova necessidade ou desperdício.'},
@@ -210,7 +210,7 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     bankStatementImports:bankImports.data||[],bankStatementLines:bankLines.data||[],
     cardContractRates:cardContracts.data||[],cardStatementImports:cardImports.data||[],cardStatementOperations:cardOperations.data||[],
     summary:{expectedReceivables:expected,confirmedReceived:received,openReceivables:open,confirmedCardFees:fees,openExpenses},
-    detectors:detectFinancialLeaks({receivables,balances,payments,adjustments,expenses}),
+    detectors:detectFinancialLeaks({receivables,balances,payments,adjustments,expenses,cardStatementOperations:cardOperations.data||[]}),
     occurrences,actions:actionsEnriched,results,
     proven:{recovered:sumType('recovered_value'),confirmedSavings:sumType('confirmed_saving'),avoidedLoss:sumType('avoided_loss_with_evidence'),
       total:sumType('recovered_value')+sumType('confirmed_saving')+sumType('avoided_loss_with_evidence'),
