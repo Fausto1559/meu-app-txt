@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+afterEach(() => vi.unstubAllEnvs());
 
 const { mockGetAuthenticatedUser } = vi.hoisted(() => {
   const account = {
@@ -72,10 +74,38 @@ describe('GET /api/billing/status', () => {
     expect(res.body.account.accessStatus).toBe('trial');
     expect(res.body.account.trialStartedAt).toBe('2026-11-24T00:00:00.000Z');
     expect(res.body.account.planName).toBeNull();
+    expect(res.body.legalSupplierProfileReady).toBe(false);
+    expect(res.body.legalSupplierProfile).toBeNull();
   });
 
-  it('rejects methods other than GET', async () => {
-    const req = { method: 'POST', headers: {} } as any;
+  it('serves the configured public supplier profile without requiring a session', async () => {
+    vi.stubEnv('COPILOT_LEGAL_ENTITY_NAME', 'Fornecedor de Teste');
+    vi.stubEnv('COPILOT_LEGAL_ENTITY_TAX_ID', '529.982.247-25');
+    vi.stubEnv('COPILOT_LEGAL_ENTITY_ADDRESS', 'Rua de Teste, 100, Centro, Valparaíso-SP');
+    vi.stubEnv('COPILOT_LEGAL_CONTACT_EMAIL', 'legal@example.com');
+    vi.stubEnv('COPILOT_LEGAL_SUPPORT_CONTACT', 'suporte@example.com');
+    mockGetAuthenticatedUser.mockClear();
+
+    const req = { method: 'GET', headers: {}, query: { public: 'legal-profile' } } as any;
+    const res = createResponse();
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({
+      ok: true,
+      supplier: {
+        name: 'Fornecedor de Teste',
+        document: '529.982.247-25',
+        address: 'Rua de Teste, 100, Centro, Valparaíso-SP',
+        contactEmail: 'legal@example.com',
+        supportEmail: 'suporte@example.com',
+      },
+    });
+    expect(mockGetAuthenticatedUser).not.toHaveBeenCalled();
+  });
+
+  it('rejects methods other than GET and POST', async () => {
+    const req = { method: 'PUT', headers: {} } as any;
     const res = createResponse();
 
     await handler(req, res);

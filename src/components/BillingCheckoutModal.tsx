@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { supabase } from '../supabaseClient';
+import { PRIVACY_VERSION, TERMS_VERSION, type LegalSupplierProfile } from '../legal/contract';
 
 type PlanKey = 'essencial' | 'profissional' | 'pro';
 
@@ -7,6 +8,7 @@ interface BillingCheckoutModalProps {
   planKey: PlanKey | null;
   onClose: () => void;
   onCompleted: () => void;
+  legalSupplierProfile: LegalSupplierProfile | null;
 }
 
 const PLAN_LABELS: Record<PlanKey, string> = {
@@ -19,10 +21,12 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
   planKey,
   onClose,
   onCompleted,
+  legalSupplierProfile,
 }) => {
   const [customerName, setCustomerName] = useState('');
   const [cpfCnpj, setCpfCnpj] = useState('');
   const [billingType, setBillingType] = useState<'PIX' | 'BOLETO'>('PIX');
+  const [contractAccepted, setContractAccepted] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -36,6 +40,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (!legalSupplierProfile || !contractAccepted) return;
     setLoading(true);
     setError(null);
 
@@ -50,7 +55,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ planKey, customerName, cpfCnpj, billingType }),
+        body: JSON.stringify({ planKey, customerName, cpfCnpj, billingType, acceptedContract: contractAccepted, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) {
@@ -85,12 +90,14 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
           <button type="button" onClick={onClose} className="text-slate-400 hover:text-white text-xl" aria-label="Fechar">×</button>
         </div>
 
+        {legalSupplierProfile ? <section className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3 text-[11px] text-slate-300"><strong className="text-white">Fornecedor:</strong> {legalSupplierProfile.name} · CPF/CNPJ {legalSupplierProfile.document}<p>{legalSupplierProfile.address}</p><p>Contato: {legalSupplierProfile.contactEmail} · Suporte: {legalSupplierProfile.supportEmail}</p></section> : <p role="alert" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">Contratação bloqueada até a identificação legal e os canais oficiais do fornecedor serem configurados. Nenhuma cobrança será criada.</p>}
         {result ? (
           <div className="space-y-3">
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4">
               <p className="text-sm font-bold text-emerald-300">{result.message}</p>
               <p className="text-xs text-slate-300 mt-2">A primeira cobrança está prevista para {new Date(result.nextDueDate + 'T12:00:00').toLocaleDateString('pt-BR')}, após o período gratuito, se ainda estiver vigente.</p>
               <p className="text-xs text-slate-300 mt-2">O plano só será liberado após confirmação do pagamento pelo Asaas.</p>
+              <p className="text-xs"><a className="underline text-sky-300" href="/termos-de-uso.html" target="_blank" rel="noopener noreferrer">Termos de Uso</a> · <a className="underline text-sky-300" href="/politica-de-privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade</a></p>
               <p className="text-[10px] font-mono text-slate-400 mt-3 break-all">Referência: {result.subscriptionId}</p>
             </div>
             <button type="button" onClick={onClose} className="w-full rounded-xl bg-amber-500 py-3 font-bold text-slate-950">Concluir</button>
@@ -112,11 +119,19 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
                 <button type="button" onClick={() => setBillingType('BOLETO')} className={`rounded-lg border px-3 py-2.5 text-sm font-semibold ${billingType === 'BOLETO' ? 'border-amber-400 bg-amber-500/15 text-amber-200' : 'border-[#2b3b59] text-slate-300'}`}>Boleto</button>
               </div>
             </fieldset>
-            <p className="text-[11px] leading-relaxed text-slate-400">O cadastro será enviado ao Asaas para criar a assinatura mensal. A primeira cobrança vence após os 30 dias gratuitos. A liberação do plano depende da confirmação do pagamento.</p>
+            <section className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3 space-y-2">
+              <h3 className="text-xs font-bold text-white">Resumo da contratação</h3>
+              <p className="text-[11px] leading-relaxed text-slate-300">Plano: {PLAN_LABELS[planKey]}. A assinatura tem renovação mensal pela forma de pagamento selecionada. O período gratuito é de até 30 dias contados da criação da conta; a primeira cobrança é programada após esse período, se ainda vigente. O acesso pago depende da confirmação do pagamento pelo Asaas.</p>
+              <p className="text-[11px] leading-relaxed text-slate-300">Você poderá solicitar o cancelamento da recorrência na área Perfil. O pedido será enviado ao Asaas para interromper cobranças futuras; seus lançamentos financeiros não serão apagados.</p>
+            </section>
+            <label className="flex items-start gap-2 text-[11px] text-slate-300">
+              <input type="checkbox" checked={contractAccepted} onChange={(event) => setContractAccepted(event.target.checked)} className="mt-0.5 accent-amber-500" />
+              <span>Li e aceito os <a className="underline text-sky-300" href="/termos-de-uso.html" target="_blank" rel="noopener noreferrer">Termos de Uso ({TERMS_VERSION})</a> e a <a className="underline text-sky-300" href="/politica-de-privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade ({PRIVACY_VERSION})</a>, incluindo valor, renovação e cancelamento.</span>
+            </label>
             {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p>}
             <div className="flex gap-2">
-              <button type="button" onClick={onClose} disabled={loading} className="flex-1 rounded-xl bg-[#24334a] py-3 text-sm font-semibold text-slate-200">Cancelar</button>
-              <button type="submit" disabled={loading} className="flex-1 rounded-xl bg-amber-500 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60">{loading ? 'Enviando…' : 'Criar assinatura'}</button>
+              <button type="button" onClick={onClose} disabled={loading} className="flex-1 rounded-xl bg-[#24334a] py-3 text-sm font-semibold text-slate-200">Voltar</button>
+              <button type="submit" disabled={loading || !contractAccepted || !legalSupplierProfile} className="flex-1 rounded-xl bg-amber-500 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60">{loading ? 'Enviando…' : 'Criar assinatura'}</button>
             </div>
           </form>
         )}

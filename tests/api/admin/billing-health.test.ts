@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockRequireAdmin, mockGetAdminSupabase, mockAsaasRequest, mockGetAsaasEnvironment } = vi.hoisted(() => ({
   mockRequireAdmin: vi.fn(),
@@ -42,6 +42,11 @@ function setupSupabase() {
 describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    vi.stubEnv('VERCEL_URL', 'p127-preview.example.vercel.app');
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '0123456789abcdef0123456789abcdef');
+    vi.stubEnv('ASAAS_API_KEY', '$aact_hmlg_test_key');
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 400 })));
     mockRequireAdmin.mockResolvedValue({ userId: 'owner-test', role: 'owner' });
     mockGetAsaasEnvironment.mockReturnValue('sandbox');
     setupSupabase();
@@ -68,10 +73,97 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
       checks: {
         supabase: { ok: true, code: 'SUPABASE_OK' },
         asaas: { ok: true, code: 'ASAAS_AUTHENTICATED', httpStatus: 200 },
+        webhook: { ok: true, code: 'ASAAS_WEBHOOK_TOKEN_OK', httpStatus: 400 },
       },
     });
+    expect(fetch).toHaveBeenCalledWith(
+      new URL('https://p127-preview.example.vercel.app/api/webhook'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'asaas-access-token': '0123456789abcdef0123456789abcdef' }),
+        body: '{}',
+        redirect: 'manual',
+      }),
+    );
     expect(mockAsaasRequest).toHaveBeenCalledTimes(1);
     expect(mockAsaasRequest).toHaveBeenCalledWith('/myAccount/status/');
+  });
+
+  it('reports a rejected webhook token without exposing it', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ status: 401 })));
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_REJECTED',
+      httpStatus: 401,
+    });
+    expect(JSON.stringify(res.body)).not.toContain('0123456789abcdef0123456789abcdef');
+  });
+
+  it('fails closed when the webhook token is missing and does not call the endpoint', async () => {
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '');
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_MISSING',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('never probes the production webhook endpoint', async () => {
+    vi.stubEnv('VERCEL_ENV', 'production');
+    mockGetAsaasEnvironment.mockReturnValue('production');
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.webhook).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when the preview URL is unavailable', async () => {
+    vi.stubEnv('VERCEL_URL', '');
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'WEBHOOK_ENDPOINT_UNAVAILABLE',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['short', 'short-token'],
+    ['outer whitespace', ' 0123456789abcdef0123456789abcdef'],
+    ['same as API key', '$aact_hmlg_test_key'],
+  ])('rejects a webhook token with %s without sending it', async (_label, token) => {
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', token);
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_INVALID',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(JSON.stringify(res.body)).not.toContain(token);
+  });
+
+  it('does not probe the webhook in Preview when the Asaas environment is Production', async () => {
+    mockGetAsaasEnvironment.mockReturnValue('production');
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.asaas.code).toBe('ASAAS_AUTHENTICATED');
+    expect(res.body.checks.webhook).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not probe the webhook after Asaas API authentication fails', async () => {
+    mockAsaasRequest.mockRejectedValue(withStatus('Asaas recusou a requisição: Invalid credentials', 401));
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.asaas.code).toBe('ASAAS_HTTP_401');
+    expect(res.body.checks.webhook).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it('reports missing ASAAS_ENVIRONMENT without calling Asaas', async () => {
@@ -136,4 +228,10 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/payments', expect.anything());
     expect(mockAsaasRequest).not.toHaveBeenCalledWith('/subscriptions', expect.anything());
   });
+});
+
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });

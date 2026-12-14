@@ -62,13 +62,13 @@ export function getAdminSupabase(): SupabaseClient {
     throw error instanceof Error ? error : new Error('SUPABASE_URL inválida no servidor.');
   }
 
-  // Prefer the branch-scoped legacy key when both are present. A generic
-  // Preview secret can otherwise shadow the explicit homologation key.
-  // Every legacy JWT is checked against SUPABASE_URL; an opaque sb_secret_
-  // key is accepted by format and its project binding is verified by Supabase.
+  // Prefer SUPABASE_SECRET_KEY: it is the current server-only API key and
+  // should be scoped to this exact Preview branch. SUPABASE_SERVICE_ROLE_KEY
+  // remains only as backward compatibility for branches still using legacy JWTs.
+  // Legacy JWT keys are checked against SUPABASE_URL before client creation.
   const candidates = [
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
     process.env.SUPABASE_SECRET_KEY,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
   ].filter((value): value is string => Boolean(value));
 
   if (candidates.length === 0) {

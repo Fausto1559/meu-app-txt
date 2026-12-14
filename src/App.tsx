@@ -15,8 +15,6 @@ import {
   DollarSign,
   FileSpreadsheet,
   FileText,
-  Eye,
-  EyeOff,
   LayoutGrid,
   Plus,
   RefreshCw,
@@ -27,6 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SubscriptionReportDetails } from './components/ReportsSection';
+import type { LegalSupplierProfile } from './legal/contract';
 
 const LazyFieldCardsGrid = React.lazy(() =>
   import('./components/FieldCardsGrid').then((module) => ({ default: module.FieldCardsGrid }))
@@ -36,6 +35,12 @@ const LazyReportsSection = React.lazy(() =>
 );
 const LazyPerFinanceRecovery = React.lazy(() =>
   import('./components/PerFinanceRecovery').then((module) => ({ default: module.PerFinanceRecovery }))
+);
+const LazyFiadoRecoveryPanel = React.lazy(() =>
+  import('./components/FiadoRecoveryPanel').then((module) => ({ default: module.FiadoRecoveryPanel }))
+);
+const LazyFinancialRadarPanel = React.lazy(() =>
+  import('./components/FinancialRadarPanel').then((module) => ({ default: module.FinancialRadarPanel }))
 );
 const LazyFieldVoiceAndClearBar = React.lazy(() =>
   import('./components/VoiceFieldControls').then((module) => ({ default: module.FieldVoiceAndClearBar }))
@@ -73,7 +78,7 @@ const AdministrativeReportsCenter = React.lazy(() =>
 const BillingCheckoutModal = React.lazy(() =>
   import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
 );
-import { supabase } from './supabaseClient';
+import { supabase, supabaseConfigurationReady } from './supabaseClient';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
   CardMachine,
@@ -111,6 +116,8 @@ export const STORAGE_KEY_MACHINES = 'copiloto_financeiro_machines_v1';
 export const STORAGE_KEY_TRIAL_START = 'copiloto_financeiro_trial_start_v1';
 export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
+const AUTH_LINK_NOTICE = 'Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.';
+const AUTH_OTP_COOLDOWN_SECONDS = 60;
 
 const LGPD_CONSENT_STORAGE_KEY_PREFIX = 'copiloto_lgpd_consent_v1:';
 const LEGACY_LGPD_CONSENT_STORAGE_KEY = 'copiloto_lgpd_consent_v1';
@@ -169,9 +176,36 @@ export default function App() {
   const [isAuthBusy, setIsAuthBusy] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authNotice, setAuthNotice] = useState<string | null>(null);
+  const [authCooldownEmail, setAuthCooldownEmail] = useState<string | null>(null);
+  const [authCooldownUntil, setAuthCooldownUntil] = useState<number | null>(null);
+  const [authCooldownSeconds, setAuthCooldownSeconds] = useState(0);
   const [loginEmail, setLoginEmail] = useState<string>('');
-  const [loginPassword, setLoginPassword] = useState<string>('');
-  const [isPasswordVisible, setIsPasswordVisible] = useState<boolean>(false);
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
+  const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
+  const [subscriptionCancellationError, setSubscriptionCancellationError] = useState<string | null>(null);
+  const activeAuthUserIdRef = useRef<string | null>(null);
+  const authCooldownActive =
+    authCooldownEmail === loginEmail.trim().toLowerCase() && authCooldownSeconds > 0;
+
+  useEffect(() => {
+    if (!authCooldownEmail || !authCooldownUntil) {
+      setAuthCooldownSeconds(0);
+      return;
+    }
+
+    const refreshCooldown = () => {
+      const remaining = Math.max(0, Math.ceil((authCooldownUntil - Date.now()) / 1000));
+      setAuthCooldownSeconds(remaining);
+      if (remaining === 0) {
+        setAuthCooldownEmail(null);
+        setAuthCooldownUntil(null);
+      }
+    };
+
+    refreshCooldown();
+    const timer = window.setInterval(refreshCooldown, 1000);
+    return () => window.clearInterval(timer);
+  }, [authCooldownEmail, authCooldownUntil]);
   // ?login=1 abre a tela de autenticação mesmo quando já existe uma sessão salva.
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
@@ -192,6 +226,24 @@ export default function App() {
       // TOKEN_REFRESHED e USER_UPDATED também forçam nova validação no backend.
       setUserEmail(session?.user?.email ?? null);
       const sessionUserId = session?.user?.id ?? null;
+      const previousUserId = activeAuthUserIdRef.current;
+      if (previousUserId !== sessionUserId) {
+        activeAuthUserIdRef.current = sessionUserId;
+        // Clear data and account-scoped UI before rendering any surface for the new identity.
+        setRecords([]);
+        setMachines(INITIAL_CARD_MACHINES);
+        setUndoBackup(null);
+        setSubscriptionDetails(null);
+        setActivePlan(null);
+        setBillingAccessStatus('loading');
+        setBillingValidationError(null);
+        setIsCancelConfirmOpen(false);
+        setIsCancelingSubscription(false);
+        setSubscriptionCancellationError(null);
+        setCloudReadyUserId(null);
+        setCloudLoadError(null);
+        if (previousUserId !== null) setActiveNav('painel');
+      }
       setAuthUserId(sessionUserId);
       setAnalyticsConsent(getSaasTelemetryConsent(sessionUserId));
 
@@ -340,6 +392,7 @@ export default function App() {
   const [billingValidationError, setBillingValidationError] = useState<string | null>(null);
   const [billingRefreshCounter, setBillingRefreshCounter] = useState(0);
   const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionReportDetails | null>(null);
+  const [legalSupplierProfile, setLegalSupplierProfile] = useState<LegalSupplierProfile | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<'essencial' | 'profissional' | 'pro' | null>(null);
   useEffect(() => {
     let cancelled = false;
@@ -371,6 +424,7 @@ export default function App() {
         if (cancelled) return;
         const account = payload.account;
         setSubscriptionDetails(account.subscription || null);
+        setLegalSupplierProfile(payload.legalSupplierProfile || null);
         const startedAt = new Date(account.trialStartedAt).getTime();
         if (Number.isFinite(startedAt)) {
           setTrialStartMs(startedAt);
@@ -389,6 +443,7 @@ export default function App() {
           setBillingAccessStatus('unavailable');
           setBillingValidationError(error instanceof Error ? error.message : 'Não foi possível validar a assinatura.');
           setActivePlan(null);
+          setLegalSupplierProfile(null);
         }
       }
     };
@@ -511,6 +566,48 @@ export default function App() {
   const currentDayOfUsage = Math.max(1, elapsedDays + 1);
   const remainingTrialDays = Math.max(0, TRIAL_LIMIT_DAYS - elapsedDays);
 
+  const subscriptionStatusKey = (subscriptionDetails?.status || billingAccessStatus).toLowerCase();
+  const subscriptionStatusLabel = ({
+    active: 'Ativa',
+    trial: 'Em período gratuito',
+    pending: 'Aguardando pagamento',
+    past_due: 'Pagamento em atraso',
+    canceled: 'Cancelada',
+    expired: 'Encerrada',
+    suspended: 'Suspensa',
+    unavailable: 'Validação indisponível',
+    loading: 'Consultando',
+  } as Record<string, string>)[subscriptionStatusKey] || 'Não identificada';
+  const paymentStatusKey = (
+    subscriptionDetails?.payment?.gatewayStatus ||
+    subscriptionDetails?.payment?.status ||
+    ''
+  ).toLowerCase();
+  const paymentStatusLabel = ({
+    received: 'Recebida',
+    confirmed: 'Confirmada',
+    paid: 'Paga',
+    pending: 'Pendente',
+    overdue: 'Vencida',
+    canceled: 'Cancelada',
+    refunded: 'Estornada',
+  } as Record<string, string>)[paymentStatusKey] || (
+    paymentStatusKey ? paymentStatusKey.replace(/_/g, ' ') : 'Sem status'
+  );
+  const originalTrialEndDate = new Date(
+    trialStartMs + TRIAL_LIMIT_DAYS * 24 * 60 * 60 * 1000
+  ).toLocaleDateString('pt-BR');
+  const paymentDueDate = subscriptionDetails?.payment?.dueDate
+    ? new Date(`${subscriptionDetails.payment.dueDate.slice(0, 10)}T00:00:00`).toLocaleDateString('pt-BR')
+    : null;
+  const originalTrialSummary = billingAccessStatus === 'loading'
+    ? 'Período gratuito original: consultando'
+    : billingAccessStatus === 'unavailable'
+      ? 'Período gratuito original: validação indisponível'
+      : remainingTrialDays > 0
+        ? `Período gratuito original: restam ${remainingTrialDays} dias · até ${originalTrialEndDate}`
+        : `Período gratuito original: encerrado em ${originalTrialEndDate}`;
+
   const handleSelectPaidPlan = (planName: string) => {
     const normalized = planName.toLowerCase();
     if (normalized.includes('essencial')) setCheckoutPlan('essencial');
@@ -520,6 +617,10 @@ export default function App() {
   };
 
   const handleExportMultiDeviceBackup = () => {
+    if (!isFinancialCloudReady) {
+      showNotification('Sincronize os dados desta conta antes de exportar o backup.');
+      return;
+    }
     const payload = {
       version: '1.0',
       exportedAt: new Date().toISOString(),
@@ -539,12 +640,17 @@ export default function App() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    showNotification('Backup completo multi-dispositivo (.JSON) exportado com sucesso!');
+    showNotification('Backup de lançamentos e simulações (.JSON) exportado com sucesso!');
   };
 
   const handleImportMultiDeviceBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!isFinancialCloudReady) {
+      showNotification('Sincronize os dados desta conta antes de restaurar o backup.');
+      e.target.value = '';
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       try {
@@ -572,6 +678,39 @@ export default function App() {
   };
   /* v8 ignore stop */
 
+  const handleCancelSubscription = async () => {
+    setSubscriptionCancellationError(null);
+    setIsCancelingSubscription(true);
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const accessToken = data.session?.access_token;
+      if (sessionError || !accessToken || data.session?.user?.id !== authUserId) {
+        throw new Error('Sessão ausente ou alterada. Entre novamente e tente de novo.');
+      }
+      const response = await fetch('/api/billing/checkout', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ action: 'cancel_subscription' }),
+        cache: 'no-store',
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true) {
+        throw new Error(payload?.error || 'Não foi possível confirmar o cancelamento no Asaas.');
+      }
+      setIsCancelConfirmOpen(false);
+      setSubscriptionCancellationError(null);
+      setAuthNotice('Cancelamento confirmado pelo Asaas. As cobranças recorrentes futuras foram interrompidas; os registros financeiros foram preservados.');
+      setBillingRefreshCounter((value) => value + 1);
+    } catch (error) {
+      setSubscriptionCancellationError(error instanceof Error ? error.message : 'Falha inesperada ao cancelar a assinatura.');
+    } finally {
+      setIsCancelingSubscription(false);
+    }
+  };
+
   const handleOpenAdministrativeReports = () => {
     setActiveNav('relatorios-saas');
   };
@@ -589,6 +728,10 @@ export default function App() {
 
   const handleGoogleLogin = async () => {
     setAuthError(null);
+    if (supabaseConfigurationReady === false) {
+      setAuthError('A conexão do Supabase não está configurada neste Preview. O login foi bloqueado.');
+      return;
+    }
     setAuthNotice(null);
     setIsAuthBusy(true);
     try {
@@ -625,33 +768,21 @@ export default function App() {
     }
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleSendEmailLink = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError(null);
-    setAuthNotice(null);
-    const email = loginEmail.trim().toLowerCase();
-    if (!email || !loginPassword) {
-      setAuthError('Informe seu e-mail e sua senha.');
+    if (supabaseConfigurationReady === false) {
+      setAuthError('A conexão do Supabase não está configurada neste Preview. O envio do link foi bloqueado.');
       return;
     }
-    setIsAuthBusy(true);
-    try {
-      const { error } = await supabase.auth.signInWithPassword({ email, password: loginPassword });
-      if (error) throw error;
-      clearLoginEntryIntent();
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'Não foi possível entrar. Verifique suas credenciais.');
-    } finally {
-      setIsAuthBusy(false);
-    }
-  };
-
-  const handleSendEmailLink = async () => {
-    setAuthError(null);
     setAuthNotice(null);
     const email = loginEmail.trim().toLowerCase();
     if (!email) {
       setAuthError('Informe seu e-mail para receber o link de acesso.');
+      return;
+    }
+    if (authCooldownEmail === email && authCooldownSeconds > 0) {
+      setAuthError(`Por segurança, aguarde ${authCooldownSeconds} segundos antes de solicitar outro link.`);
       return;
     }
 
@@ -663,12 +794,26 @@ export default function App() {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
-          shouldCreateUser: false,
+          shouldCreateUser: true,
           emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
         },
       });
-      if (error) throw error;
-      setAuthNotice('Link de acesso enviado. Abra sua caixa de entrada e clique no link para entrar. Confira também o spam.');
+      if (error) {
+        const providerMessage = error.message || '';
+        if (/rate.?limit|too many emails|over_email_send_rate_limit|security purposes/i.test(providerMessage)) {
+          const secondsMatch = providerMessage.match(/(?:after|in)\s+(\d+)\s+seconds?/i);
+          const waitSeconds = Math.max(1, Math.min(300, Number(secondsMatch?.[1]) || AUTH_OTP_COOLDOWN_SECONDS));
+          setAuthCooldownEmail(email);
+          setAuthCooldownUntil(Date.now() + waitSeconds * 1000);
+          setAuthCooldownSeconds(waitSeconds);
+          throw new Error(`Por segurança, aguarde ${waitSeconds} segundos antes de solicitar outro link.`);
+        }
+        throw error;
+      }
+      setAuthCooldownEmail(email);
+      setAuthCooldownUntil(Date.now() + AUTH_OTP_COOLDOWN_SECONDS * 1000);
+      setAuthCooldownSeconds(AUTH_OTP_COOLDOWN_SECONDS);
+      setAuthNotice(AUTH_LINK_NOTICE);
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
     } finally {
@@ -691,7 +836,6 @@ export default function App() {
       setAdminRole(null);
       setIsAdminPanelOpen(false);
       setCloudReadyUserId(null);
-      setLoginPassword('');
     } catch {
       setAuthError('Não foi possível conectar para encerrar a sessão. Tente novamente.');
     }
@@ -745,6 +889,14 @@ export default function App() {
   // Modals State
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [isPlansModalOpen, setIsPlansModalOpen] = useState(false);
+  useEffect(() => {
+    if (!isPlansModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isPlansModalOpen]);
   const [newModalDefaultType, setNewModalDefaultType] =
     useState<TransactionType>('vendas');
   const [isMachinesModalOpen, setIsMachinesModalOpen] = useState(false);
@@ -828,6 +980,10 @@ export default function App() {
       cancelled = true;
     };
   }, [authUserId, cloudRefreshCounter]);
+
+  const isFinancialCloudReady = Boolean(
+    authUserId && cloudReadyUserId === authUserId && !cloudLoadError
+  );
 
   const showNotification = (msg: string) => {
     setToastBanner(msg);
@@ -1462,36 +1618,47 @@ export default function App() {
                     <span className="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">ou acesse com e-mail</span>
                     <div className="h-px flex-1 bg-[#1e2d4a]" />
                   </div>
-                  <form onSubmit={handleLogin} className="space-y-4">
+                                    <form onSubmit={handleSendEmailLink} className="space-y-4">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
-                      <input type="email" required autoComplete="email" value={loginEmail} onChange={(e) => setLoginEmail(e.target.value)} placeholder="Ex: voce@empresa.com.br" className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
+                      <label htmlFor="auth-email" className="block text-xs font-semibold text-slate-300 mb-1.5">Seu E-mail de Acesso</label>
+                      <input
+                        id="auth-email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        value={loginEmail}
+                        onChange={(event) => setLoginEmail(event.target.value)}
+                        placeholder="Ex: voce@empresa.com.br"
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500"
+                      />
                     </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-slate-300 mb-1.5">Sua Senha</label>
-                      <div className="relative">
-                        <input type={isPasswordVisible ? 'text' : 'password'} required autoComplete="current-password" value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} placeholder="Digite sua senha" className="w-full px-3.5 py-2.5 pr-12 rounded-xl bg-[#0b1120] border border-[#1e2d4a] text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-500" />
-                        <button type="button" onClick={() => setIsPasswordVisible((visible) => !visible)} aria-label={isPasswordVisible ? 'Ocultar senha' : 'Mostrar senha'} aria-pressed={isPasswordVisible} className="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-white" tabIndex={0}>
-                          {isPasswordVisible ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
-                        </button>
-                      </div>
-                    </div>
+
+                    {authNotice ? (
+                      <p role="status" className="text-xs leading-relaxed text-emerald-300">{AUTH_LINK_NOTICE}</p>
+                    ) : (
+                      <p className="text-xs leading-relaxed text-slate-300">{AUTH_LINK_NOTICE}</p>
+                    )}
+
+                    {authCooldownActive && (
+                      <p className="text-xs leading-relaxed text-amber-200">
+                        Por segurança, aguarde {authCooldownSeconds} segundos antes de solicitar outro link.
+                      </p>
+                    )}
+
+                    {supabaseConfigurationReady === false && (
+                      <p role="alert" className="text-xs text-rose-300">
+                        Configuração do Supabase ausente ou inválida neste Preview. O login por e-mail e a sincronização estão bloqueados até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
+                      </p>
+                    )}
                     {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
-                    {authNotice && <p role="status" className="text-xs text-emerald-300">{authNotice}</p>}
-                    <button type="submit" disabled={isAuthBusy} className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50">
-                      {isAuthBusy ? 'AGUARDE...' : 'ENTRAR'}
-                    </button>
+
                     <button
-                      type="button"
-                      onClick={handleSendEmailLink}
-                      disabled={isAuthBusy}
-                      className="w-full py-3 px-4 rounded-xl bg-[#162032] hover:bg-[#1f2c42] border border-[#24334a] text-slate-100 font-semibold text-sm transition-colors disabled:opacity-50"
+                      type="submit"
+                      disabled={isAuthBusy || supabaseConfigurationReady === false || authCooldownActive}
+                      className="w-full py-3 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg disabled:opacity-50"
                     >
-                      {isAuthBusy ? 'ENVIANDO LINK...' : 'Entrar sem senha: receber link por e-mail'}
+                      {isAuthBusy ? 'ENVIANDO LINK...' : authCooldownActive ? `AGUARDE ${authCooldownSeconds}s` : 'Enviar link seguro por e-mail'}
                     </button>
-                    <div className="pt-1 text-center text-[11px] text-slate-400">
-                      🛡️ Proteção de acesso por autenticação segura.
-                    </div>
                   </form>
                 </div>
               </div>
@@ -1719,10 +1886,10 @@ export default function App() {
                     R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Gestão completa com Open Finance, DRE e Central do Contador.
+                    Gestão avançada com relatórios, DRE e Central do Contador.
                   </p>
                   <ul className="text-xs text-slate-300 space-y-2 pt-2">
-                    <li>✓ <strong>Tudo do Profissional + Open Finance</strong></li>
+                    <li>✓ <strong>Tudo do Profissional + recursos avançados</strong></li>
                     <li>✓ Fechamento Diário de Caixa e DRE Mensal</li>
                     <li>✓ Central do Contador (Exportação Fiscal)</li>
                     <li>✓ Suporte Prioritário WhatsApp VIP</li>
@@ -1772,22 +1939,22 @@ export default function App() {
               <strong className="text-emerald-400 block">
                 1. Finalidade e Minimização de Dados (Art. 6º, I e III da LGPD)
               </strong>
-              Seus registros de Vendas, Contas a Receber, Contas a Pagar e simulações de taxas são processados única e exclusivamente para gerar seus indicadores e relatórios Diário, Semanal e Mensal. Não solicitamos senhas bancárias nem vendemos ou compartilhamos seus dados com terceiros.
+              Os dados tratados incluem e-mail e identificador da conta, lançamentos financeiros, configurações de simulação, informações necessárias à cobrança e, somente quando você autorizar, eventos técnicos mínimos de uso. Não solicitamos senhas bancárias e não vendemos dados pessoais. Para operar o serviço, dados estritamente necessários podem ser tratados por fornecedores de infraestrutura, autenticação, envio de e-mails e cobrança, incluindo Supabase, Vercel, Resend e Asaas.
             </div>
             <div>
               <strong className="text-amber-400 block">
                 2. Armazenamento Soberano e Segurança Técnica (Art. 46 da LGPD)
               </strong>
-              Seus lançamentos permanecem salvos de forma isolada e criptografada via HTTPS/TLS no seu dispositivo (arquitetura Local-First), garantindo sigilo comercial absoluto do seu caixa e do seu faturamento MEI / PME.
+              Os lançamentos são sincronizados com o Supabase e associados à conta autenticada; o navegador também mantém cache local em armazenamento do dispositivo. HTTPS/TLS protege a transmissão dos dados, mas o cache do navegador não é criptografado pela aplicação em repouso. Mantenha seu dispositivo protegido e encerre a sessão ao usar computadores compartilhados.
             </div>
             <div>
               <strong className="text-sky-400 block">
                 3. Direitos do Titular a Qualquer Momento (Art. 18 da LGPD)
               </strong>
-              Na aba <strong>Perfil</strong>, você possui controle imediato em 1 clique para: <strong>Portabilidade</strong> (Exportar CSV e Backup JSON completo), <strong>Retificação</strong> e <strong>Eliminação Total / Direito ao Esquecimento</strong> (botão <em>&ldquo;Limpar Todos os Dados&rdquo;</em>).
+              Você pode exportar relatórios CSV e um arquivo JSON com lançamentos e configurações de simulação. Esse backup não inclui dados de autenticação, histórico de cobrança ou consentimentos. Para solicitar acesso, correção ou eliminação de dados mantidos nos sistemas do serviço e de seus fornecedores, escreva para o canal de privacidade abaixo; a solicitação será analisada considerando obrigações legais de retenção.
             </div>
             <div className="pt-2 border-t border-[#1e2d4a] text-[11px] text-slate-400">
-              Encarregado de Proteção de Dados (DPO / Canal LGPD): <strong className="text-slate-200">contato@copilotofinanc.app.br</strong>
+              Canal de privacidade e solicitações LGPD: <strong className="text-slate-200">contato@copilotofinanc.app.br</strong>. O prazo de retenção varia conforme a finalidade e as obrigações legais aplicáveis.
             </div>
           </div>
 
@@ -2012,8 +2179,8 @@ export default function App() {
                 <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
                   <li>✓ Tudo do Plano Intermediário incluso</li>
                   <li>✓ 🛡️ Central do Contador (Exportação CSV e PDF)</li>
-                  <li>✓ 💳 Sincronização de Maquininhas de Cartão</li>
-                  <li>✓ 🏦 Conexão Open Finance (Bancos & PIX)</li>
+                  <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
+                  <li>Open Finance: em desenvolvimento, indisponível nesta versão</li>
                   <li>✓ 👑 Suporte Prioritário VIP</li>
                 </ul>
               </div>
@@ -2042,6 +2209,7 @@ export default function App() {
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
               planKey={checkoutPlan}
+              legalSupplierProfile={legalSupplierProfile}
               onClose={() => setCheckoutPlan(null)}
               onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
             />
@@ -2053,6 +2221,154 @@ export default function App() {
 
 
   /* v8 ignore stop */
+
+  // Render the plans as a separate page. The dashboard is not mounted underneath it.
+  if (isPlansModalOpen) {
+    return (
+      <>
+          <div className="flex h-[100dvh] min-h-[100dvh] w-full flex-col overflow-hidden bg-[#0a0f1d]">
+            <section
+              role="main"
+              aria-labelledby="plans-selection-title"
+              data-testid="plans-fullscreen-page"
+              className="relative flex h-full w-full flex-col overflow-hidden bg-[#0a0f1d]"
+            >
+              <header className="relative z-20 w-full shrink-0 border-b border-[#263653] bg-[#111a2e] px-5 py-5 pr-16 sm:px-8 sm:py-6 sm:pr-20">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">{billingAccessStatus === 'active' ? 'Assinatura ativa nesta conta' : billingAccessStatus === 'trial' ? 'Período gratuito de 30 dias' : 'Planos e contratação'}</p>
+                <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
+                <p className="mt-1 text-xs sm:text-sm text-slate-300">
+                  {billingAccessStatus === 'active'
+                    ? 'Seu plano ' + (subscriptionDetails?.planName || activePlan || 'contratado') + ' está ativo.' + (['received', 'confirmed'].includes((subscriptionDetails?.payment?.gatewayStatus || subscriptionDetails?.payment?.status || '').toLowerCase()) ? ' O pagamento consta como confirmado.' : '') + (subscriptionDetails?.currentPeriodEnd ? ' A validade do período pago vai até ' + new Date(subscriptionDetails.currentPeriodEnd).toLocaleDateString('pt-BR', { timeZone: 'UTC' }) + '.' : '')
+                    : billingAccessStatus === 'trial'
+                      ? 'Seu período gratuito está ativo. A primeira cobrança está prevista para depois desse prazo, se houver contratação.'
+                      : 'Consulte os preços e recursos. A contratação permanece bloqueada enquanto o status da conta não puder ser validado.'}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsPlansModalOpen(false)}
+                  aria-label="Fechar planos"
+                  className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-lg border border-[#2b3b59] text-xl leading-none text-slate-300 hover:bg-[#1f2f50] focus:outline-none focus:ring-2 focus:ring-emerald-400 sm:right-5 sm:top-5"
+                >
+                  ×
+                </button>
+              </header>
+
+              <div className="min-h-0 w-full flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-8 sm:py-6">
+                <div className="mx-auto w-full max-w-5xl">
+                <section aria-label="Situação atual da assinatura" className="mb-5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4">
+                <h3 className="text-sm font-extrabold text-emerald-200">Sua conta agora</h3>
+                <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Status do acesso</p>
+                    <p className="mt-1 text-sm font-bold text-white">{billingAccessStatus === 'trial' ? 'Período gratuito ativo' : billingAccessStatus === 'active' ? 'Plano ativo' : billingAccessStatus === 'expired' ? 'Período encerrado' : billingAccessStatus === 'past_due' ? 'Pagamento em atraso' : billingAccessStatus === 'suspended' ? 'Acesso suspenso' : billingAccessStatus === 'unavailable' ? 'Validação indisponível' : 'Consultando status'}</p>
+                  </div>
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Plano vinculado</p>
+                    <p className="mt-1 text-sm font-bold text-white">{subscriptionDetails?.planName || activePlan || 'Nenhum plano contratado'}</p>
+                    {subscriptionDetails?.status === 'pending' && <p className="mt-1 text-[11px] text-amber-300">Contratação criada · aguardando pagamento</p>}
+                  </div>
+                  <div className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3">
+                    <p className="text-[11px] text-slate-400">Período gratuito original</p>
+                    <p className="mt-1 text-sm font-bold text-white">{remainingTrialDays > 0 ? 'Dia ' + Math.min(TRIAL_LIMIT_DAYS, currentDayOfUsage) + '/' + TRIAL_LIMIT_DAYS + ' · Restam ' + remainingTrialDays + ' dias' : 'Encerrado'}</p>
+                    <p className="mt-1 text-[11px] text-slate-400">De {new Date(trialStartMs).toLocaleDateString('pt-BR')} até {new Date(trialStartMs + TRIAL_LIMIT_DAYS * 86400000).toLocaleDateString('pt-BR')}</p>
+                  </div>
+                </div>
+                <p className="mt-3 text-[11px] leading-relaxed text-slate-300">Estas informações vêm da validação da sua conta e permanecem visíveis nesta tela, sem iniciar contratação ou cobrança.</p>
+              </section>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <article className="flex flex-col justify-between gap-4 rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Essencial / Básico</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Controle manual rápido do caixa.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Lançamentos manuais</li>
+                      <li>✓ Vendas, A Receber e A Pagar</li>
+                      <li>✓ Relatórios diário e semanal</li>
+                      <li>✓ Fechamento diário</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={billingAccessStatus !== 'trial'}
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675] disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
+                  </button>
+                </article>
+
+                <article className="flex flex-col justify-between gap-4 rounded-xl border-2 border-sky-500/70 bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wider text-sky-300">Copiloto Intermediário</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Para lançar por voz e calcular taxas.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Tudo do Essencial</li>
+                      <li>✓ Comandos de voz nos três campos</li>
+                      <li>✓ Calculadora de taxas</li>
+                      <li>✓ Relatório mensal completo</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={billingAccessStatus !== 'trial'}
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
+                  </button>
+                </article>
+
+                <article className="flex flex-col justify-between gap-4 rounded-xl border border-amber-500/60 bg-[#0b1120] p-4">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Copiloto PRO</p>
+                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
+                    <p className="mt-2 text-xs text-slate-400">Gestão completa para o negócio.</p>
+                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
+                      <li>✓ Tudo do Intermediário</li>
+                      <li>✓ Central do Contador</li>
+                      <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
+                      <li>Open Finance em desenvolvimento · Suporte VIP conforme plano</li>
+                    </ul>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={billingAccessStatus !== 'trial'}
+                    onClick={() => {
+                      setIsPlansModalOpen(false);
+                      handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
+                    }}
+                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : billingAccessStatus === 'active' ? 'Assinatura já ativa' : 'Contratação bloqueada'}
+                  </button>
+                </article>
+                </div>
+                </div>
+              </div>
+            </section>
+          </div>
+        {checkoutPlan && (
+          <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
+            <BillingCheckoutModal
+              planKey={checkoutPlan}
+              legalSupplierProfile={legalSupplierProfile}
+              onClose={() => setCheckoutPlan(null)}
+              onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
+            />
+          </React.Suspense>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
@@ -2074,11 +2390,47 @@ export default function App() {
 
           <div className="flex items-center gap-2.5 sm:gap-3">
             {/* v8 ignore start */}
-            <span className="px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-300 font-semibold hidden md:inline-flex items-center gap-1.5">
-              {activePlan
-                ? `Plano Ativo: ${activePlan}`
-                : `Dia ${currentDayOfUsage}/30 Grátis (Restam ${remainingTrialDays}d)`}
-            </span>
+            <div
+              data-testid="billing-summary"
+              aria-label="Resumo do plano, assinatura, cobrança e período gratuito original"
+              className="flex max-w-full flex-wrap items-center gap-1.5"
+            >
+              <span
+                data-testid="billing-active-plan"
+                className="inline-flex items-center rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-amber-300 font-semibold"
+              >
+                {activePlan
+                  ? `Plano Ativo: ${activePlan}`
+                  : subscriptionDetails?.planName
+                    ? `Plano em contratação: ${subscriptionDetails.planName}`
+                    : billingAccessStatus === 'loading'
+                      ? 'Consultando plano...'
+                      : billingAccessStatus === 'trial'
+                        ? 'Sem plano pago ativo'
+                        : 'Plano não validado'}
+              </span>
+              <span
+                data-testid="billing-subscription-status"
+                className="inline-flex items-center rounded-lg border border-sky-500/30 bg-sky-500/10 px-2.5 py-1 text-sky-200 font-semibold"
+              >
+                Assinatura: {subscriptionStatusLabel}
+              </span>
+              {subscriptionDetails && (
+                <span
+                  data-testid="billing-payment-status"
+                  className="inline-flex items-center rounded-lg border border-slate-500/30 bg-slate-500/10 px-2.5 py-1 text-slate-200 font-semibold"
+                >
+                  Cobrança: {subscriptionDetails.payment ? paymentStatusLabel : 'sem cobrança vinculada'}
+                  {paymentDueDate ? ` · vence ${paymentDueDate}` : ''}
+                </span>
+              )}
+              <span
+                data-testid="billing-original-trial"
+                className="inline-flex items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-emerald-200 font-semibold"
+              >
+                {originalTrialSummary}
+              </span>
+            </div>
             {/* v8 ignore stop */}
             <span className="text-slate-400 truncate hidden sm:inline">
               Logado como: <strong className="text-slate-200">{userEmail}</strong>
@@ -2161,7 +2513,7 @@ export default function App() {
               { id: 'calculadora', label: 'Calculadora', icon: Calculator },
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-              { id: 'openfinance', label: 'Open Finance', icon: Cpu },
+              { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
               ...(authUserId
                 ? [
                     ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
@@ -2425,6 +2777,18 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            {authUserId && cloudReadyUserId === authUserId && (
+              <React.Suspense fallback={<div role="status" className="sr-only">Carregando recuperação de fiado…</div>}>
+                <LazyFiadoRecoveryPanel key={authUserId} userId={authUserId} />
+              </React.Suspense>
+            )}
+
+            {authUserId && cloudReadyUserId === authUserId && (
+              <React.Suspense fallback={<div role="status" className="sr-only">Carregando Radar de Recebimentos…</div>}>
+                <LazyFinancialRadarPanel key={authUserId + ':radar'} userId={authUserId} />
+              </React.Suspense>
+            )}
 
             <React.Suspense fallback={<div role="status" className="sr-only">Carregando P.E.R.…</div>}>
               <LazyPerFinanceRecovery
@@ -2902,21 +3266,42 @@ export default function App() {
 
         {/* SECONDARY NAV VIEWS */}
         {activeNav === 'calculadora' && (
-          <React.Suspense fallback={<div role="status" className="sr-only">Carregando calculadora de taxas…</div>}>
-<LazyFeeCalculatorView machines={machines} />
-</React.Suspense>
+          isFinancialCloudReady ? (
+            <React.Suspense fallback={<div role="status" className="sr-only">Carregando calculadora de taxas…</div>}>
+              <LazyFeeCalculatorView machines={machines} />
+            </React.Suspense>
+          ) : (
+            <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+              As configurações desta conta ainda não foram sincronizadas. A calculadora permanece bloqueada para evitar exibir dados de outra sessão.
+              <button type="button" onClick={() => setCloudRefreshCounter((value) => value + 1)} className="ml-2 underline font-bold">Tentar sincronizar</button>
+            </section>
+          )
         )}
 
         {activeNav === 'fechamento' && (
-          <React.Suspense fallback={<div role="status" className="sr-only">Carregando fechamento diário…</div>}>
-<LazyDailyClosingView records={records} referenceDate={referenceDate} />
-</React.Suspense>
+          isFinancialCloudReady ? (
+            <React.Suspense fallback={<div role="status" className="sr-only">Carregando fechamento diário…</div>}>
+              <LazyDailyClosingView records={records} referenceDate={referenceDate} />
+            </React.Suspense>
+          ) : (
+            <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+              O fechamento diário aguarda a sincronização dos lançamentos desta conta.
+              <button type="button" onClick={() => setCloudRefreshCounter((value) => value + 1)} className="ml-2 underline font-bold">Tentar sincronizar</button>
+            </section>
+          )
         )}
 
         {activeNav === 'contador' && (
-          <React.Suspense fallback={<div role="status" className="sr-only">Carregando central do contador…</div>}>
-<LazyAccountantHubView records={records} referenceDate={referenceDate} />
-</React.Suspense>
+          isFinancialCloudReady ? (
+            <React.Suspense fallback={<div role="status" className="sr-only">Carregando central do contador…</div>}>
+              <LazyAccountantHubView records={records} referenceDate={referenceDate} />
+            </React.Suspense>
+          ) : (
+            <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+              A Central do Contador aguarda a sincronização dos lançamentos desta conta.
+              <button type="button" onClick={() => setCloudRefreshCounter((value) => value + 1)} className="ml-2 underline font-bold">Tentar sincronizar</button>
+            </section>
+          )
         )}
 
         {activeNav === 'relatorios-saas' && isAdminOwner && (
@@ -3009,50 +3394,28 @@ export default function App() {
             <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-6 space-y-4">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <Cpu className="w-5 h-5 text-amber-400" />
-                Integração Open Finance Brasil
+                Auditoria por extratos — sem Open Finance
               </h2>
-              <p className="text-xs text-slate-400">
-                Conecte suas contas PJ (Nubank PJ, Banco Inter, Itaú, Cora, InfinitePay / PagBank,
-                Banco do Brasil, Bradesco, Santander e Caixa) para conciliação automática dos
-                relatórios Diário, Semanal e Mensal.
+              <p className="text-sm text-slate-300">
+                O Copiloto não precisa acessar sua conta bancária nem contratar um agregador de Open Finance para conferir taxas de cartão.
+                A conferência usa somente o contrato da maquininha e o extrato operacional exportado pelo próprio adquirente.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                {[
-                  'Nubank PJ',
-                  'Banco Inter Empresas',
-                  'Itaú Empresas',
-                  'Cora PJ',
-                  'InfinitePay / PagBank',
-                  'Banco do Brasil PJ',
-                  'Bradesco Empresas',
-                  'Santander Empresas',
-                  'Caixa Econômica PJ',
-                ].map((bank) => (
-                    <div
-                      key={bank}
-                      className="p-4 rounded-xl bg-[#0b1120] border border-[#1e2d4a] flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="text-sm font-bold text-white">{bank}</div>
-                        <div className="text-xs text-emerald-400">
-                          Sincronização automática
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          showNotification(
-                            `Sincronização Open Finance iniciada com ${bank}.`
-                          )
-                        }
-                        className="px-3 py-1.5 text-xs font-semibold bg-amber-500 text-slate-950 rounded-lg cursor-pointer"
-                      >
-                        Sincronizar
-                      </button>
-                    </div>
-                  )
-                )}
-              </div>
+              <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-300">
+                <li>Cadastre a taxa contratada para cada maquininha, modalidade, número de parcelas e período de vigência.</li>
+                <li>Exporte no portal da adquirente o CSV detalhado das vendas, com NSU, valor bruto, taxa descontada e valor líquido.</li>
+                <li>Importe o CSV no Radar Financeiro. O Copiloto valida cada operação e compara a taxa efetiva com a condição contratual válida naquela data.</li>
+              </ol>
+              <p className="text-xs text-amber-200">
+                Só diferenças positivas comprovadas entram como excedente para conferência. O valor não será marcado como recuperado até existir devolução ou crédito efetivamente comprovado.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveNav('painel')}
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400"
+              >
+                Abrir Radar Financeiro
+              </button>
+              <p className="text-xs text-slate-500">Sem conexão bancária, sem fornecedor de Open Finance e sem custo de integração.</p>
             </div>
           </div>
         )}
@@ -3068,8 +3431,8 @@ export default function App() {
                 <p className="text-xs text-slate-400 mt-1">
                   Conta conectada:{' '}
                   <strong className="text-white">{userEmail}</strong> · Seus
-                  lançamentos de Vendas, Contas a Receber e Contas a Pagar ficam
-                  salvos neste dispositivo.
+                  lançamentos de Vendas, Contas a Receber e Contas a Pagar são
+                  sincronizados com sua conta no Supabase e mantidos em cache neste dispositivo.
                 </p>
               </div>
               <button
@@ -3157,6 +3520,15 @@ export default function App() {
                       Abrir cobrança / pagar no Asaas
                     </a>
                   )}
+                  {subscriptionDetails.providerSubscriptionId && subscriptionDetails.status !== 'canceled' && (
+                    <button type="button" onClick={() => { setSubscriptionCancellationError(null); setIsCancelConfirmOpen(true); }} disabled={isCancelingSubscription} className="inline-flex items-center justify-center rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm font-bold text-rose-200 hover:bg-rose-500/20 disabled:opacity-50">
+                      Solicitar cancelamento da assinatura
+                    </button>
+                  )}
+                  {subscriptionDetails.status === 'canceled' && (
+                    <p className="rounded-lg border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">Assinatura cancelada. Não serão criadas novas cobranças recorrentes.{subscriptionDetails.accessEndsAt ? ` O acesso permanece até ${new Date(subscriptionDetails.accessEndsAt).toLocaleString('pt-BR')}.` : ' O acesso já foi encerrado.'} Os lançamentos financeiros foram preservados.</p>
+                  )}
+                  {subscriptionCancellationError && <p role="alert" className="text-xs text-rose-300">{subscriptionCancellationError}</p>}
                   <p className="text-[11px] text-slate-400">
                     O cadastro da assinatura não significa pagamento confirmado. O acesso pago só é liberado após confirmação recebida e processada pelo sistema.
                   </p>
@@ -3170,6 +3542,18 @@ export default function App() {
                 </div>
               )}
             </section>
+
+            {isCancelConfirmOpen && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/5 p-4 space-y-3" role="dialog" aria-modal="true" aria-labelledby="cancel-subscription-title">
+                <h3 id="cancel-subscription-title" className="font-bold text-white">Confirmar cancelamento da assinatura?</h3>
+                <p className="text-xs text-slate-300">O pedido será enviado ao Asaas para interromper as próximas cobranças recorrentes. Os lançamentos financeiros e os dados da conta não serão apagados.</p>
+                {subscriptionCancellationError && <p role="alert" className="text-xs text-rose-300">{subscriptionCancellationError}</p>}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => setIsCancelConfirmOpen(false)} disabled={isCancelingSubscription} className="rounded-lg border border-[#2b3b59] px-4 py-2 text-xs font-semibold text-slate-200">Manter assinatura</button>
+                  <button type="button" onClick={() => { void handleCancelSubscription(); }} disabled={isCancelingSubscription} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-extrabold text-white disabled:opacity-50">{isCancelingSubscription ? 'Enviando ao Asaas…' : 'Confirmar cancelamento'}</button>
+                </div>
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-3 pt-2">
               <a
@@ -3186,7 +3570,7 @@ export default function App() {
                 onClick={handleExportMultiDeviceBackup}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 rounded-lg border border-sky-500/40 cursor-pointer"
               >
-                ☁️ Exportar Backup Multi-Dispositivo (.JSON)
+                ☁️ Exportar lançamentos e simulações (.JSON)
               </button>
               <label className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 rounded-lg border border-indigo-500/40 cursor-pointer">
                 <span>🔄 Restaurar / Sincronizar Backup (.JSON)</span>
@@ -3273,118 +3657,11 @@ export default function App() {
           </div>
         )}
 
-        {isPlansModalOpen && (
-          <div className="fixed inset-0 z-[60] bg-slate-950/90 backdrop-blur-sm flex items-center justify-center p-4">
-            <section
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="plans-selection-title"
-              className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl border border-[#2e4372] bg-[#111a2e] p-5 sm:p-7 shadow-2xl"
-            >
-              <div className="flex items-start justify-between gap-4 mb-5">
-                <div>
-                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Contratação disponível durante os 30 dias gratuitos</p>
-                  <h2 id="plans-selection-title" className="mt-1 text-xl sm:text-2xl font-extrabold text-white">Escolha seu plano</h2>
-                  <p className="mt-1 text-xs sm:text-sm text-slate-300">
-                    {billingAccessStatus === 'trial'
-                      ? 'A primeira cobrança fica prevista para depois do período gratuito. A ativação depende da confirmação do pagamento pelo Asaas.'
-                      : 'Consulte os preços e recursos. Como sua situação atual não está em período gratuito validado pelo servidor, a contratação por este painel permanece bloqueada.'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsPlansModalOpen(false)}
-                  aria-label="Fechar planos"
-                  className="shrink-0 rounded-lg border border-[#2b3b59] px-3 py-1.5 text-xl leading-none text-slate-300 hover:bg-[#1f2f50]"
-                >
-                  ×
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <article className="flex flex-col justify-between gap-4 rounded-xl border border-[#2b3b59] bg-[#0b1120] p-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-slate-300">Essencial / Básico</p>
-                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 19,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
-                    <p className="mt-2 text-xs text-slate-400">Controle manual rápido do caixa.</p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
-                      <li>✓ Lançamentos manuais</li>
-                      <li>✓ Vendas, A Receber e A Pagar</li>
-                      <li>✓ Relatórios diário e semanal</li>
-                      <li>✓ Fechamento diário</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={billingAccessStatus !== 'trial'}
-                    onClick={() => {
-                      setIsPlansModalOpen(false);
-                      handleSelectPaidPlan('Essencial Básico (R$ 19,90/mês)');
-                    }}
-                    className="w-full rounded-lg bg-[#24355c] px-3 py-3 text-sm font-extrabold text-white hover:bg-[#304675] disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {billingAccessStatus === 'trial' ? 'Contratar Essencial' : 'Contratação bloqueada'}
-                  </button>
-                </article>
-
-                <article className="flex flex-col justify-between gap-4 rounded-xl border-2 border-sky-500/70 bg-[#0b1120] p-4">
-                  <div>
-                    <p className="text-xs font-extrabold uppercase tracking-wider text-sky-300">Copiloto Intermediário</p>
-                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
-                    <p className="mt-2 text-xs text-slate-400">Para lançar por voz e calcular taxas.</p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
-                      <li>✓ Tudo do Essencial</li>
-                      <li>✓ Comandos de voz nos três campos</li>
-                      <li>✓ Calculadora de taxas</li>
-                      <li>✓ Relatório mensal completo</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={billingAccessStatus !== 'trial'}
-                    onClick={() => {
-                      setIsPlansModalOpen(false);
-                      handleSelectPaidPlan('Copiloto Intermediário (R$ 29,90/mês)');
-                    }}
-                    className="w-full rounded-lg bg-sky-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-sky-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {billingAccessStatus === 'trial' ? 'Contratar Intermediário' : 'Contratação bloqueada'}
-                  </button>
-                </article>
-
-                <article className="flex flex-col justify-between gap-4 rounded-xl border border-amber-500/60 bg-[#0b1120] p-4">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">Copiloto PRO</p>
-                    <p className="mt-2 text-2xl font-extrabold text-white">R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span></p>
-                    <p className="mt-2 text-xs text-slate-400">Gestão completa para o negócio.</p>
-                    <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
-                      <li>✓ Tudo do Intermediário</li>
-                      <li>✓ Central do Contador</li>
-                      <li>✓ Sincronização de maquininhas</li>
-                      <li>✓ Open Finance e suporte VIP</li>
-                    </ul>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={billingAccessStatus !== 'trial'}
-                    onClick={() => {
-                      setIsPlansModalOpen(false);
-                      handleSelectPaidPlan('Copiloto PRO (R$ 39,90/mês)');
-                    }}
-                    className="w-full rounded-lg bg-amber-500 px-3 py-3 text-sm font-extrabold text-slate-950 hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    {billingAccessStatus === 'trial' ? 'Contratar PRO' : 'Contratação bloqueada'}
-                  </button>
-                </article>
-              </div>
-            </section>
-          </div>
-        )}
-
         {checkoutPlan && (
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
               planKey={checkoutPlan}
+              legalSupplierProfile={legalSupplierProfile}
               onClose={() => setCheckoutPlan(null)}
               onCompleted={() => setBillingRefreshCounter((value) => value + 1)}
             />
@@ -3489,7 +3766,7 @@ export default function App() {
                 </div>
                 <div className="p-3 rounded-xl bg-[#0b1120] border border-[#1e2d4a]">
                   <strong className="text-sky-400 block mb-0.5">3. Como transferir ou salvar meus dados entre Celular e Computador?</strong>
-                  <span className="text-slate-300">Vá na aba Perfil &rarr; clique em &ldquo;☁️ Exportar Backup (.JSON)&rdquo; e depois em &ldquo;🔄 Restaurar Backup&rdquo; no outro aparelho.</span>
+                  <span className="text-slate-300">Vá à aba Perfil &rarr; exporte &ldquo;☁️ lançamentos e simulações (.JSON)&rdquo; e importe o arquivo no outro aparelho. O arquivo contém lançamentos e configurações de simulação, não inclui autenticação, assinaturas nem consentimentos.</span>
                 </div>
               </div>
 

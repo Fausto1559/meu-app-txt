@@ -1,6 +1,9 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { asaasRequest } from '../_lib/asaas.js';
+import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
+import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
+import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -11,8 +14,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
+  const query = (req as VercelRequest & {
+    query?: Record<string, string | string[] | undefined>;
+  }).query;
+  const publicRoute = query?.public;
+  if (req.method === 'GET' && (publicRoute === 'legal-profile' || (Array.isArray(publicRoute) && publicRoute.includes('legal-profile')))) {
+    const supplier = getLegalSupplierProfile();
+    if (!supplier.ready || !supplier.profile) {
+      return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
+    }
+    return res.status(200).json({ ok: true, supplier: supplier.profile });
+  }
+
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
     return jsonError(res, 405, 'Method Not Allowed');
   }
 
@@ -21,6 +36,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!context) return jsonError(res, 401, 'Sessão inválida ou expirada.');
 
     const { supabase, user } = context;
+
+    const financeResource = query?.resource;
+    if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
+      return await handleFinancialRadarRead(req, res, { supabase, user });
+    }
+    if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
+      return await handleFinanceRecoveryRead(req, res, { supabase, user });
+    }
+    if (req.method === 'POST') {
+      let body: unknown = req.body;
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body || '{}'); } catch { return jsonError(res, 400, 'Dados financeiros inválidos.'); }
+      }
+      if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || !(body as {action: string}).action.startsWith('finance_')) {
+        return jsonError(res, 400, 'Operação financeira não reconhecida.');
+      }
+      const financeBody = body as Record<string, any>;
+      if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
+      return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
+    }
 
     // The first authenticated request creates the authoritative trial window.
     const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))
@@ -54,29 +89,59 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     let accessStatus = account.access_status;
+    let currentPlanKey = account.current_plan_key;
     const now = Date.now();
     const trialEndsAt = new Date(account.trial_ends_at).getTime();
+    let canceledAccessEndsAt: number | null = null;
+    if (account.current_subscription_id) {
+      const { data: linkedSubscription, error: linkedSubscriptionError } = await supabase
+        .from('subscriptions')
+        .select('status, metadata, current_period_end')
+        .eq('id', account.current_subscription_id)
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (linkedSubscriptionError) {
+        console.error('Falha ao validar o prazo de acesso após cancelamento:', linkedSubscriptionError.message);
+        return jsonError(res, 503, 'Não foi possível validar o prazo de acesso da assinatura.');
+      }
+      if (linkedSubscription?.status === 'canceled') {
+        const metadataEnd = typeof linkedSubscription.metadata?.accessEndsAt === 'string'
+          ? Date.parse(linkedSubscription.metadata.accessEndsAt)
+          : Number.NaN;
+        const periodEnd = typeof linkedSubscription.current_period_end === 'string'
+          ? Date.parse(linkedSubscription.current_period_end)
+          : Number.NaN;
+        canceledAccessEndsAt = Number.isFinite(metadataEnd)
+          ? metadataEnd
+          : Number.isFinite(periodEnd)
+            ? periodEnd
+            : now;
+      }
+    }
 
-    if (accessStatus === 'trial' && now >= trialEndsAt) {
+    const accessPeriodExpired = canceledAccessEndsAt !== null && now >= canceledAccessEndsAt;
+    const trialExpired = accessStatus === 'trial' && now >= trialEndsAt;
+    if ((accessPeriodExpired || trialExpired) && accessStatus !== 'expired') {
       const { error: updateError } = await supabase
         .from('billing_accounts')
-        .update({ access_status: 'expired', updated_at: new Date().toISOString() })
+        .update({ access_status: 'expired', current_plan_key: null, updated_at: new Date().toISOString() })
         .eq('user_id', user.id)
-        .eq('access_status', 'trial');
+        .eq('access_status', accessStatus);
       if (updateError) {
-        console.error('Falha ao encerrar período gratuito:', updateError.message);
-        return jsonError(res, 503, 'Não foi possível validar o encerramento da avaliação.');
+        console.error('Falha ao encerrar o período de acesso:', updateError.message);
+        return jsonError(res, 503, 'Não foi possível validar o encerramento do período de acesso.');
       }
       accessStatus = 'expired';
+      currentPlanKey = null;
     }
 
     let planName: string | null = null;
-    if (account.current_plan_key) {
+    if (currentPlanKey) {
       planName = ({
         essencial: 'Essencial Básico',
         profissional: 'Copiloto Intermediário',
         pro: 'Copiloto PRO',
-      } as Record<string, string>)[account.current_plan_key] || null;
+      } as Record<string, string>)[currentPlanKey] || null;
     }
 
     // Exibe a contratação vinculada à conta sem confundir assinatura criada
@@ -85,7 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (account.current_subscription_id) {
       const { data: subscription, error: subscriptionError } = await supabase
         .from('subscriptions')
-        .select('id, plan_key, status, value, billing_type, next_due_date, provider_subscription_id, created_at')
+        .select('id, plan_key, status, value, billing_type, next_due_date, provider_subscription_id, created_at, metadata, current_period_end')
         .eq('id', account.current_subscription_id)
         .eq('user_id', user.id)
         .maybeSingle();
@@ -151,6 +216,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           planKey: subscription.plan_key,
           planName: subscriptionPlanName,
           status: subscription.status,
+          currentPeriodEnd: subscription.current_period_end ?? null,
+          accessEndsAt: typeof subscription.metadata?.accessEndsAt === 'string'
+            ? subscription.metadata.accessEndsAt
+            : null,
           gatewayStatus,
           value: subscription.value,
           billingType: subscription.billing_type,
@@ -171,13 +240,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     }
 
+    const legalSupplier = getLegalSupplierProfile();
     return res.status(200).json({
       ok: true,
+      legalSupplierProfileReady: legalSupplier.ready,
+      legalSupplierProfile: legalSupplier.profile,
       account: {
         trialStartedAt: account.trial_started_at,
         trialEndsAt: account.trial_ends_at,
         accessStatus,
-        planKey: account.current_plan_key,
+        planKey: currentPlanKey,
         planName,
         currentSubscriptionId: account.current_subscription_id,
         subscription: subscriptionSummary,

@@ -1,22 +1,29 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
-const supabaseUrl =
-  (import.meta as any).env?.VITE_SUPABASE_URL || 'https://placeholder.supabase.co';
-const supabaseAnonKey =
-  (import.meta as any).env?.VITE_SUPABASE_ANON_KEY || 'placeholder-key';
+const configuredUrl = (import.meta as any).env?.VITE_SUPABASE_URL;
+const configuredAnonKey = (import.meta as any).env?.VITE_SUPABASE_ANON_KEY;
 
-// Blindagem: se as env vars estiverem ausentes ou inválidas (ex.: o placeholder
-// "[SENSITIVE]" gravado pelo `vercel env pull` em variáveis marcadas como
-// Sensitive no painel), o app NÃO pode deixar de montar por causa disso.
+const validUrl =
+  typeof configuredUrl === 'string' &&
+  /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(configuredUrl.trim());
+const validKey =
+  typeof configuredAnonKey === 'string' &&
+  configuredAnonKey.trim().length >= 20 &&
+  !/placeholder|sensitive/i.test(configuredAnonKey);
+
+export const supabaseConfigurationReady = validUrl && validKey;
+
+// Keep the shell renderable so the user can see a configuration error. Auth UI
+// is disabled until both public project settings are valid; never present this
+// placeholder client as a successful connection.
+const supabaseUrl = validUrl ? configuredUrl.trim().replace(/\/$/, '') : 'https://placeholder.supabase.co';
+const supabaseAnonKey = validKey ? configuredAnonKey.trim() : 'placeholder-key';
+
 let client: SupabaseClient;
 try {
   client = createClient(supabaseUrl, supabaseAnonKey);
 } catch (error) {
-  console.error(
-    'Supabase: configuração inválida (VITE_SUPABASE_URL/ANON_KEY). ' +
-      'Usando cliente placeholder — os dados do Supabase ficarão indisponíveis até corrigir as env vars.',
-    error
-  );
+  console.error('Supabase: falha ao criar o cliente com a configuração disponível.', error);
   client = createClient('https://placeholder.supabase.co', 'placeholder-key');
 }
 
