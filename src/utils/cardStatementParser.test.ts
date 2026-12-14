@@ -39,6 +39,13 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
       .toThrow(/taxa efetivamente cobrada\/retida/i);
   });
 
+  it.each(['-1,39','(1,39)'])('rejects negative fee value %s instead of converting it into a positive fee', (negativeFee) => {
+    const negative = csv
+      .replace('1,39;98,61', `${negativeFee};101,39`);
+    expect(() => parseCardStatementCsv('operacoes.csv',negative,new TextEncoder().encode(negative).length))
+      .toThrow(/Valor inválido no extrato da maquininha/i);
+  });
+
   it('rejects percentage-only fee columns even when a sample row could reconcile by coincidence', () => {
     const percentageOnly = [
       'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Valor taxa efetiva (%);Valor líquido',
