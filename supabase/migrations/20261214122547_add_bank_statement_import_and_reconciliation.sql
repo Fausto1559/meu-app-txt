@@ -48,6 +48,16 @@ alter table public.bank_statement_lines enable row level security;
 revoke all on table public.bank_statement_imports,public.bank_statement_lines from public,anon,authenticated;
 grant select,insert,update,delete on table public.bank_statement_imports,public.bank_statement_lines to service_role;
 
+drop policy if exists bank_statement_imports_deny_clients on public.bank_statement_imports;
+create policy bank_statement_imports_deny_clients
+  on public.bank_statement_imports for all to anon,authenticated
+  using (false) with check (false);
+drop policy if exists bank_statement_lines_deny_clients on public.bank_statement_lines;
+create policy bank_statement_lines_deny_clients
+  on public.bank_statement_lines for all to anon,authenticated
+  using (false) with check (false);
+
+create index if not exists bank_statement_imports_user_idx on public.bank_statement_imports(user_id,imported_at desc);
 create index if not exists bank_statement_lines_import_user_idx on public.bank_statement_lines(import_id,user_id);
 create index if not exists bank_statement_lines_user_date_status_idx on public.bank_statement_lines(user_id,transaction_date desc,status);
 
