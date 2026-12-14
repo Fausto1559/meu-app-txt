@@ -1523,7 +1523,11 @@ export default function App() {
                   />
                 </div>
 
-                <p className={authNotice ? "text-xs leading-relaxed text-emerald-300" : "text-xs leading-relaxed text-slate-300"}>
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className={authNotice ? "text-xs leading-relaxed text-emerald-300" : "text-xs leading-relaxed text-slate-300"}
+                >
                   {AUTH_LINK_NOTICE}
                 </p>
 
