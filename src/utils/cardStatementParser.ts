@@ -98,6 +98,14 @@ export function parseCardStatementCsv(fileName: string, content: string, sizeByt
     fee:col(['taxacobrada','valortaxacobrada','taxaretida','valortaxaretida','valorretido','valordesconto','valordescontado','valortaxaefetiva','valormdr','mdrvalor','fee','feeamount','valorfee']),
     net:col(['valorliquido','liquido','valorpago','netamount','creditado']),
   };
+  const percentageFeeColumn = rawHeaders.findIndex((value) => {
+    const normalized = header(value);
+    return /(taxa|mdr|fee)/.test(normalized) &&
+      (/[％%]/.test(value) || /(percent(?:ual)?|pct)/.test(normalized));
+  });
+  if (percentageFeeColumn >= 0) {
+    throw new Error('A coluna selecionada informa percentual, não valor monetário. Inclua o valor em reais efetivamente retido em cada operação.');
+  }
   if (ix.fee < 0) {
     throw new Error('Cabeçalho inválido: inclua a taxa efetivamente cobrada/retida em cada operação (MDR/fee), não apenas a taxa contratada.');
   }
