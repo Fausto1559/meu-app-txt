@@ -140,10 +140,26 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     const fileInput = await screen.findByLabelText(/Arquivo do extrato/);
     await user.upload(fileInput, file);
     expect((fileInput as HTMLInputElement).files?.[0]).toBe(file);
-    vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(function (this: FileReader) {
-      Object.defineProperty(this, 'result', { configurable: true, value: csv });
-      queueMicrotask(() => this.onload?.call(this, new ProgressEvent('load') as ProgressEvent<FileReader>));
-    });
+
+    class TestFileReader {
+      result: string | ArrayBuffer | null = null;
+      error: DOMException | null = null;
+      onload: ((this: FileReader, ev: ProgressEvent<FileReader>) => any) | null = null;
+      onerror: ((this: FileReader, ev: ProgressEvent<FileReader>) => any) | null = null;
+      readAsText(_file: Blob, _encoding?: string) {
+        this.result = csv;
+        queueMicrotask(() => this.onload?.call(this as unknown as FileReader, new ProgressEvent('load') as ProgressEvent<FileReader>));
+      }
+    }
+    vi.stubGlobal('FileReader', TestFileReader);
+
+    class TestFormData {
+      get(name: string) {
+        return name === 'statement' ? file : null;
+      }
+    }
+    vi.stubGlobal('FormData', TestFormData);
+
     await user.click(screen.getByRole('button', { name: 'Importar para revisão' }));
 
     await waitFor(() => {
