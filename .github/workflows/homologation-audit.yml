@@ -147,6 +147,9 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214095852_remove_duplicate_reversal_idempotency_indexes.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214103902_add_missing_financial_fk_indexes.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
               if to_regclass('public.expense_payment_reversals_idempotency_uidx') is null
                  or to_regclass('public.expense_payment_reversals_user_idempotency_uidx') is not null
@@ -154,6 +157,17 @@ jobs:
                  or to_regclass('public.receivable_payment_reversals_user_idempotency_uidx') is not null then
                 raise exception 'reversal idempotency index cleanup failed';
               end if;
+              if exists (
+                select 1 from pg_constraint c
+                where c.contype='f' and c.connamespace='public'::regnamespace
+                  and not exists (
+                    select 1 from pg_index i
+                    where i.indrelid=c.conrelid and i.indisvalid and i.indisready
+                      and (select array_agg(x.attnum::smallint order by x.ord)
+                           from unnest(i.indkey::smallint[]) with ordinality x(attnum,ord)
+                           where x.ord<=cardinality(c.conkey))=c.conkey
+                  )
+              ) then raise exception 'unindexed foreign keys remain'; end if;
             end \$\$;"
 
           cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
