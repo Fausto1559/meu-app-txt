@@ -1,4 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
+import { createHash } from 'node:crypto';
+import { parseBankStatementFile } from '../../src/utils/bankStatementParser.js';
 import { hasFinancialMutationAccess } from './financeRecovery.js';
 
 type AnyClient = any;
@@ -39,6 +41,14 @@ function rpcError(res: VercelResponse, error: any, fallback: string) {
     ['FINANCIAL_RESULT_REQUIRES_AMOUNT_AND_EVIDENCE',400,'Resultado financeiro exige valor e comprovante.'],
     ['REVERSAL_REASON_REQUIRED',400,'Informe o motivo do estorno.'],
     ['COLLECTION_DATE_INVALID',400,'O lembrete precisa ter data futura.'],
+    ['BANK_STATEMENT_DIRECTION_MISMATCH',400,'O tipo do lançamento não corresponde ao recebível ou despesa selecionado.'],
+    ['BANK_STATEMENT_NET_AMOUNT_MISMATCH',400,'O valor líquido do recebimento precisa corresponder ao valor do extrato. Confira bruto e taxa.'],
+    ['BANK_STATEMENT_LINE_ALREADY_MATCHED',409,'Este lançamento já foi conciliado com outro registro.'],
+    ['BANK_STATEMENT_LINE_NOT_PENDING',409,'Este lançamento não está mais pendente.'],
+    ['BANK_STATEMENT_LINE_NOT_FOUND',404,'Lançamento de extrato não encontrado nesta conta.'],
+    ['BANK_STATEMENT_TARGET_INVALID',400,'Selecione um recebível ou despesa válido.'],
+    ['BANK_STATEMENT_REASON_INVALID',400,'Informe um motivo para ignorar o lançamento.'],
+
   ];
   for (const [needle,status,label] of known) if (message.includes(needle)) return fail(res,status,label);
   if (code === '23503' || code === 'P0002') return fail(res,404,'Registro não encontrado nesta conta.');
@@ -141,7 +151,7 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
 }
 
 export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
-  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res]=await Promise.all([
+  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines]=await Promise.all([
     supabase.from('receivables').select('id,user_id,customer_id,receivable_type,payer_label,payment_method,machine_id,amount_due,fee_estimated,net_estimated,due_date,status,origin_description,created_at').eq('user_id',userId).neq('status','canceled').order('due_date').limit(500),
     supabase.from('receivable_balances').select('receivable_id,user_id,open_balance,confirmed_gross_received,confirmed_fees_withheld,confirmed_net_received,balance_status').eq('user_id',userId),
     supabase.from('receivable_payments').select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,external_reference,notes').eq('user_id',userId).order('received_at',{ascending:false}).limit(1000),
@@ -156,8 +166,10 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     supabase.from('per_occurrences').select('id,category,title,source_type,source_id,estimated_amount,confirmed_amount,status,certainty,limitations,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(500),
     supabase.from('per_actions').select('id,occurrence_id,title,description,responsible_user_id,responsible_label,due_at,status,next_step,created_at,updated_at').eq('user_id',userId).order('due_at').limit(500),
     supabase.from('per_occurrence_results').select('id,occurrence_id,action_id,result_type,amount,confirmed_at,evidence_file_id,confirmation_notes').eq('user_id',userId).order('confirmed_at',{ascending:false}).limit(1000),
+    supabase.from('bank_statement_imports').select('id,user_id,source_format,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).limit(20),
+    supabase.from('bank_statement_lines').select('id,user_id,import_id,transaction_date,amount,direction,description,external_reference,status,matched_entity_type,matched_entity_id,matched_payment_id,matched_gross_amount,matched_fee_withheld,ignored_reason,created_at').eq('user_id',userId).order('transaction_date',{ascending:false}).limit(200),
   ]);
-  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res];
+  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines];
   if(all.some((x:any)=>x.error)){console.error('Falha ao montar Radar financeiro:',all.filter((x:any)=>x.error).map((x:any)=>x.error.message).join(' | '));throw new Error('RADAR_READ_FAILED');}
   const receivables=r.data||[],balances=b.data||[],payments=p.data||[],reversals=rev.data||[],adjustments=adj.data||[];
   const expenses=e.data||[],expenseBalances=eb.data||[],expensePayments=ep.data||[],promises=prom.data||[],schedules=sched.data||[];
@@ -190,6 +202,7 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     today:businessToday(),receivables:receivableItems,
     expenses:expenses.map((row:any)=>({...row,balance:expenseBalances.find((item:any)=>item.expense_id===row.id)||null,payments:expensePayments.filter((item:any)=>item.expense_id===row.id)})),
     machines:m.data||[],payments,reversals,adjustments,expensePayments,promises,schedules,
+    bankStatementImports:bankImports.data||[],bankStatementLines:bankLines.data||[],
     summary:{expectedReceivables:expected,confirmedReceived:received,openReceivables:open,confirmedCardFees:fees,openExpenses},
     detectors:detectFinancialLeaks({receivables,balances,payments,adjustments,expenses}),
     occurrences,actions:actionsEnriched,results,
@@ -214,7 +227,61 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
   }
   const key=(value:unknown)=>textValue(value,128);
   let rpcName:string|undefined,args:Record<string,unknown>={};
-  if(action==='finance_create_expected_receivable'){
+  if(action==='finance_import_bank_statement'){
+    const fileName=textValue(body.fileName,255);
+    const size=Number(body.fileSize);
+    const contentBase64=typeof body.contentBase64==='string'?body.contentBase64:'';
+    if(!fileName||!Number.isSafeInteger(size)||size<=0||size>2*1024*1024||
+      !contentBase64||contentBase64.length>Math.ceil((2*1024*1024)/3)*4+8||
+      contentBase64.length%4!==0||!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)){
+      fail(res,400,'Envie um extrato CSV ou OFX válido de até 2 MB.');return true;
+    }
+    const bytes=Buffer.from(contentBase64,'base64');
+    if(bytes.length!==size||bytes.toString('base64')!==contentBase64){
+      fail(res,400,'O conteúdo do extrato não corresponde ao tamanho informado.');return true;
+    }
+    let parsed;
+    try{
+      const content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      parsed=parseBankStatementFile(fileName,content,bytes.length);
+    }catch(error){
+      fail(res,400,error instanceof Error?error.message:'Não foi possível interpretar o extrato CSV/OFX.');return true;
+    }
+    const sourceHash=createHash('sha256').update(bytes).digest('hex');
+    const seen=new Map<string,number>();
+    const lines=parsed.lines.map((line)=>{
+      const canonical=[
+        line.transactionDate,
+        line.amount.toFixed(2),
+        line.direction,
+        (line.externalReference||line.description).normalize('NFKC').trim().toLocaleUpperCase('pt-BR'),
+        line.description.normalize('NFKC').trim().toLocaleUpperCase('pt-BR'),
+      ].join('|');
+      const occurrence=seen.get(canonical)||0;
+      seen.set(canonical,occurrence+1);
+      const fingerprint=createHash('sha256').update(userId+'|'+canonical+'|'+occurrence).digest('hex');
+      return {...line,fingerprint};
+    });
+    rpcName='finance_import_bank_statement';
+    args={p_user_id:userId,p_source_hash:sourceHash,p_source_format:parsed.format,p_file_name:fileName,p_lines:lines};
+  }else if(action==='finance_reconcile_bank_statement_line'){
+    const lineId=textValue(body.lineId,64),targetType=textValue(body.targetType,16),targetId=textValue(body.targetId,64);
+    const gross=body.grossAmountReceived==null||body.grossAmountReceived===''?null:money(body.grossAmountReceived);
+    const fee=money(body.feeWithheld??0,true);
+    if(!lineId||!['receivable','expense'].includes(targetType||'')||!targetId||
+      (body.grossAmountReceived!=null&&body.grossAmountReceived!==''&&gross===null)||fee===null||
+      (targetType==='expense'&&(gross!==null||fee!==0))){
+      fail(res,400,'Confira lançamento, destino, valor bruto e taxa retida.');return true;
+    }
+    rpcName='finance_reconcile_bank_statement_line';
+    args={p_user_id:userId,p_line_id:lineId,p_target_type:targetType,p_target_id:targetId,
+      p_gross_amount_received:gross,p_fee_withheld:fee};
+  }else if(action==='finance_ignore_bank_statement_line'){
+    const lineId=textValue(body.lineId,64),reason=textValue(body.reason,300);
+    if(!lineId||!reason||reason.length<3){fail(res,400,'Informe o lançamento e um motivo com pelo menos 3 caracteres.');return true;}
+    rpcName='finance_ignore_bank_statement_line';
+    args={p_user_id:userId,p_line_id:lineId,p_reason:reason};
+  }else if(action==='finance_create_expected_receivable'){
     const type=textValue(body.receivableType,32),payer=textValue(body.payerLabel,160),method=textValue(body.paymentMethod,32);
     const description=textValue(body.description,200),amountDue=money(body.amountDue),fee=money(body.feeEstimated??0,true);
     const dueDate=dateOnly(body.dueDate),idempotencyKey=key(body.idempotencyKey);
@@ -324,7 +391,7 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
 
   const result=await supabase.rpc(rpcName,args);
   if(result.error){rpcError(res,result.error,'Não foi possível concluir a operação financeira.');return true;}
-  res.status(['finance_create_expected_receivable','finance_create_per_action','finance_create_expense'].includes(action)?201:200).json({ok:true,result:result.data});
+  res.status(['finance_create_expected_receivable','finance_create_per_action','finance_create_expense','finance_import_bank_statement'].includes(action)?201:200).json({ok:true,result:result.data});
   return true;
 }
 
