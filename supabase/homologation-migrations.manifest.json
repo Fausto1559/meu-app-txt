@@ -160,9 +160,9 @@
       "filename": "20261214091548_allow_owner_cleanup_of_private_evidence.sql"
     },
     {
-      "version": "20261214095500",
+      "version": "20261214095852",
       "name": "remove_duplicate_reversal_idempotency_indexes",
-      "filename": "20261214095500_remove_duplicate_reversal_idempotency_indexes.sql"
+      "filename": "20261214095852_remove_duplicate_reversal_idempotency_indexes.sql"
     }
   ]
 }
