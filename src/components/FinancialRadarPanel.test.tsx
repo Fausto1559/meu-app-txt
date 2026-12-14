@@ -162,7 +162,9 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     }
     vi.stubGlobal('FormData', TestFormData);
 
-    await user.click(importButton);
+    const form = fileInput.closest('form');
+    expect(form).toBeTruthy();
+    fireEvent.submit(form!);
 
     await waitFor(() => {
       const alertText = screen.queryByRole('alert')?.textContent || '';
