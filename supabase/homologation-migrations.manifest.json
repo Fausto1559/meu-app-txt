@@ -175,9 +175,9 @@
       "filename": "20261214110327_explicit_deny_client_access_to_api_rate_limits.sql"
     },
     {
-      "version": "20261214120032",
+      "version": "20261214121037",
       "name": "add_per_action_responsible_label",
-      "filename": "20261214120032_add_per_action_responsible_label.sql"
+      "filename": "20261214121037_add_per_action_responsible_label.sql"
     },
     {
       "version": "20261214122547",
