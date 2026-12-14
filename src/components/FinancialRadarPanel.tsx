@@ -200,9 +200,14 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
     if(!file||file.size===0){setError('Selecione um extrato CSV ou OFX.');return;}
     try{
       if(file.size>2*1024*1024)throw new Error('O extrato deve ter até 2 MB.');
-      const bytes=new Uint8Array(await file.arrayBuffer());
-      const content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
-      const preview=parseBankStatementFile(file.name,content,file.size);
+      const content=await new Promise<string>((resolve,reject)=>{
+        const reader=new FileReader();
+        reader.onload=()=>typeof reader.result==='string'?resolve(reader.result):reject(new Error('Não foi possível ler o arquivo do extrato.'));
+        reader.onerror=()=>reject(reader.error||new Error('Falha na leitura do extrato.'));
+        reader.readAsText(file,'UTF-8');
+      });
+      const bytes=new TextEncoder().encode(content);
+      const preview=parseBankStatementFile(file.name,content,bytes.length);
       let binary='';
       for(let offset=0;offset<bytes.length;offset+=0x8000){
         binary+=String.fromCharCode(...bytes.subarray(offset,Math.min(offset+0x8000,bytes.length)));
