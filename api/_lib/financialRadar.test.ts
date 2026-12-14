@@ -424,7 +424,7 @@ describe('card acquirer statement import API', () => {
       'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido',
       '14/12/2026;Stone;NSU-101;Débito;1;100,00;2,39;97,61',
       '14/12/2026;Stone;NSU-102;Crédito à vista;1;200,00;6,18;193,82',
-    ].join('\\n');
+    ].join('\n');
     const bytes = Buffer.from(csv, 'utf8');
     const response = responseMock();
 
@@ -479,7 +479,7 @@ describe('card acquirer statement import API', () => {
     const csv = [
       'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido',
       '14/12/2026;Stone;NSU-201;Débito;1;100,00;2,39;98,00',
-    ].join('\\n');
+    ].join('\n');
     const bytes = Buffer.from(csv, 'utf8');
     const response = responseMock();
 
