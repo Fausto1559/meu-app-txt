@@ -207,4 +207,21 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it('allows each acquirer CSV to be imported before optional contracted rates are registered', async () => {
+    fetchMock.mockResolvedValueOnce(response({ ok: true, ...radarSnapshot() }));
+
+    render(<FinancialRadarPanel userId={USER_ID} />);
+
+    const audit = await screen.findByTestId('card-fee-audit');
+    expect(audit).toBeTruthy();
+    expect(screen.getByText(/O cadastro da taxa é opcional: importe primeiro, se preferir/)).toBeTruthy();
+
+    const csvInput = screen.getByLabelText(/CSV de operações da maquininha/);
+    const csvForm = csvInput.closest('form');
+    expect(csvForm).toBeTruthy();
+    expect(csvForm?.querySelector('[name="contractedRatePercent"]')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Importar e comparar operação por operação' })).toBeTruthy();
+    expect(screen.getByLabelText(/Taxa contratada \(%\)/)).toBeTruthy();
+  });
+
 });
