@@ -911,6 +911,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
 
+    expect(screen.getByTestId('dedicated-login-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro:.*Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Vídeo \(15s\)/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Ex: voce@empresa.com.br')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Digite sua senha')).not.toBeInTheDocument();
