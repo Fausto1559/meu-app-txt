@@ -163,6 +163,33 @@ jobs:
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if to_regclass('public.bank_statement_imports') is null
+                 or to_regclass('public.bank_statement_lines') is null
+                 or to_regclass('public.bank_statement_imports_user_idx') is null then
+                raise exception 'bank statement schema or owner index missing';
+              end if;
+              if not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='bank_statement_imports' and policyname='bank_statement_imports_deny_clients')
+                 or not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='bank_statement_lines' and policyname='bank_statement_lines_deny_clients') then
+                raise exception 'bank statement client deny policies missing';
+              end if;
+              if has_table_privilege('anon','public.bank_statement_imports','SELECT')
+                 or has_table_privilege('authenticated','public.bank_statement_imports','SELECT')
+                 or has_table_privilege('anon','public.bank_statement_lines','SELECT')
+                 or has_table_privilege('authenticated','public.bank_statement_lines','SELECT') then
+                raise exception 'bank statement tables exposed to client roles';
+              end if;
+              if not has_function_privilege('service_role',
+                  'public.finance_import_bank_statement(uuid,text,text,text,jsonb)','EXECUTE')
+                 or has_function_privilege('authenticated',
+                  'public.finance_import_bank_statement(uuid,text,text,text,jsonb)','EXECUTE') then
+                raise exception 'bank statement import RPC grants incorrect';
+              end if;
+            end \$\$;"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
               if not exists (
                 select 1 from information_schema.columns
                 where table_schema='public' and table_name='per_actions'
