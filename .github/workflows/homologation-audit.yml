@@ -150,6 +150,9 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214105113_add_missing_financial_fk_indexes.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261203213617_add_per_user_api_rate_limit.sql
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214105413_explicit_deny_client_access_to_api_rate_limits.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
