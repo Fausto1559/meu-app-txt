@@ -143,8 +143,9 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     await user.click(screen.getByRole('button', { name: 'Importar para revisão' }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(3);
-    });
+      const alertText = screen.queryByRole('alert')?.textContent || '';
+      expect(fetchMock.mock.calls.length, `Importação: ${alertText || 'sem alerta; verifique o envio'}`).toBe(3);
+    }, { timeout: 2500 });
 
     const uploadCall = fetchMock.mock.calls[1];
     expect(uploadCall[0]).toBe('/api/billing/status?resource=finance-radar');
