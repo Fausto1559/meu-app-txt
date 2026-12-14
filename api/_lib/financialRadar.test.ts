@@ -213,4 +213,72 @@ describe('financial Radar API tenant access', () => {
     expect(response.statusCode).toBe(403);
     expect(rpc).not.toHaveBeenCalled();
   });
+
+  it('updates a task with a responsible label using only the authenticated identity', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: { action_id: 'action-a', responsible_label: 'Ana' }, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const response = responseMock();
+    const handled = await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_update_per_action_with_responsible',
+      actionId: 'action-a',
+      status: 'in_progress',
+      dueAt: '2026-12-15T12:00:00.000Z',
+      nextStep: 'Conferir extrato',
+      responsibleLabel: 'Ana',
+      userId: '20000000-0000-4000-8000-000000000002',
+    });
+
+    expect(handled).toBe(true);
+    expect(response.statusCode).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('finance_update_per_action_with_responsible', expect.objectContaining({
+      p_user_id: userId,
+      p_action_id: 'action-a',
+      p_responsible_label: 'Ana',
+    }));
+    expect(rpc.mock.calls[0][1]).not.toHaveProperty('p_user_id', '20000000-0000-4000-8000-000000000002');
+  });
+
+  it('rejects responsible labels longer than 120 characters before the RPC', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: {}, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const response = responseMock();
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_update_per_action_with_responsible',
+      actionId: 'action-a',
+      status: 'to_do',
+      responsibleLabel: 'A'.repeat(121),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
 });
