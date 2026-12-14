@@ -163,6 +163,11 @@
       "version": "20261214095852",
       "name": "remove_duplicate_reversal_idempotency_indexes",
       "filename": "20261214095852_remove_duplicate_reversal_idempotency_indexes.sql"
+    },
+    {
+      "version": "20261214103902",
+      "name": "add_missing_financial_fk_indexes",
+      "filename": "20261214103902_add_missing_financial_fk_indexes.sql"
     }
   ]
 }
