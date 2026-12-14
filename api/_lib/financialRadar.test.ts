@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { detectFinancialLeaks, handleFinancialRadarAction, handleFinancialRadarRead } from './financialRadar';
+import { detectFinancialLeaks, fetchAllRows, handleFinancialRadarAction, handleFinancialRadarRead } from './financialRadar';
 
 function localToday(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -493,5 +493,44 @@ describe('card acquirer statement import API', () => {
     expect(response.statusCode).toBe(400);
     expect(response.payload.error).toMatch(/não corresponde ao líquido na operação 1/i);
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('financial radar pagination', () => {
+  it('loads every page in a deterministic range until the final partial page', async () => {
+    const rows = Array.from({ length: 1207 }, (_, index) => ({ id: index + 1 }));
+    const query: any = {
+      range: vi.fn(async (from: number, to: number) => ({
+        data: rows.slice(from, to + 1),
+        error: null,
+      })),
+    };
+    const result = await fetchAllRows(query, 500);
+    expect(result.error).toBeNull();
+    expect(result.data).toHaveLength(1207);
+    expect(result.data?.[0].id).toBe(1);
+    expect(result.data?.[1206].id).toBe(1207);
+    expect(query.range.mock.calls).toEqual([[0,499],[500,999],[1000,1499]]);
+  });
+
+  it('stops immediately on a page error and does not present partial data as complete', async () => {
+    const query: any = {
+      range: vi.fn()
+        .mockResolvedValueOnce({ data: Array.from({length:500},(_,i)=>({id:i})), error: null })
+        .mockResolvedValueOnce({ data: null, error: { message: 'permission denied' } }),
+    };
+    const result = await fetchAllRows(query,500);
+    expect(result.data).toBeNull();
+    expect(result.error).toMatchObject({ message: 'permission denied' });
+    expect(query.range).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects invalid page sizes instead of issuing an unbounded query', async () => {
+    const query: any = { range: vi.fn() };
+    const result = await fetchAllRows(query,0);
+    expect(result.data).toBeNull();
+    expect(result.error).toBeInstanceOf(Error);
+    expect(query.range).not.toHaveBeenCalled();
   });
 });
