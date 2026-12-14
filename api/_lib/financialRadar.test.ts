@@ -299,7 +299,7 @@ describe('financial Radar API tenant access', () => {
       }),
       rpc,
     };
-    const csv = 'Data;Descrição;Valor;Referência\\n14/12/2026;PIX cliente;150,00;TX-900';
+    const csv = 'Data;Descrição;Valor;Referência\n14/12/2026;PIX cliente;150,00;TX-900';
     const bytes = Buffer.from(csv, 'utf8');
     const response = responseMock();
 
@@ -347,7 +347,7 @@ describe('financial Radar API tenant access', () => {
       }),
       rpc,
     };
-    const bytes = Buffer.from('Data;Descrição;Valor\\n14/12/2026;PIX;10,00', 'utf8');
+    const bytes = Buffer.from('Data;Descrição;Valor\n14/12/2026;PIX;10,00', 'utf8');
     const response = responseMock();
 
     await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
