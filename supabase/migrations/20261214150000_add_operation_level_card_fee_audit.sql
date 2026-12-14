@@ -228,8 +228,8 @@ end;
 $function$;
 
 revoke all on function public.finance_upsert_card_contract_rate(uuid,text,text,text,integer,numeric,numeric,date,date,text) from public,anon,authenticated;
-revoke all on function public.finance_import_card_statement(uuid,text,text,text,jsonb) from public,anon,authenticated;
+revoke all on function public.finance_import_card_statement(uuid,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.finance_upsert_card_contract_rate(uuid,text,text,text,integer,numeric,numeric,date,date,text) to service_role;
-grant execute on function public.finance_import_card_statement(uuid,text,text,text,jsonb) to service_role;
+grant execute on function public.finance_import_card_statement(uuid,text,text,jsonb) to service_role;
 
 commit;
