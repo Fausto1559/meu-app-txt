@@ -247,10 +247,11 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
     const idempotencyKey=key(body.idempotencyKey);
     if(!CATEGORIES.some(item=>item.key===category)||!title||!actionTitle||!idempotencyKey||idempotencyKey.length<8||(body.estimatedAmount!=null&&body.estimatedAmount!==''&&estimate===null)||(body.dueAt&&dueAt===null)){fail(res,400,'Confira categoria, ocorrência, ação e dados opcionais.');return true;}
     rpcName='finance_create_per_action';args={p_user_id:userId,p_category:category,p_source_type:textValue(body.sourceType,40),p_source_id:textValue(body.sourceId,64),p_title:title,p_limitation:textValue(body.limitation,500),p_estimated_amount:estimate,p_action_title:actionTitle,p_action_description:textValue(body.description,1000),p_due_at:dueAt,p_next_step:textValue(body.nextStep,500),p_idempotency_key:idempotencyKey};
-  }else if(action==='finance_update_per_action_with_responsible'){
+  }else if(action==='finance_update_per_action'){
     const actionId=textValue(body.actionId,64),status=textValue(body.status,32),dueAt=body.dueAt==null||body.dueAt===''?null:(typeof body.dueAt==='string'&&Number.isFinite(Date.parse(body.dueAt))?new Date(body.dueAt).toISOString():null);
     if(!actionId||!['to_do','in_progress','waiting_third_party','waiting_confirmation','completed','canceled','not_executable'].includes(status||'')||(body.dueAt&&dueAt===null)){fail(res,400,'Confira ação, situação e prazo.');return true;}
     rpcName='finance_update_per_action';args={p_user_id:userId,p_action_id:actionId,p_status:status,p_due_at:dueAt,p_next_step:textValue(body.nextStep,500)};
+  }else if(action==='finance_update_per_action_with_responsible'){
     const actionId=textValue(body.actionId,64),status=textValue(body.status,32);
     const dueAt=body.dueAt==null||body.dueAt===''?null:(typeof body.dueAt==='string'&&Number.isFinite(Date.parse(body.dueAt))?new Date(body.dueAt).toISOString():null);
     const rawResponsible=body.responsibleLabel==null?'':String(body.responsibleLabel);
