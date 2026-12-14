@@ -633,7 +633,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
         <section data-testid="card-fee-audit" className="space-y-3 rounded-xl border border-emerald-500/20 bg-[#0b1120] p-3">
           <div>
             <h3 className="text-sm font-bold text-white">Taxas da maquininha · contrato versus operação real</h3>
-            <p className="mt-1 text-[10px] text-slate-400">Sem Open Finance e sem conexão paga. Cadastre a taxa do seu contrato e importe o CSV de operações da adquirente. Cada venda é comparada individualmente com a taxa efetivamente descontada e registrada no extrato.</p>
+            <p className="mt-1 text-[10px] text-slate-400">Sem Open Finance e sem conexão paga. Você pode cadastrar manualmente a taxa de cada operadora e importar o CSV de cada adquirente, em separado. O cadastro da taxa é opcional: importe primeiro, se preferir. As operações sem condição cadastrada ficam identificadas como “Contrato ausente”, sem estimativa de excesso; ao cadastrar a taxa depois, o sistema recalcula a comparação do histórico.</p>
             <p className="mt-1 text-[10px] text-slate-500">O histórico importado é carregado em páginas sucessivas e os indicadores consideram todas as operações registradas nesta conta. Cada arquivo CSV pode conter até 1.000 operações; importe os períodos seguintes em arquivos adicionais.</p>
             <p className="mt-2 text-[11px] text-slate-300">Excedente para conferência: <strong className="text-amber-200">{moneyText(cardAuditSummary.amount)}</strong> em {cardAuditSummary.count} operação(ões) acima do contrato. {cardAuditSummary.missingContracts} operação(ões) sem condição contratual correspondente. Esses valores são alertas de conferência, não dinheiro recuperado.</p>
           </div>
