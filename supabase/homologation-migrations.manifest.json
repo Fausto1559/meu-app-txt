@@ -1,8 +1,8 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-12",
-  "note": "CI allowlist for the isolated P127 homologation project only. The guard checks repository files and does not connect to or execute SQL. Production remains outside this runner.",
+  "verifiedAgainstDatabaseOn": "2026-12-14",
+  "note": "CI allowlist for the isolated P127 homologation project only. It verifies the checked-in migrations and does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -133,6 +133,61 @@
       "version": "20261213125543",
       "name": "enforce_trial_entitlements_in_financial_rls",
       "filename": "20261213125543_enforce_trial_entitlements_in_financial_rls.sql"
+    },
+    {
+      "version": "20261213141145",
+      "name": "create_financial_recovery_foundation",
+      "filename": "20261213141145_create_financial_recovery_foundation.sql"
+    },
+    {
+      "version": "20261213150239",
+      "name": "harden_financial_recovery_view_grants",
+      "filename": "20261213150239_harden_financial_recovery_view_grants.sql"
+    },
+    {
+      "version": "20261213150431",
+      "name": "harden_finance_idempotency",
+      "filename": "20261213150431_harden_finance_idempotency.sql"
+    },
+    {
+      "version": "20261213162525",
+      "name": "complete_financial_operations_and_per_actions",
+      "filename": "20261213162525_complete_financial_operations_and_per_actions.sql"
+    },
+    {
+      "version": "20261214091548",
+      "name": "allow_owner_cleanup_of_private_evidence",
+      "filename": "20261214091548_allow_owner_cleanup_of_private_evidence.sql"
+    },
+    {
+      "version": "20261214095852",
+      "name": "remove_duplicate_reversal_idempotency_indexes",
+      "filename": "20261214095852_remove_duplicate_reversal_idempotency_indexes.sql"
+    },
+    {
+      "version": "20261214105113",
+      "name": "add_missing_financial_fk_indexes",
+      "filename": "20261214105113_add_missing_financial_fk_indexes.sql"
+    },
+    {
+      "version": "20261214110327",
+      "name": "explicit_deny_client_access_to_api_rate_limits",
+      "filename": "20261214110327_explicit_deny_client_access_to_api_rate_limits.sql"
+    },
+    {
+      "version": "20261214121037",
+      "name": "add_per_action_responsible_label",
+      "filename": "20261214121037_add_per_action_responsible_label.sql"
+    },
+    {
+      "version": "20261214131345",
+      "name": "add_bank_statement_import_and_reconciliation",
+      "filename": "20261214131345_add_bank_statement_import_and_reconciliation.sql"
+    },
+    {
+      "version": "20261214185407",
+      "name": "add_operation_level_card_fee_audit",
+      "filename": "20261214185407_add_operation_level_card_fee_audit.sql"
     }
   ]
 }

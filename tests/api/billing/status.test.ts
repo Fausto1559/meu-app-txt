@@ -104,8 +104,8 @@ describe('GET /api/billing/status', () => {
     expect(mockGetAuthenticatedUser).not.toHaveBeenCalled();
   });
 
-  it('rejects methods other than GET', async () => {
-    const req = { method: 'POST', headers: {} } as any;
+  it('rejects methods other than GET and POST', async () => {
+    const req = { method: 'PUT', headers: {} } as any;
     const res = createResponse();
 
     await handler(req, res);

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import type { FinancialRecord, TransactionType } from '../types/finance';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { buildPerAnalysis, calculateBreakEven } from '../utils/perAnalysis';
+import { supabase } from '../supabaseClient';
 
 interface PerFinanceRecoveryProps {
   records: FinancialRecord[];
@@ -49,14 +50,111 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
 }) => {
   const storageKey = `copiloto_per_settings_v1:${userId || 'local'}`;
   const [settings, setSettings] = useState<PerSettings>(() => readSettings(storageKey));
+  const [settingsReady, setSettingsReady] = useState(!userId);
+  const [settingsSyncError, setSettingsSyncError] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+    const localSettings = readSettings(storageKey);
+    if (!userId) {
+      setSettings(localSettings);
+      setSettingsReady(true);
+      setSettingsSyncError(false);
+      return () => { cancelled = true; };
+    }
+
+    setSettingsReady(false);
+    const load = async () => {
+      try {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError || !data.session?.access_token || data.session.user.id !== userId) {
+          throw new Error('Sessão indisponível para sincronizar o P.E.R.');
+        }
+        const response = await fetch('/api/billing/status?resource=finance-recovery', {
+          method: 'GET',
+          headers: { Authorization: 'Bearer ' + data.session.access_token },
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok || !payload.ok) throw new Error(payload.error || 'Falha ao carregar P.E.R.');
+
+        const remote = payload.perSettings || {};
+        const merged: PerSettings = {
+          fixedMonthlyCosts: remote.fixedMonthlyCosts == null ? localSettings.fixedMonthlyCosts : String(remote.fixedMonthlyCosts),
+          contributionPerSale: remote.contributionPerSale == null ? localSettings.contributionPerSale : String(remote.contributionPerSale),
+        };
+        if (cancelled) return;
+        setSettings(merged);
+        setSettingsSyncError(false);
+        setSettingsReady(true);
+
+        // Importa valores locais apenas quando ainda não há valores da conta.
+        if (remote.fixedMonthlyCosts == null || remote.contributionPerSale == null) {
+          const saveResponse = await fetch('/api/billing/status?resource=finance-recovery', {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + data.session.access_token,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              action: 'finance_save_per_settings',
+              fixedMonthlyCosts: merged.fixedMonthlyCosts,
+              contributionPerSale: merged.contributionPerSale,
+            }),
+          });
+          const savePayload = await saveResponse.json().catch(() => ({}));
+          if (!saveResponse.ok || !savePayload.ok) throw new Error(savePayload.error || 'Falha ao migrar parâmetros locais.');
+        }
+      } catch {
+        if (cancelled) return;
+        setSettings(localSettings);
+        setSettingsSyncError(true);
+        setSettingsReady(true);
+      }
+    };
+    void load();
+    return () => { cancelled = true; };
+  }, [storageKey, userId]);
+
+  useEffect(() => {
+    if (!settingsReady) return;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(settings));
     } catch {
-      // The P.E.R. remains usable for this session when browser storage is blocked.
+      // Local fallback is best-effort; the account remains authoritative.
     }
-  }, [settings, storageKey]);
+
+    if (!userId || settingsSyncError) return;
+    let cancelled = false;
+    const timeout = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const { data, error: sessionError } = await supabase.auth.getSession();
+          if (sessionError || !data.session?.access_token || data.session.user.id !== userId) throw new Error('Sessão indisponível.');
+          const response = await fetch('/api/billing/status?resource=finance-recovery', {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + data.session.access_token,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              action: 'finance_save_per_settings',
+              fixedMonthlyCosts: settings.fixedMonthlyCosts,
+              contributionPerSale: settings.contributionPerSale,
+            }),
+          });
+          const payload = await response.json().catch(() => ({}));
+          if (!response.ok || !payload.ok) throw new Error('Falha ao sincronizar P.E.R.');
+          if (!cancelled) setSettingsSyncError(false);
+        } catch {
+          if (!cancelled) setSettingsSyncError(true);
+        }
+      })();
+    }, 500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [settings, settingsReady, settingsSyncError, storageKey, userId]);
 
   const analysis = useMemo(
     () => buildPerAnalysis(records, referenceDate),
@@ -291,7 +389,10 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
             </p>
           )}
           <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-            A média do valor da venda usa vendas confirmadas e reais do mês. Esses dois parâmetros ficam salvos somente neste navegador e neste usuário.
+            A média do valor da venda usa vendas confirmadas e reais do mês. Os parâmetros são vinculados à conta e sincronizados entre dispositivos.
+          {settingsSyncError && (
+            <p role="status" className="mt-2 text-[10px] text-amber-200">Sincronização temporariamente indisponível. Os valores continuam preservados neste navegador; atualize a sessão para tentar sincronizar.</p>
+          )}
           </p>
         </section>
 

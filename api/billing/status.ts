@@ -2,6 +2,8 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { asaasRequest } from '../_lib/asaas.js';
 import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
+import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
+import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -12,7 +14,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Pragma', 'no-cache');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
-  if (req.method === 'GET' && req.query?.public === 'legal-profile') {
+  const query = (req as VercelRequest & {
+    query?: Record<string, string | string[] | undefined>;
+  }).query;
+  const publicRoute = query?.public;
+  if (req.method === 'GET' && (publicRoute === 'legal-profile' || (Array.isArray(publicRoute) && publicRoute.includes('legal-profile')))) {
     const supplier = getLegalSupplierProfile();
     if (!supplier.ready || !supplier.profile) {
       return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
@@ -20,8 +26,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(200).json({ ok: true, supplier: supplier.profile });
   }
 
-  if (req.method !== 'GET') {
-    res.setHeader('Allow', 'GET');
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
     return jsonError(res, 405, 'Method Not Allowed');
   }
 
@@ -30,6 +36,26 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!context) return jsonError(res, 401, 'Sessão inválida ou expirada.');
 
     const { supabase, user } = context;
+
+    const financeResource = query?.resource;
+    if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
+      return await handleFinancialRadarRead(req, res, { supabase, user });
+    }
+    if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
+      return await handleFinanceRecoveryRead(req, res, { supabase, user });
+    }
+    if (req.method === 'POST') {
+      let body: unknown = req.body;
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body || '{}'); } catch { return jsonError(res, 400, 'Dados financeiros inválidos.'); }
+      }
+      if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || !(body as {action: string}).action.startsWith('finance_')) {
+        return jsonError(res, 400, 'Operação financeira não reconhecida.');
+      }
+      const financeBody = body as Record<string, any>;
+      if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
+      return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
+    }
 
     // The first authenticated request creates the authoritative trial window.
     const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))

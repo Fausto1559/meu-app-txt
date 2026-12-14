@@ -36,6 +36,12 @@ const LazyReportsSection = React.lazy(() =>
 const LazyPerFinanceRecovery = React.lazy(() =>
   import('./components/PerFinanceRecovery').then((module) => ({ default: module.PerFinanceRecovery }))
 );
+const LazyFiadoRecoveryPanel = React.lazy(() =>
+  import('./components/FiadoRecoveryPanel').then((module) => ({ default: module.FiadoRecoveryPanel }))
+);
+const LazyFinancialRadarPanel = React.lazy(() =>
+  import('./components/FinancialRadarPanel').then((module) => ({ default: module.FinancialRadarPanel }))
+);
 const LazyFieldVoiceAndClearBar = React.lazy(() =>
   import('./components/VoiceFieldControls').then((module) => ({ default: module.FieldVoiceAndClearBar }))
 );
@@ -2507,7 +2513,7 @@ export default function App() {
               { id: 'calculadora', label: 'Calculadora', icon: Calculator },
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-              { id: 'openfinance', label: 'Open Finance', icon: Cpu },
+              { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
               ...(authUserId
                 ? [
                     ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
@@ -2771,6 +2777,18 @@ export default function App() {
                 </button>
               </div>
             </div>
+
+            {authUserId && cloudReadyUserId === authUserId && (
+              <React.Suspense fallback={<div role="status" className="sr-only">Carregando recuperação de fiado…</div>}>
+                <LazyFiadoRecoveryPanel key={authUserId} userId={authUserId} />
+              </React.Suspense>
+            )}
+
+            {authUserId && cloudReadyUserId === authUserId && (
+              <React.Suspense fallback={<div role="status" className="sr-only">Carregando Radar de Recebimentos…</div>}>
+                <LazyFinancialRadarPanel key={authUserId + ':radar'} userId={authUserId} />
+              </React.Suspense>
+            )}
 
             <React.Suspense fallback={<div role="status" className="sr-only">Carregando P.E.R.…</div>}>
               <LazyPerFinanceRecovery
@@ -3376,45 +3394,28 @@ export default function App() {
             <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-6 space-y-4">
               <h2 className="text-xl font-bold text-white flex items-center gap-2">
                 <Cpu className="w-5 h-5 text-amber-400" />
-                Integração Open Finance Brasil
+                Auditoria por extratos — sem Open Finance
               </h2>
-              <p className="text-xs text-amber-200">
-                <strong>Integração ainda não disponível.</strong> Esta área é uma prévia visual: nenhuma conta bancária é conectada, nenhum dado é sincronizado e nenhuma conciliação automática ocorre nesta versão.
+              <p className="text-sm text-slate-300">
+                O Copiloto não precisa acessar sua conta bancária nem contratar um agregador de Open Finance para conferir taxas de cartão.
+                A conferência usa somente o contrato da maquininha e o extrato operacional exportado pelo próprio adquirente.
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
-                {[
-                  'Nubank PJ',
-                  'Banco Inter Empresas',
-                  'Itaú Empresas',
-                  'Cora PJ',
-                  'InfinitePay / PagBank',
-                  'Banco do Brasil PJ',
-                  'Bradesco Empresas',
-                  'Santander Empresas',
-                  'Caixa Econômica PJ',
-                ].map((bank) => (
-                    <div
-                      key={bank}
-                      className="p-4 rounded-xl bg-[#0b1120] border border-[#1e2d4a] flex items-center justify-between"
-                    >
-                      <div>
-                        <div className="text-sm font-bold text-white">{bank}</div>
-                        <div className="text-xs text-slate-400">
-                          Integração em desenvolvimento
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        disabled
-                        title="Conexão bancária ainda não implementada"
-                        className="px-3 py-1.5 text-xs font-semibold bg-slate-700 text-slate-400 rounded-lg cursor-not-allowed"
-                      >
-                        Indisponível
-                      </button>
-                    </div>
-                  )
-                )}
-              </div>
+              <ol className="list-decimal pl-5 space-y-2 text-sm text-slate-300">
+                <li>Cadastre a taxa contratada para cada maquininha, modalidade, número de parcelas e período de vigência.</li>
+                <li>Exporte no portal da adquirente o CSV detalhado das vendas, com NSU, valor bruto, taxa descontada e valor líquido.</li>
+                <li>Importe o CSV no Radar Financeiro. O Copiloto valida cada operação e compara a taxa efetiva com a condição contratual válida naquela data.</li>
+              </ol>
+              <p className="text-xs text-amber-200">
+                Só diferenças positivas comprovadas entram como excedente para conferência. O valor não será marcado como recuperado até existir devolução ou crédito efetivamente comprovado.
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveNav('painel')}
+                className="inline-flex items-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-bold text-slate-950 hover:bg-amber-400"
+              >
+                Abrir Radar Financeiro
+              </button>
+              <p className="text-xs text-slate-500">Sem conexão bancária, sem fornecedor de Open Finance e sem custo de integração.</p>
             </div>
           </div>
         )}
