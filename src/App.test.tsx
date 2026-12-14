@@ -886,7 +886,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: 'Indisponível' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Abrir Radar Financeiro/i }));
     await waitFor(() => {
-      expect(screen.getByTestId('financial-radar')).toBeInTheDocument();
+      expect(screen.getByTestId('financial-radar-panel')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
