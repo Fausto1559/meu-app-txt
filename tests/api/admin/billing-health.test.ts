@@ -132,6 +132,40 @@ describe('GET /api/admin/billing-health — Asaas diagnostics', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['short', 'short-token'],
+    ['outer whitespace', ' 0123456789abcdef0123456789abcdef'],
+    ['same as API key', '$aact_hmlg_test_key'],
+  ])('rejects a webhook token with %s without sending it', async (_label, token) => {
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', token);
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.webhook).toMatchObject({
+      ok: false,
+      code: 'ASAAS_WEBHOOK_TOKEN_INVALID',
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(JSON.stringify(res.body)).not.toContain(token);
+  });
+
+  it('does not probe the webhook in Preview when the Asaas environment is Production', async () => {
+    mockGetAsaasEnvironment.mockReturnValue('production');
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.asaas.code).toBe('ASAAS_AUTHENTICATED');
+    expect(res.body.checks.webhook).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('does not probe the webhook after Asaas API authentication fails', async () => {
+    mockAsaasRequest.mockRejectedValue(withStatus('Asaas recusou a requisição: Invalid credentials', 401));
+    const res = createResponse();
+    await handler({ method: 'GET', headers: {} } as any, res as any);
+    expect(res.body.checks.asaas.code).toBe('ASAAS_HTTP_401');
+    expect(res.body.checks.webhook).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('reports missing ASAAS_ENVIRONMENT without calling Asaas', async () => {
     mockGetAsaasEnvironment.mockImplementation(() => {
       throw withStatus('ASAAS_ENVIRONMENT deve ser definido explicitamente para este deployment.', 503);
