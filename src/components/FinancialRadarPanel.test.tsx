@@ -140,6 +140,10 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     const fileInput = await screen.findByLabelText(/Arquivo do extrato/);
     await user.upload(fileInput, file);
     expect((fileInput as HTMLInputElement).files?.[0]).toBe(file);
+    vi.spyOn(FileReader.prototype, 'readAsText').mockImplementation(function (this: FileReader) {
+      Object.defineProperty(this, 'result', { configurable: true, value: csv });
+      queueMicrotask(() => this.onload?.call(this, new ProgressEvent('load') as ProgressEvent<FileReader>));
+    });
     await user.click(screen.getByRole('button', { name: 'Importar para revisão' }));
 
     await waitFor(() => {
