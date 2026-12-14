@@ -261,7 +261,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   // A real token probe is run only in the P127 Preview Sandbox. It never runs
   // against Production and sends an invalid body that the webhook rejects before persistence.
-  if (vercelEnvironment === 'preview' && authenticatedAsaasEnvironment === 'sandbox') {
+  if (vercelEnvironment === 'preview' && authenticatedAsaasEnvironment === 'sandbox' && checks.asaas?.ok === true && checks.asaas.code === 'ASAAS_AUTHENTICATED') {
     checks.webhook = await verifyWebhookToken();
     if (!checks.webhook.ok) {
       console.warn('[copiloto-asaas-health]', JSON.stringify({
