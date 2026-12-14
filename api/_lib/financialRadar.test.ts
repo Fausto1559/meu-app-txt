@@ -281,4 +281,116 @@ describe('financial Radar API tenant access', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+
+  it('imports a validated CSV statement and computes file and line hashes server-side', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: { import_id: 'import-a', rows_received: 1, rows_inserted: 1, duplicates_count: 0 }, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const csv = 'Data;Descrição;Valor;Referência\\n14/12/2026;PIX cliente;150,00;TX-900';
+    const bytes = Buffer.from(csv, 'utf8');
+    const response = responseMock();
+
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_import_bank_statement',
+      userId: '20000000-0000-4000-8000-000000000002',
+      fileName: 'extrato.csv',
+      fileSize: bytes.length,
+      contentBase64: bytes.toString('base64'),
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(rpc).toHaveBeenCalledOnce();
+    const [rpcName, args] = rpc.mock.calls[0];
+    expect(rpcName).toBe('finance_import_bank_statement');
+    expect(args.p_user_id).toBe(userId);
+    expect(args.p_source_format).toBe('csv');
+    expect(args.p_source_hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(args.p_lines).toHaveLength(1);
+    expect(args.p_lines[0]).toMatchObject({
+      transactionDate: '2026-12-14',
+      amount: 150,
+      direction: 'credit',
+      description: 'PIX cliente',
+      externalReference: 'TX-900',
+    });
+    expect(args.p_lines[0].fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    expect(args.p_user_id).not.toBe('20000000-0000-4000-8000-000000000002');
+  });
+
+  it('rejects statement files whose declared size does not match their base64 content', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: {}, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const bytes = Buffer.from('Data;Descrição;Valor\\n14/12/2026;PIX;10,00', 'utf8');
+    const response = responseMock();
+
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_import_bank_statement',
+      fileName: 'extrato.csv',
+      fileSize: bytes.length + 1,
+      contentBase64: bytes.toString('base64'),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('rejects expense reconciliation that declares a gross amount or withheld fee', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const rpc = vi.fn(async () => ({ data: {}, error: null }));
+    const supabase = {
+      from: vi.fn((table: string) => {
+        const builder: any = {
+          select: vi.fn(() => builder),
+          eq: vi.fn(() => builder),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'admin_memberships' ? { user_id: userId } : null,
+            error: null,
+          })),
+        };
+        return builder;
+      }),
+      rpc,
+    };
+    const response = responseMock();
+
+    await handleFinancialRadarAction({ method: 'POST' } as any, response, supabase, userId, {
+      action: 'finance_reconcile_bank_statement_line',
+      lineId: 'line-a',
+      targetType: 'expense',
+      targetId: 'expense-a',
+      grossAmountReceived: 100,
+      feeWithheld: 2,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
 });
