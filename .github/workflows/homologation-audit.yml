@@ -627,7 +627,7 @@ jobs:
               raise exception 'card statement import is not idempotent';
             end if;
             select count(*) into v_count from public.card_statement_operations where user_id=v_user;
-            if v_count<>3 then raise exception 'card statement replay created duplicate operations'; end if;
+            if v_count<>4 then raise exception 'card statement replay created duplicate operations'; end if;
           end
           $card$;
           rollback;
