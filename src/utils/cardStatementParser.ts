@@ -84,11 +84,11 @@ export function parseCardStatementCsv(fileName: string, content: string, sizeByt
     method:col(['forma','formapagamento','modalidade','tipopagamento','paymentmethod']),
     installments:col(['parcelas','numeroparcelas','installments']),
     gross:col(['valorbruto','bruto','venda','valordavenda','grossamount']),
-    fee:col(['taxacobrada','taxa','desconto','mdr','fee','feeamount']),
+    fee:col(['taxacobrada','valortaxacobrada','taxaretida','valortaxaretida','taxaefetiva','valortaxaefetiva','taxareal','mdr','valormdr','fee','feeamount']),
     net:col(['valorliquido','liquido','valorpago','netamount','creditado']),
   };
   if (Object.values(ix).some(x=>x<0)) {
-    throw new Error('Cabeçalho não reconhecido. O CSV precisa ter data, maquininha, NSU/referência, forma, parcelas, valor bruto, taxa cobrada e valor líquido.');
+    throw new Error('Cabeçalho não reconhecido. O CSV precisa ter data, maquininha, NSU/referência, forma, parcelas, valor bruto, taxa efetivamente cobrada/retida (MDR/fee) e valor líquido.');
   }
   return rows.slice(1).map((row,index)=>{
     const c=split(row,delimiter);
