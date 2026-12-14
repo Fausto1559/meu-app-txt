@@ -586,20 +586,21 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           {snapshot.actions.length===0 ? <p className={panelClass + ' text-xs text-slate-400'}>Nenhuma ação criada. Use os detectores acima para transformar sinais em tarefas com prazo e próximo passo.</p> : snapshot.actions.map((action)=>(
             <article key={action.id} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
-                <div><p className="text-sm font-bold text-white">{action.title}</p><p className="text-[10px] text-slate-400">{action.occurrence?.title || 'Ocorrência P.E.R.'} · Responsável: titular da conta</p><p className="mt-1 text-[11px] text-slate-400">{action.description || action.next_step || 'Sem próximo passo definido.'}</p></div>
+                <div><p className="text-sm font-bold text-white">{action.title}</p><p className="text-[10px] text-slate-400">{action.occurrence?.title || 'Ocorrência P.E.R.'} · Responsável indicado: {action.responsible_label || 'titular da conta'} · sem acesso próprio</p><p className="mt-1 text-[11px] text-slate-400">{action.description || action.next_step || 'Sem próximo passo definido.'}</p></div>
                 <span className="text-[10px] text-amber-200">{action.status} · {action.due_at ? formatShortDateBR(String(action.due_at).slice(0,10)) : 'Sem prazo'}</span>
               </div>
-              <form className="grid grid-cols-1 sm:grid-cols-3 gap-2" onSubmit={(event)=>{
+              <form className="grid grid-cols-1 sm:grid-cols-4 gap-2" onSubmit={(event)=>{
                 event.preventDefault();const form=event.currentTarget;const data=new FormData(form);
-                void runAction('finance_update_per_action',{
+                void runAction('finance_update_per_action_with_responsible',{
                   actionId:action.id,status:String(data.get('status')||action.status),dueAt:data.get('dueAt')?new Date(String(data.get('dueAt'))).toISOString():null,
-                  nextStep:String(data.get('nextStep')||''),
-                },'Ação atualizada.').then(ok=>{if(ok)form.reset();});
+                  nextStep:String(data.get('nextStep')||''),responsibleLabel:String(data.get('responsibleLabel')||''),
+                },'Acompanhamento e responsável atualizados.').then(ok=>{if(ok)form.reset();});
               }}>
                 <label className={labelClass}>Situação<select name="status" className={inputClass} defaultValue={action.status}>{ACTION_STATUSES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
                 <label className={labelClass}>Prazo<input name="dueAt" className={inputClass} type="datetime-local" defaultValue={action.due_at ? String(action.due_at).slice(0,16) : ''}/></label>
                 <label className={labelClass}>Próximo passo<input name="nextStep" className={inputClass} defaultValue={action.next_step || ''} maxLength={500}/></label>
-                <div className="sm:col-span-3"><button className={secondaryButtonClass} disabled={busy}>Atualizar acompanhamento</button></div>
+                <label className={labelClass}>Responsável indicado<input name="responsibleLabel" className={inputClass} defaultValue={action.responsible_label || ''} maxLength={120} placeholder="Nome da pessoa responsável"/><span className="text-[10px] text-slate-500">Registro interno, sem criar acesso ao sistema.</span></label>
+                <div className="sm:col-span-4"><button className={secondaryButtonClass} disabled={busy}>Atualizar acompanhamento</button></div>
               </form>
               <form className="grid grid-cols-1 sm:grid-cols-4 gap-2 border-t border-[#263653] pt-3" onSubmit={(event)=>void handleResult(event,action)}>
                 <label className={labelClass}>Resultado<select name="resultType" className={inputClass}>{RESULT_TYPES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
