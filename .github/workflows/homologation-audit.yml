@@ -318,6 +318,22 @@ jobs:
           );
           reset role;
 
+          -- Repeat the tenant isolation proof as the second authenticated identity.
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',false);
+
+          select public.schema_test_assert((select count(*)=1 from public.customers),'second tenant sees only its customer');
+          select public.schema_test_assert((select count(*)=1 from public.receivables),'second tenant sees only its receivable');
+          select public.schema_test_assert((select count(*)=1 from public.per_user_settings),'second tenant sees only its settings');
+          select public.schema_test_assert((select count(*)=1 from public.receivable_balances),'second tenant sees only its balance view');
+          select public.schema_test_assert((select exposure=200 from public.fiado_global_exposure),'second tenant sees only its fiado exposure');
+
+          select public.schema_test_rejected(
+            'insert into public.customers(user_id,name) values (''10000000-0000-4000-8000-000000000001'',''Tentativa indevida B'')',
+            '42501'
+          );
+          reset role;
+
           -- service_role may see both tenants; the app role may not.
           set role service_role;
           select public.schema_test_assert((select count(*)=2 from public.customers),'service_role bypass and grants');
