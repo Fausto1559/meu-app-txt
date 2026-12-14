@@ -311,7 +311,7 @@ describe('financial Radar API tenant access', () => {
       contentBase64: bytes.toString('base64'),
     });
 
-    expect(response.statusCode).toBe(201);
+    expect(response.statusCode, JSON.stringify(response.payload)).toBe(201);
     expect(rpc).toHaveBeenCalledOnce();
     const [rpcName, args] = rpc.mock.calls[0];
     expect(rpcName).toBe('finance_import_bank_statement');
