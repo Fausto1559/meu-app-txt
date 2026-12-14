@@ -170,9 +170,9 @@
       "filename": "20261214105113_add_missing_financial_fk_indexes.sql"
     },
     {
-      "version": "20261214105413",
+      "version": "20261214110327",
       "name": "explicit_deny_client_access_to_api_rate_limits",
-      "filename": "20261214105413_explicit_deny_client_access_to_api_rate_limits.sql"
+      "filename": "20261214110327_explicit_deny_client_access_to_api_rate_limits.sql"
     }
   ]
 }
