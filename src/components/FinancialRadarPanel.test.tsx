@@ -1,6 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { FinancialRadarPanel } from './FinancialRadarPanel';
 
 const { mockGetSession } = vi.hoisted(() => ({
@@ -133,10 +134,11 @@ describe('FinancialRadarPanel — bank statement flow', () => {
         }]),
       }));
 
+    const user = userEvent.setup();
     render(<FinancialRadarPanel userId={USER_ID} />);
 
     const fileInput = await screen.findByLabelText(/Arquivo do extrato/);
-    fireEvent.change(fileInput, { target: { files: [file] } });
+    await user.upload(fileInput, file);
     const form = fileInput.closest('form');
     expect(form).toBeTruthy();
     fireEvent.submit(form!);
@@ -179,7 +181,6 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     render(<FinancialRadarPanel userId={USER_ID} />);
 
     expect(await screen.findByRole('alert')).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][1].method).toBe('GET');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
