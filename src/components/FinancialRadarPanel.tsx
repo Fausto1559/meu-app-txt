@@ -634,7 +634,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           <div>
             <h3 className="text-sm font-bold text-white">Taxas da maquininha · contrato versus operação real</h3>
             <p className="mt-1 text-[10px] text-slate-400">Sem Open Finance e sem conexão paga. Cadastre a taxa do seu contrato e importe o CSV de operações da adquirente. Cada venda é comparada individualmente com a taxa efetivamente descontada e registrada no extrato.</p>
-            <p className="mt-1 text-[10px] text-slate-500">A tabela e os indicadores exibem até as 1.000 operações mais recentes carregadas desta conta. Períodos com mais operações não estão integralmente incluídos nesse subtotal nesta versão.</p>
+            <p className="mt-1 text-[10px] text-slate-500">O histórico importado é carregado em páginas sucessivas e os indicadores consideram todas as operações registradas nesta conta. Cada arquivo CSV pode conter até 1.000 operações; importe os períodos seguintes em arquivos adicionais.</p>
             <p className="mt-2 text-[11px] text-slate-300">Excedente para conferência: <strong className="text-amber-200">{moneyText(cardAuditSummary.amount)}</strong> em {cardAuditSummary.count} operação(ões) acima do contrato. {cardAuditSummary.missingContracts} operação(ões) sem condição contratual correspondente. Esses valores são alertas de conferência, não dinheiro recuperado.</p>
           </div>
           <form className="space-y-2 rounded-lg border border-[#263653] p-3" onSubmit={saveCardContractRate}>
