@@ -152,27 +152,43 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
   });
 }
 
+export async function fetchAllRows(query:AnyClient,pageSize=500):Promise<{data:any[]|null;error:any}> {
+  if(!Number.isInteger(pageSize)||pageSize<1||pageSize>1000) return {data:null,error:new Error('INVALID_PAGE_SIZE')};
+  const rows:any[]=[];
+  let offset=0;
+  while(true){
+    const {data,error}=await query.range(offset,offset+pageSize-1);
+    if(error)return {data:null,error};
+    const page=Array.isArray(data)?data:[];
+    rows.push(...page);
+    if(page.length<pageSize)break;
+    offset+=pageSize;
+  }
+  return {data:rows,error:null};
+}
+
 export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
   const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations]=await Promise.all([
-    supabase.from('receivables').select('id,user_id,customer_id,receivable_type,payer_label,payment_method,machine_id,amount_due,fee_estimated,net_estimated,due_date,status,origin_description,created_at').eq('user_id',userId).neq('status','canceled').order('due_date').limit(500),
-    supabase.from('receivable_balances').select('receivable_id,user_id,open_balance,confirmed_gross_received,confirmed_fees_withheld,confirmed_net_received,balance_status').eq('user_id',userId),
-    supabase.from('receivable_payments').select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,external_reference,notes').eq('user_id',userId).order('received_at',{ascending:false}).limit(1000),
-    supabase.from('receivable_payment_reversals').select('id,payment_id,gross_amount_reversed,fee_reversed,net_amount_reversed,reversed_at,reason').eq('user_id',userId).order('reversed_at',{ascending:false}).limit(500),
-    supabase.from('receivable_adjustments').select('id,receivable_id,adjustment_type,effect,amount,reason,status,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(500),
-    supabase.from('expenses').select('id,description,category,supplier_name,amount,competence_date,due_date,status,notes,created_at,recurrence_id,evidence_file_id').eq('user_id',userId).neq('status','canceled').order('due_date').limit(500),
-    supabase.from('expense_balances').select('expense_id,user_id,open_balance,confirmed_paid,payment_status').eq('user_id',userId),
-    supabase.from('expense_payments').select('id,expense_id,amount_paid,paid_at,payment_method,status,external_reference,evidence_file_id').eq('user_id',userId).order('paid_at',{ascending:false}).limit(1000),
-    supabase.from('payment_machines').select('id,name,brand,debit_rate,credit_sight_rate,credit_installment_rate,pix_rate,settlement_days,connection_status').eq('user_id',userId).order('name'),
-    supabase.from('payment_promises').select('id,receivable_id,customer_id,promised_amount,promised_date,status,source_channel,notes,created_at').eq('user_id',userId).order('promised_date').limit(500),
-    supabase.from('collection_schedules').select('id,receivable_id,customer_id,scheduled_at,channel,message_preview,status,created_at').eq('user_id',userId).order('scheduled_at').limit(500),
-    supabase.from('per_occurrences').select('id,category,title,source_type,source_id,estimated_amount,confirmed_amount,status,certainty,limitations,created_at').eq('user_id',userId).order('created_at',{ascending:false}).limit(500),
-    supabase.from('per_actions').select('id,occurrence_id,title,description,responsible_user_id,responsible_label,due_at,status,next_step,created_at,updated_at').eq('user_id',userId).order('due_at').limit(500),
-    supabase.from('per_occurrence_results').select('id,occurrence_id,action_id,result_type,amount,confirmed_at,evidence_file_id,confirmation_notes').eq('user_id',userId).order('confirmed_at',{ascending:false}).limit(1000),
-    supabase.from('bank_statement_imports').select('id,user_id,source_format,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).limit(20),
-    supabase.from('bank_statement_lines').select('id,user_id,import_id,transaction_date,amount,direction,description,external_reference,status,matched_entity_type,matched_entity_id,matched_payment_id,matched_gross_amount,matched_fee_withheld,ignored_reason,created_at').eq('user_id',userId).order('transaction_date',{ascending:false}).limit(200),
-    supabase.from('card_machine_contract_rates').select('id,machine_key,machine_name,payment_method,installment_count,contracted_rate_percent,fixed_fee_amount,valid_from,valid_until,evidence_note').eq('user_id',userId).order('valid_from',{ascending:false}).limit(300),
-    supabase.from('card_statement_imports').select('id,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).limit(20),
-    supabase.from('card_statement_operations').select('id,import_id,transaction_date,machine_name,external_reference,payment_method,installment_count,gross_amount,fee_amount,net_amount,effective_rate_percent,contracted_rate_percent,expected_fee_amount,fee_difference,comparison_status').eq('user_id',userId).order('transaction_date',{ascending:false}).limit(1000),
+    fetchAllRows(supabase.from('receivables').select('id,user_id,customer_id,receivable_type,payer_label,payment_method,machine_id,amount_due,fee_estimated,net_estimated,due_date,status,origin_description,created_at').eq('user_id',userId).neq('status','canceled').order('due_date').order('id')),
+    fetchAllRows(supabase.from('receivable_balances').select('receivable_id,user_id,open_balance,confirmed_gross_received,confirmed_fees_withheld,confirmed_net_received,balance_status').eq('user_id',userId).order('receivable_id')),
+    fetchAllRows(supabase.from('receivable_payments').select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,external_reference,notes').eq('user_id',userId).order('received_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('receivable_payment_reversals').select('id,payment_id,gross_amount_reversed,fee_reversed,net_amount_reversed,reversed_at,reason').eq('user_id',userId).order('reversed_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('receivable_adjustments').select('id,receivable_id,adjustment_type,effect,amount,reason,status,created_at').eq('user_id',userId).order('created_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('expenses').select('id,description,category,supplier_name,amount,competence_date,due_date,status,notes,created_at,recurrence_id,evidence_file_id').eq('user_id',userId).neq('status','canceled').order('due_date').order('id')),
+    fetchAllRows(supabase.from('expense_balances').select('expense_id,user_id,open_balance,confirmed_paid,payment_status').eq('user_id',userId).order('expense_id')),
+    fetchAllRows(supabase.from('expense_payments').select('id,expense_id,amount_paid,paid_at,payment_method,status,external_reference,evidence_file_id').eq('user_id',userId).order('paid_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('payment_machines').select('id,name,brand,debit_rate,credit_sight_rate,credit_installment_rate,pix_rate,settlement_days,connection_status').eq('user_id',userId).order('name').order('id')),
+    fetchAllRows(supabase.from('payment_promises').select('id,receivable_id,customer_id,promised_amount,promised_date,status,source_channel,notes,created_at').eq('user_id',userId).order('promised_date').order('id')),
+    fetchAllRows(supabase.from('collection_schedules').select('id,receivable_id,customer_id,scheduled_at,channel,message_preview,status,created_at').eq('user_id',userId).order('scheduled_at').order('id')),
+    fetchAllRows(supabase.from('per_occurrences').select('id,category,title,source_type,source_id,estimated_amount,confirmed_amount,status,certainty,limitations,created_at').eq('user_id',userId).order('created_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('per_actions').select('id,occurrence_id,title,description,responsible_user_id,responsible_label,due_at,status,next_step,created_at,updated_at').eq('user_id',userId).order('due_at').order('id')),
+    fetchAllRows(supabase.from('per_occurrence_results').select('id,occurrence_id,action_id,result_type,amount,confirmed_at,evidence_file_id,confirmation_notes').eq('user_id',userId).order('confirmed_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('bank_statement_imports').select('id,user_id,source_format,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('bank_statement_lines').select('id,user_id,import_id,transaction_date,amount,direction,description,external_reference,status,matched_entity_type,matched_entity_id,matched_payment_id,matched_gross_amount,matched_fee_withheld,ignored_reason,created_at').eq('user_id',userId).order('transaction_date',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('card_machine_contract_rates').select('id,machine_key,machine_name,payment_method,installment_count,contracted_rate_percent,fixed_fee_amount,valid_from,valid_until,evidence_note').eq('user_id',userId).order('valid_from',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('card_statement_imports').select('id,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).order('id')),
+    fetchAllRows(supabase.from('card_statement_operations').select('id,import_id,transaction_date,machine_name,external_reference,payment_method,installment_count,gross_amount,fee_amount,net_amount,effective_rate_percent,contracted_rate_percent,expected_fee_amount,fee_difference,comparison_status').eq('user_id',userId).order('transaction_date',{ascending:false}).order('id')),
+
   ]);
   const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations];
   if(all.some((x:any)=>x.error)){console.error('Falha ao montar Radar financeiro:',all.filter((x:any)=>x.error).map((x:any)=>x.error.message).join(' | '));throw new Error('RADAR_READ_FAILED');}
@@ -180,7 +196,13 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
   const expenses=e.data||[],expenseBalances=eb.data||[],expensePayments=ep.data||[],promises=prom.data||[],schedules=sched.data||[];
   const balanceMap=new Map(balances.map((row:any)=>[row.receivable_id,row]));
   const customerIds=[...new Set(receivables.map((row:any)=>row.customer_id).filter(Boolean))];
-  const customerResult=customerIds.length?await supabase.from('customers').select('id,name,phone,email').eq('user_id',userId).in('id',customerIds):{data:[],error:null};
+  const customerChunks:any[]=[];
+  for(let index=0;index<customerIds.length;index+=250)customerChunks.push(customerIds.slice(index,index+250));
+  const customerPages=await Promise.all(customerChunks.map((ids:any[])=>fetchAllRows(
+    supabase.from('customers').select('id,name,phone,email').eq('user_id',userId).in('id',ids).order('id')
+  )));
+  const customerError=customerPages.find((page:any)=>page.error)?.error;
+  const customerResult={data:customerPages.flatMap((page:any)=>page.data||[]),error:customerError||null};
   if(customerResult.error)throw new Error('RADAR_CUSTOMERS_READ_FAILED');
   const customers=new Map((customerResult.data||[]).map((row:any)=>[row.id,row]));
   const receivableItems=receivables.map((row:any)=>({...row,
