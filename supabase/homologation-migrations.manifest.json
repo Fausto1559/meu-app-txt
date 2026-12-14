@@ -180,9 +180,9 @@
       "filename": "20261214121037_add_per_action_responsible_label.sql"
     },
     {
-      "version": "20261214122547",
+      "version": "20261214131345",
       "name": "add_bank_statement_import_and_reconciliation",
-      "filename": "20261214122547_add_bank_statement_import_and_reconciliation.sql"
+      "filename": "20261214131345_add_bank_statement_import_and_reconciliation.sql"
     }
   ]
 }
