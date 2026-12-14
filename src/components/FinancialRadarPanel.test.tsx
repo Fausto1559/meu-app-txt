@@ -138,6 +138,8 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     render(<FinancialRadarPanel userId={USER_ID} />);
 
     const fileInput = await screen.findByLabelText(/Arquivo do extrato/);
+    const importButton = screen.getByRole('button', { name: 'Importar para revisão' });
+    await waitFor(() => expect(importButton).toBeEnabled());
     await user.upload(fileInput, file);
     expect((fileInput as HTMLInputElement).files?.[0]).toBe(file);
 
@@ -160,7 +162,7 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     }
     vi.stubGlobal('FormData', TestFormData);
 
-    await user.click(screen.getByRole('button', { name: 'Importar para revisão' }));
+    await user.click(importButton);
 
     await waitFor(() => {
       const alertText = screen.queryByRole('alert')?.textContent || '';
