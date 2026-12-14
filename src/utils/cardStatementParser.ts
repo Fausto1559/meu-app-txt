@@ -13,13 +13,13 @@ export interface ParsedCardOperation {
 }
 
 function header(value: string): string {
-  return value.normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
 function date(value: string): string {
   const raw = value.trim();
-  const br = raw.match(/^(\\d{1,2})[/.\\-](\\d{1,2})[/.\\-](\\d{4})$/);
-  const iso = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  const br = raw.match(/^(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})$/);
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   const result = br
     ? `${br[3]}-${br[2].padStart(2,'0')}-${br[1].padStart(2,'0')}`
     : iso ? raw : '';
@@ -31,19 +31,19 @@ function date(value: string): string {
 }
 
 function money(value: string): number {
-  let raw = value.trim().replace(/\\s/g,'').replace(/R\\$/gi,'').replace(/BRL/gi,'');
+  let raw = value.trim().replace(/\s/g,'').replace(/R\$/gi,'').replace(/BRL/gi,'');
   if (!raw) throw new Error('Valor monetário ausente no extrato da maquininha.');
   let negative = false;
-  if (/^\\(.*\\)$/.test(raw)) { negative = true; raw = raw.slice(1,-1); }
+  if (/^\(.*\)$/.test(raw)) { negative = true; raw = raw.slice(1,-1); }
   raw = raw.replace(/[+-]/g,'').replace(/[^0-9.,]/g,'');
   const comma = raw.lastIndexOf(','), dot = raw.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) {
-    if (comma > dot) raw = raw.replace(/\\./g,'').replace(',','.');
+    if (comma > dot) raw = raw.replace(/\./g,'').replace(',','.');
     else raw = raw.replace(/,/g,'');
   } else if (comma >= 0) raw = raw.replace(',','.');
-  else if ((raw.match(/\\./g)||[]).length > 1) {
+  else if ((raw.match(/\./g)||[]).length > 1) {
     const last = raw.lastIndexOf('.');
-    raw = raw.slice(0,last).replace(/\\./g,'') + raw.slice(last);
+    raw = raw.slice(0,last).replace(/\./g,'') + raw.slice(last);
   } else if (dot >= 0 && raw.length-dot-1 === 3) raw = raw.replace('.','');
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > 999999999999.99 || (negative && n > 0)) {
@@ -68,12 +68,12 @@ function split(line: string, delimiter: string): string[] {
 }
 
 export function parseCardStatementCsv(fileName: string, content: string, sizeBytes: number): ParsedCardOperation[] {
-  if (!/\\.csv$/i.test(fileName)) throw new Error('Use o CSV de operações exportado pela maquininha/adquirente.');
+  if (!/\.csv$/i.test(fileName)) throw new Error('Use o CSV de operações exportado pela maquininha/adquirente.');
   if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 2*1024*1024) throw new Error('O extrato da maquininha deve ter até 2 MB.');
-  const text = content.replace(/^\\uFEFF/,'').replace(/\\r\\n?/g,'\\n').trim();
-  const rows = text.split('\\n').filter(x=>x.trim());
+  const text = content.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
+  const rows = text.split('\n').filter(x=>x.trim());
   if (rows.length < 2 || rows.length > 1001) throw new Error('O CSV deve conter cabeçalho e de 1 a 1.000 operações.');
-  const delimiters=[';',',','\\t'];
+  const delimiters=[';',',','\t'];
   const delimiter=delimiters.sort((a,b)=>split(rows[0],b).length-split(rows[0],a).length)[0];
   const headers=split(rows[0],delimiter).map(header);
   const col=(names:string[])=>headers.findIndex(x=>names.includes(x));
