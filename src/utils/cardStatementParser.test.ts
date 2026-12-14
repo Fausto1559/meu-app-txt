@@ -7,7 +7,7 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
     '14/12/2026;Stone;NSU-001;Débito;1;100,00;1,39;98,61',
     '14/12/2026;Stone;NSU-002;Crédito à vista;1;200,00;6,18;193,82',
     '14/12/2026;Stone;NSU-003;Crédito parcelado;6;300,00;18,00;282,00',
-  ].join('\\n');
+  ].join('\n');
 
   it('parses each sale separately and computes the effective rate from the fee actually withheld', () => {
     const rows = parseCardStatementCsv('operacoes.csv', csv, new TextEncoder().encode(csv).length);
@@ -32,6 +32,6 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
 
   it('requires an operation-level CSV, not a bank statement or aggregate settlement', () => {
     expect(()=>parseCardStatementCsv('conta.ofx',csv,csv.length)).toThrow(/Use o CSV/);
-    expect(()=>parseCardStatementCsv('operacoes.csv','Data;Valor\\n14/12/2026;100',25)).toThrow(/Cabeçalho não reconhecido/);
+    expect(()=>parseCardStatementCsv('operacoes.csv','Data;Valor\n14/12/2026;100',25)).toThrow(/Cabeçalho não reconhecido/);
   });
 });
