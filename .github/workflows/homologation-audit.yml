@@ -586,10 +586,13 @@ jobs:
                 'effectiveRatePercent',88,'fingerprint',repeat('b',64)),
               jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-003',
                 'paymentMethod','credito_vista','installmentCount',1,'grossAmount',200,'feeAmount',6.18,'netAmount',193.82,
-                'effectiveRatePercent',77,'fingerprint',repeat('c',64))
+                'effectiveRatePercent',77,'fingerprint',repeat('c',64)),
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Getnet','externalReference','NSU-004',
+                'paymentMethod','credito_vista','installmentCount',1,'grossAmount',100,'feeAmount',3.09,'netAmount',96.91,
+                'effectiveRatePercent',0,'fingerprint',repeat('d',64))
             );
             v_result := public.finance_import_card_statement(v_user,repeat('f',64),'operacoes.csv',v_operations);
-            if (v_result->>'rows_received')::integer<>3 or (v_result->>'rows_inserted')::integer<>3
+            if (v_result->>'rows_received')::integer<>4 or (v_result->>'rows_inserted')::integer<>4
                or (v_result->>'duplicates_count')::integer<>0 then
               raise exception 'card statement import did not insert all operations';
             end if;
@@ -606,10 +609,20 @@ jobs:
             if v_count<>1 then raise exception 'operation within contractual rate was flagged incorrectly'; end if;
             select count(*) into v_count from public.card_statement_operations
               where user_id=v_user and comparison_status='contract_missing'
-                and external_reference='NSU-003' and contract_rate_id is null;
+                and external_reference='NSU-004' and contract_rate_id is null;
             if v_count<>1 then raise exception 'missing contract was not excluded from overcharge total'; end if;
+            -- Adding a contract after the statement import must refresh historical operations.
+            perform public.finance_upsert_card_contract_rate(
+              v_user,'stone','Stone','credito_vista',1,2.00,0,
+              '2026-01-01',null,'Contrato incluído após importar o extrato'
+            );
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='overcharged'
+                and external_reference='NSU-003' and fee_difference=2.18
+                and contracted_rate_percent=2.00;
+            if v_count<>1 then raise exception 'adding a contract did not re-evaluate historic card operation'; end if;
             v_result := public.finance_import_card_statement(v_user,repeat('f',64),'operacoes.csv',v_operations);
-            if (v_result->>'rows_inserted')::integer<>0 or (v_result->>'duplicates_count')::integer<>3
+            if (v_result->>'rows_inserted')::integer<>0 or (v_result->>'duplicates_count')::integer<>4
                or (v_result->>'idempotent')::boolean is distinct from true then
               raise exception 'card statement import is not idempotent';
             end if;
