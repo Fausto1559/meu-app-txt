@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-const TARGET_BRANCH = 'homologacao/p127-correcao-definitiva-2026-12-09';
+const TARGET_BRANCH = 'homologacao/relatorio-contratacoes-2026-12-01-p127';
 const EXPECTED_SUPABASE_REF = 'eerqeimqzkgdpvutjfhm';
 const EXPECTED_ASAAS_ENVIRONMENT = 'sandbox';
 const EXPECTED_WEBHOOK_URL = 'https://sandbox-hook.copilotofinanc.app.br/api/webhook';
@@ -38,14 +38,14 @@ function projectRefFromUrl(value) {
 
 async function main() {
   // Local development and GitHub Actions do not receive Vercel Preview secrets.
-  // Run the live integration gate only on the exact P127 Preview deployment.
+  // Run the live integration gate only on the consolidated P127 homologation Preview.
   const isTargetPreview =
     process.env.VERCEL === '1' &&
     process.env.VERCEL_ENV === 'preview' &&
     process.env.VERCEL_GIT_COMMIT_REF === TARGET_BRANCH;
 
   if (!isTargetPreview) {
-    console.info('[preview-integrations] SKIP: not the P127 Vercel Preview build.');
+    console.info('[preview-integrations] SKIP: not the consolidated P127 Vercel Preview build.');
     return;
   }
 
