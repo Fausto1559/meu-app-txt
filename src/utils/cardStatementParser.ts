@@ -75,7 +75,7 @@ export function parseCardStatementCsv(fileName: string, content: string, sizeByt
   if (rows.length < 2 || rows.length > 1001) throw new Error('O CSV deve conter cabeçalho e de 1 a 1.000 operações.');
   const delimiters=[';',',','\t'];
   const delimiter=delimiters.sort((a,b)=>split(rows[0],b).length-split(rows[0],a).length)[0];
-  const headers=split(rows[0],delimiter).map(header);
+  const rawHeaders=split(rows[0],delimiter);\n  const headers=rawHeaders.map(header);
   const col=(names:string[])=>headers.findIndex(x=>names.includes(x));
   const ix={
     date:col(['data','date','datavenda','datatransacao']),
@@ -84,11 +84,14 @@ export function parseCardStatementCsv(fileName: string, content: string, sizeByt
     method:col(['forma','formapagamento','modalidade','tipopagamento','paymentmethod']),
     installments:col(['parcelas','numeroparcelas','installments']),
     gross:col(['valorbruto','bruto','venda','valordavenda','grossamount']),
-    fee:col(['taxacobrada','valortaxacobrada','taxaretida','valortaxaretida','taxaefetiva','valortaxaefetiva','taxareal','mdr','valormdr','fee','feeamount']),
+    fee:col(['taxacobrada','valortaxacobrada','taxaretida','valortaxaretida','valorretido','valordesconto','valordescontado','valormdr','mdrvalor','fee','feeamount','valorfee']),
     net:col(['valorliquido','liquido','valorpago','netamount','creditado']),
   };
   if (ix.fee < 0) {
     throw new Error('Cabeçalho inválido: inclua a taxa efetivamente cobrada/retida em cada operação (MDR/fee), não apenas a taxa contratada.');
+  }
+  if (/[％%]|\\b(?:percent(?:ual)?|pct)\\b/i.test(rawHeaders[ix.fee])) {
+    throw new Error('A coluna selecionada informa percentual, não valor monetário. Inclua o valor em reais efetivamente retido em cada operação.');
   }
   if ([ix.date,ix.machine,ix.ref,ix.method,ix.installments,ix.gross,ix.net].some(x=>x<0)) {
     throw new Error('Cabeçalho não reconhecido. O CSV precisa ter data, maquininha, NSU/referência, forma, parcelas, valor bruto e valor líquido.');
