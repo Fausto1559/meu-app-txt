@@ -85,21 +85,31 @@ function parseCsv(content:string):ParsedBankStatementLine[]{
   const lines=text.split('\n').filter(line=>line.trim().length>0);
   if(lines.length<2)throw new Error('O CSV precisa conter cabeçalho e ao menos um lançamento.');
   const sample=lines[0];
-  const delimiters=['; ',',','\t'].filter(x=>x!=='; ');
+  const delimiters=[';',',','\t'];
   const delimiter=delimiters.sort((a,b)=>splitCsvLine(sample,b).length-splitCsvLine(sample,a).length)[0];
   const header=splitCsvLine(sample,delimiter).map(normalizedHeader);
   const find=(names:string[])=>header.findIndex(h=>names.includes(h));
   const dateIndex=find(['data','date','transactiondate','datamovimento','dtposted','postingdate']);
-  const amountIndex=find(['valor','amount','transactionamount','valortransacao','value']);
+  const amountIndex=find(['valor','amount','transactionamount','valortransacao','value','amountbrl']);
+  const debitIndex=find(['debito','debit','saida','withdrawal']);
+  const creditIndex=find(['credito','credit','entrada','deposit']);
   const descriptionIndex=find(['descricao','description','historico','memo','nome','name','details']);
   const typeIndex=find(['tipo','type','direction','creditdebit','indicador']);
   const referenceIndex=find(['referencia','reference','fitid','idtransacao','transactionid','documento']);
-  if(dateIndex<0||amountIndex<0||descriptionIndex<0)throw new Error('Cabeçalho CSV não reconhecido. Informe colunas de data, valor e descrição/histórico.');
+  if(dateIndex<0||(amountIndex<0&&debitIndex<0&&creditIndex<0)||descriptionIndex<0)throw new Error('Cabeçalho CSV não reconhecido. Informe colunas de data, valor (ou débito/crédito) e descrição/histórico.');
   const result:ParsedBankStatementLine[]=[];
   for(const [index,line] of lines.slice(1).entries()){
     const cells=splitCsvLine(line,delimiter);
     if(cells.length<header.length)throw new Error(`Colunas incompletas na linha ${index+2}.`);
-    const money=parseMoney(cells[amountIndex]||'');
+    let money:{amount:number;direction:BankStatementDirection};
+    if(amountIndex>=0){
+      money=parseMoney(cells[amountIndex]||'');
+    }else{
+      const debitRaw=debitIndex>=0?(cells[debitIndex]||'').trim():'';
+      const creditRaw=creditIndex>=0?(cells[creditIndex]||'').trim():'';
+      if(Boolean(debitRaw)&&Boolean(creditRaw))throw new Error(`Linha ${index+2} tem débito e crédito simultaneamente.`);
+      money=debitRaw?{...parseMoney(debitRaw),direction:'debit'}:{...parseMoney(creditRaw),direction:'credit'};
+    }
     let direction=money.direction;
     const type=typeIndex>=0?normalizedHeader(cells[typeIndex]||''):'';
     if(['d','debito','debit','saida','out','dr'].includes(type))direction='debit';
