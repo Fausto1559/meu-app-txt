@@ -44,7 +44,7 @@ function money(value: string): number {
   } else if (raw.startsWith('+')) {
     raw = raw.slice(1);
   }
-  if (/[+-]/.test(raw)) throw new Error(\`Valor inválido no extrato da maquininha: \${value.slice(0,30)}\`);
+  if (/[+-]/.test(raw)) throw new Error('Valor inválido no extrato da maquininha: ' + value.slice(0,30));
   raw = raw.replace(/[^0-9.,]/g,'');
   const comma = raw.lastIndexOf(','), dot = raw.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) {
@@ -57,7 +57,7 @@ function money(value: string): number {
   } else if (dot >= 0 && raw.length-dot-1 === 3) raw = raw.replace('.','');
   const n = Number(raw);
   if (!Number.isFinite(n) || n < 0 || n > 999999999999.99 || (negative && n > 0)) {
-    throw new Error(\`Valor inválido no extrato da maquininha: \${value.slice(0,30)}\`);
+    throw new Error('Valor inválido no extrato da maquininha: ' + value.slice(0,30));
   }
   return Math.round(n * 100) / 100;
 }
