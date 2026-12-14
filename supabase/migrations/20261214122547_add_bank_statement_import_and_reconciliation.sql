@@ -74,7 +74,7 @@ begin
  if p_source_hash is null or p_source_hash !~ '^[0-9a-f]{64}$' then raise exception 'BANK_STATEMENT_HASH_INVALID' using errcode='22023'; end if;
  if p_source_format is null or p_source_format not in ('csv','ofx') then raise exception 'BANK_STATEMENT_FORMAT_INVALID' using errcode='22023'; end if;
  if p_file_name is null or length(btrim(p_file_name)) not between 1 and 255 then raise exception 'BANK_STATEMENT_FILE_NAME_INVALID' using errcode='22023'; end if;
- if jsonb_typeof(p_lines)<>'array' then raise exception 'BANK_STATEMENT_LINES_INVALID' using errcode='22023'; end if;
+ if p_lines is null or jsonb_typeof(p_lines) is distinct from 'array' then raise exception 'BANK_STATEMENT_LINES_INVALID' using errcode='22023'; end if;
  v_rows:=jsonb_array_length(p_lines);
  if v_rows<1 or v_rows>1000 then raise exception 'BANK_STATEMENT_ROW_LIMIT' using errcode='22023'; end if;
 
