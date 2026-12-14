@@ -156,7 +156,7 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214110327_explicit_deny_client_access_to_api_rate_limits.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261214120032_add_per_action_responsible_label.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214121037_add_per_action_responsible_label.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214122547_add_bank_statement_import_and_reconciliation.sql
