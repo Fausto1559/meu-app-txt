@@ -34,7 +34,7 @@ describe('taxa contratada versus taxa efetiva por operação da maquininha', () 
     const contractedOnly = [
       'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa contratada;Valor líquido',
       '14/12/2026;Stone;NSU-009;Débito;1;100,00;1,39;98,61',
-    ].join('\\n');
+    ].join('\n');
     expect(() => parseCardStatementCsv('operacoes.csv',contractedOnly,new TextEncoder().encode(contractedOnly).length))
       .toThrow(/taxa efetivamente cobrada\/retida/i);
   });
