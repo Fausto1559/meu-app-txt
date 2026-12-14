@@ -162,7 +162,7 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214131345_add_bank_statement_import_and_reconciliation.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261214150000_add_operation_level_card_fee_audit.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261214185407_add_operation_level_card_fee_audit.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 -c "do \$\$ begin
