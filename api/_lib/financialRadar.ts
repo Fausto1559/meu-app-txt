@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { parseBankStatementFile } from '../../src/utils/bankStatementParser.js';
+import { parseCardStatementCsv } from '../../src/utils/cardStatementParser.js';
 import { hasFinancialMutationAccess } from './financeRecovery.js';
 
 type AnyClient = any;
@@ -47,6 +48,8 @@ function rpcError(res: VercelResponse, error: any, fallback: string) {
     ['BANK_STATEMENT_LINE_NOT_FOUND',404,'Lançamento de extrato não encontrado nesta conta.'],
     ['BANK_STATEMENT_TARGET_INVALID',400,'Selecione um recebível ou despesa válido.'],
     ['BANK_STATEMENT_REASON_INVALID',400,'Informe um motivo para ignorar o lançamento.'],
+    ['CARD_CONTRACT_RATE_INVALID',400,'Confira máquina, modalidade, parcelas, taxa e vigência do contrato.'],
+    ['CARD_STATEMENT_OPERATION_INVALID',400,'Confira os dados de uma operação do extrato da maquininha.'],
 
   ];
   for (const [needle,status,label] of known) if (message.includes(needle)) return fail(res,status,label);
@@ -150,7 +153,7 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
 }
 
 export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
-  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines]=await Promise.all([
+  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations]=await Promise.all([
     supabase.from('receivables').select('id,user_id,customer_id,receivable_type,payer_label,payment_method,machine_id,amount_due,fee_estimated,net_estimated,due_date,status,origin_description,created_at').eq('user_id',userId).neq('status','canceled').order('due_date').limit(500),
     supabase.from('receivable_balances').select('receivable_id,user_id,open_balance,confirmed_gross_received,confirmed_fees_withheld,confirmed_net_received,balance_status').eq('user_id',userId),
     supabase.from('receivable_payments').select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,external_reference,notes').eq('user_id',userId).order('received_at',{ascending:false}).limit(1000),
@@ -167,8 +170,11 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     supabase.from('per_occurrence_results').select('id,occurrence_id,action_id,result_type,amount,confirmed_at,evidence_file_id,confirmation_notes').eq('user_id',userId).order('confirmed_at',{ascending:false}).limit(1000),
     supabase.from('bank_statement_imports').select('id,user_id,source_format,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).limit(20),
     supabase.from('bank_statement_lines').select('id,user_id,import_id,transaction_date,amount,direction,description,external_reference,status,matched_entity_type,matched_entity_id,matched_payment_id,matched_gross_amount,matched_fee_withheld,ignored_reason,created_at').eq('user_id',userId).order('transaction_date',{ascending:false}).limit(200),
+    supabase.from('card_machine_contract_rates').select('id,machine_key,machine_name,payment_method,installment_count,contracted_rate_percent,fixed_fee_amount,valid_from,valid_until,evidence_note').eq('user_id',userId).order('valid_from',{ascending:false}).limit(300),
+    supabase.from('card_statement_imports').select('id,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).limit(20),
+    supabase.from('card_statement_operations').select('id,import_id,transaction_date,machine_name,external_reference,payment_method,installment_count,gross_amount,fee_amount,net_amount,effective_rate_percent,contracted_rate_percent,expected_fee_amount,fee_difference,comparison_status').eq('user_id',userId).order('transaction_date',{ascending:false}).limit(1000),
   ]);
-  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines];
+  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations];
   if(all.some((x:any)=>x.error)){console.error('Falha ao montar Radar financeiro:',all.filter((x:any)=>x.error).map((x:any)=>x.error.message).join(' | '));throw new Error('RADAR_READ_FAILED');}
   const receivables=r.data||[],balances=b.data||[],payments=p.data||[],reversals=rev.data||[],adjustments=adj.data||[];
   const expenses=e.data||[],expenseBalances=eb.data||[],expensePayments=ep.data||[],promises=prom.data||[],schedules=sched.data||[];
@@ -202,6 +208,7 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     expenses:expenses.map((row:any)=>({...row,balance:expenseBalances.find((item:any)=>item.expense_id===row.id)||null,payments:expensePayments.filter((item:any)=>item.expense_id===row.id)})),
     machines:m.data||[],payments,reversals,adjustments,expensePayments,promises,schedules,
     bankStatementImports:bankImports.data||[],bankStatementLines:bankLines.data||[],
+    cardContractRates:cardContracts.data||[],cardStatementImports:cardImports.data||[],cardStatementOperations:cardOperations.data||[],
     summary:{expectedReceivables:expected,confirmedReceived:received,openReceivables:open,confirmedCardFees:fees,openExpenses},
     detectors:detectFinancialLeaks({receivables,balances,payments,adjustments,expenses}),
     occurrences,actions:actionsEnriched,results,
@@ -226,7 +233,59 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
   }
   const key=(value:unknown)=>textValue(value,128);
   let rpcName:string|undefined,args:Record<string,unknown>={};
-  if(action==='finance_import_bank_statement'){
+  if(action==='finance_upsert_card_contract_rate'){
+    const machineKey=textValue(body.machineKey,120),machineName=textValue(body.machineName,120);
+    const method=textValue(body.paymentMethod,32),installments=Number(body.installmentCount);
+    const rate=money(body.contractedRatePercent,true),fixedFee=money(body.fixedFeeAmount??0,true);
+    const validFrom=dateOnly(body.validFrom),validUntil=body.validUntil?dateOnly(body.validUntil):null;
+    const evidenceNote=body.evidenceNote==null||body.evidenceNote===''?null:textValue(body.evidenceNote,500);
+    if(!machineKey||!machineName||!['debito','credito_vista','credito_parcelado'].includes(method||'')||
+      !Number.isInteger(installments)||(method==='debito'&&installments!==1)||(method==='credito_vista'&&installments!==1)||
+      (method==='credito_parcelado'&&(installments<2||installments>12))||rate===null||rate>100||
+      fixedFee===null||!validFrom||(body.validUntil&&!validUntil)||(validUntil&&validUntil<validFrom)||
+      (body.evidenceNote&&evidenceNote===null)){
+      fail(res,400,'Informe máquina, modalidade, parcelas, taxa contratada e vigência válidas.');return true;
+    }
+    rpcName='finance_upsert_card_contract_rate';
+    args={p_user_id:userId,p_machine_key:machineKey,p_machine_name:machineName,p_payment_method:method,
+      p_installment_count:installments,p_contracted_rate_percent:rate,p_fixed_fee_amount:fixedFee,
+      p_valid_from:validFrom,p_valid_until:validUntil,p_evidence_note:evidenceNote};
+  }else if(action==='finance_import_card_statement'){
+    const fileName=textValue(body.fileName,255),size=Number(body.fileSize);
+    const contentBase64=typeof body.contentBase64==='string'?body.contentBase64:'';
+    if(!fileName||!Number.isSafeInteger(size)||size<=0||size>2*1024*1024||
+      !contentBase64||contentBase64.length>Math.ceil((2*1024*1024)/3)*4+8||contentBase64.length%4!==0||
+      !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(contentBase64)){
+      fail(res,400,'Envie o CSV de operações da maquininha com até 2 MB.');return true;
+    }
+    const bytes=Buffer.from(contentBase64,'base64');
+    if(bytes.length!==size||bytes.toString('base64')!==contentBase64){
+      fail(res,400,'O conteúdo do CSV não corresponde ao tamanho informado.');return true;
+    }
+    let operations;
+    try{
+      const content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+      operations=parseCardStatementCsv(fileName,content,bytes.length);
+    }catch(error){
+      fail(res,400,error instanceof Error?error.message:'Não foi possível interpretar o CSV da maquininha.');return true;
+    }
+    const digestHex=async(input:Uint8Array):Promise<string>=>{
+      const stableBytes=new Uint8Array(input.byteLength);stableBytes.set(input);
+      const digest=await globalThis.crypto.subtle.digest('SHA-256',stableBytes.buffer);
+      return Array.from(new Uint8Array(digest)).map(value=>value.toString(16).padStart(2,'0')).join('');
+    };
+    const sourceHash=await digestHex(bytes);
+    const seen=new Map<string,number>();
+    const rows=await Promise.all(operations.map(async(operation)=>{
+      const canonical=[operation.transactionDate,operation.machineName.toLocaleUpperCase('pt-BR'),
+        operation.externalReference.toLocaleUpperCase('pt-BR'),operation.paymentMethod,String(operation.installmentCount),
+        operation.grossAmount.toFixed(2),operation.feeAmount.toFixed(2),operation.netAmount.toFixed(2)].join('|');
+      const occurrence=seen.get(canonical)||0;seen.set(canonical,occurrence+1);
+      const fingerprint=await digestHex(new TextEncoder().encode(userId+'|'+canonical+'|'+occurrence));
+      return {...operation,fingerprint};
+    }));
+    rpcName='finance_import_card_statement';args={p_user_id:userId,p_source_hash:sourceHash,p_file_name:fileName,p_operations:rows};
+  }else if(action==='finance_import_bank_statement'){
     const fileName=textValue(body.fileName,255);
     const size=Number(body.fileSize);
     const contentBase64=typeof body.contentBase64==='string'?body.contentBase64:'';
@@ -396,7 +455,7 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
 
   const result=await supabase.rpc(rpcName,args);
   if(result.error){rpcError(res,result.error,'Não foi possível concluir a operação financeira.');return true;}
-  res.status(['finance_create_expected_receivable','finance_create_per_action','finance_create_expense','finance_import_bank_statement'].includes(action)?201:200).json({ok:true,result:result.data});
+  res.status(['finance_create_expected_receivable','finance_create_per_action','finance_create_expense','finance_import_bank_statement','finance_import_card_statement'].includes(action)?201:200).json({ok:true,result:result.data});
   return true;
 }
 
