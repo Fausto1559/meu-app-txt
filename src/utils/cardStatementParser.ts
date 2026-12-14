@@ -75,7 +75,8 @@ export function parseCardStatementCsv(fileName: string, content: string, sizeByt
   if (rows.length < 2 || rows.length > 1001) throw new Error('O CSV deve conter cabeçalho e de 1 a 1.000 operações.');
   const delimiters=[';',',','\t'];
   const delimiter=delimiters.sort((a,b)=>split(rows[0],b).length-split(rows[0],a).length)[0];
-  const rawHeaders=split(rows[0],delimiter);\n  const headers=rawHeaders.map(header);
+  const rawHeaders=split(rows[0],delimiter);
+  const headers=rawHeaders.map(header);
   const col=(names:string[])=>headers.findIndex(x=>names.includes(x));
   const ix={
     date:col(['data','date','datavenda','datatransacao']),
