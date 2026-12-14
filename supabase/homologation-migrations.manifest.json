@@ -1,7 +1,7 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-13",
+  "verifiedAgainstDatabaseOn": "2026-12-14",
   "note": "CI allowlist for the isolated P127 homologation project only. It verifies the checked-in migrations and does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
@@ -165,9 +165,9 @@
       "filename": "20261214095852_remove_duplicate_reversal_idempotency_indexes.sql"
     },
     {
-      "version": "20261214103902",
+      "version": "20261214105113",
       "name": "add_missing_financial_fk_indexes",
-      "filename": "20261214103902_add_missing_financial_fk_indexes.sql"
+      "filename": "20261214105113_add_missing_financial_fk_indexes.sql"
     }
   ]
 }
