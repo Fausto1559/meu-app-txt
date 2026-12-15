@@ -79,6 +79,7 @@ const AdministrativeReportsCenter = React.lazy(() =>
 const BillingCheckoutModal = React.lazy(() =>
   import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
 );
+import { shouldForcePublicEntry, isAuthCallbackUrl } from './utils/authEntry';
 import { supabase, supabaseConfigurationReady } from './supabaseClient';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
@@ -208,10 +209,10 @@ export default function App() {
     const timer = window.setInterval(refreshCooldown, 1000);
     return () => window.clearInterval(timer);
   }, [authCooldownEmail, authCooldownUntil]);
-  // ?login=1 abre a tela de autenticação mesmo quando já existe uma sessão salva.
+  // A raiz do domínio é sempre a entrada pública; somente callback ou intenção explícita abre o app.
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('login') === '1'
+    shouldForcePublicEntry(window.location.pathname, window.location.search, window.location.hash)
   );
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
@@ -280,6 +281,14 @@ export default function App() {
       }
 
       setIsAuthLoading(false);
+      // Preserve the PKCE verifier's origin until Supabase has established the session.
+      if (session && isAuthCallbackUrl(window.location.search, window.location.hash)) {
+        const callbackUrl = new URL(window.location.href);
+        ['code', 'token_hash', 'type', 'error', 'error_code', 'error_description'].forEach((key) => callbackUrl.searchParams.delete(key));
+        callbackUrl.hash = '';
+        window.history.replaceState(window.history.state, '', `${callbackUrl.pathname}${callbackUrl.search}`);
+        setForceLoginScreen(false);
+      }
       if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
         const loginUrl = new URL(window.location.href);
         loginUrl.searchParams.delete('login');
@@ -1485,6 +1494,15 @@ export default function App() {
             </header>
 
             <div className="space-y-4">
+              {userEmail && (
+                <button
+                  type="button"
+                  onClick={clearLoginEntryIntent}
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
+                >
+                  Acessar meu aplicativo
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleGoogleLogin}
