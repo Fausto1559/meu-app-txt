@@ -120,6 +120,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
     const stable = 'https://sandbox-hook.copilotofinanc.app.br';
     expect(getAuthCallbackUrl(stable, '?lgpd=1')).toBe(`${stable}/?lgpd=1`);
   });
+
+  it('sempre apresenta a Landing Page na raiz mesmo quando há sessão autenticada', async () => {
+    window.history.replaceState({}, '', '/');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
+  });
   it('abre a experiência dedicada P.E.R. e conecta as etapas de monitoramento e recuperação', async () => {
     render(<App />);
     await waitForAppReady();
