@@ -1013,8 +1013,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
   it('mostra LGPD após OAuth mesmo com consentimento salvo e validação de cobrança pendente', async () => {
     localStorage.setItem('copiloto_lgpd_consent_v1', 'CONSENTIMENTO_ANTERIOR');
     sessionStorage.setItem('copiloto_force_lgpd_review_v1', '1');
-    // Simula o retorno do Google em uma URL sem query string.
-    window.history.replaceState({}, '', '/');
+    // Simula o retorno real do Google pelo callback PKCE do Supabase.
+    // A raiz sem parâmetros permanece a Landing Page pública.
+    window.history.replaceState({}, '', '/?code=oauth-return');
 
     const originalFetch = globalThis.fetch;
     vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
