@@ -3,6 +3,29 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Remove legacy offline workers and their stale cached HTML before React starts.
+      (function () {
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations()
+            .then(function (registrations) {
+              return Promise.all(registrations.map(function (registration) {
+                return registration.unregister();
+              }));
+            })
+            .catch(function () {});
+        }
+        if ('caches' in window) {
+          caches.keys()
+            .then(function (keys) {
+              return Promise.all(keys.map(function (key) {
+                return caches.delete(key);
+              }));
+            })
+            .catch(function () {});
+        }
+      })();
+    </script>
     <script src="/legacy-preview-redirect.js"></script>
     <title>Copiloto Financeiro — Gestão Inteligente para o seu Negócio</title>
     <meta name="description" content="Gestão financeira inteligente para o seu negócio com relatórios diários, semanais e mensais de vendas, contas a receber e contas a pagar." />
