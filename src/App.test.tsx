@@ -102,12 +102,14 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
-  it('mantém a raiz pública mesmo com sessão salva e oferece entrada explícita no app', async () => {
+  it('mantém a Landing Page na raiz mesmo com sessão salva e oferece acesso no próprio cartão', async () => {
     window.history.replaceState({}, '', '/');
     render(<App />);
-    expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Vídeo \(15s\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
   });
 
   it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
