@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const {
   mockSupabaseAuth,
   mockSetAuthSession,
+  mockInitialSession,
   mockCloudLoadError,
   mockCloudRecords,
   mockUpsertError,
@@ -21,14 +22,15 @@ const {
   const holdCloudLoad = { current: false };
   const cloudLoadResolvers = { current: [] as Array<() => void> };
   const session = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
+  const initialSession = { current: session as typeof session | null };
   let authListener: ((event: string, session: { user: { id: string; email: string } } | null) => void) | null = null;
   const auth = {
     onAuthStateChange: vi.fn((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       authListener = callback;
-      callback('INITIAL_SESSION', session);
+      callback('INITIAL_SESSION', initialSession.current);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     }),
-    getSession: vi.fn(async () => ({ data: { session }, error: null })),
+    getSession: vi.fn(async () => ({ data: { session: initialSession.current }, error: null })),
     signInWithPassword: vi.fn(async () => {
       authListener?.('SIGNED_IN', session);
       return { data: { session }, error: null };
@@ -45,6 +47,7 @@ const {
   };
   return {
     mockSupabaseAuth: auth,
+    mockInitialSession: initialSession,
     mockSetAuthSession: (event: string, nextSession: { user: { id: string; email: string } } | null) => {
       authListener?.(event, nextSession);
     },
@@ -314,6 +317,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
   beforeEach(() => {
+    mockInitialSession.current = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
     mockCloudMachines.current = [];
@@ -940,6 +944,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   it('mantém login por Google e link mágico; oculta senha, cadastro e recuperação na tela pública', async () => {
     window.history.replaceState({}, '', '/?login=1');
 
+    mockInitialSession.current = null;
     render(<App />);
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
 
@@ -982,6 +987,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   it('preserva ?lgpd=1 no redirect OAuth do Google', async () => {
     window.history.replaceState({}, '', '/?lgpd=1&login=1');
 
+    mockInitialSession.current = null;
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
 
@@ -1078,6 +1084,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       throw new Error('session storage denied');
     });
 
+    mockInitialSession.current = null;
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
 
@@ -1091,6 +1098,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   it('envia link mágico com criação automática de conta e mantém o texto aprovado', async () => {
     window.history.replaceState({}, '', '/?login=1');
+    mockInitialSession.current = null;
     render(<App />);
 
     await waitFor(() => {
@@ -1131,6 +1139,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       data: {},
       error: { message: 'For security purposes, you can only request this after 49 seconds.' },
     } as any);
+    mockInitialSession.current = null;
     render(<App />);
 
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
