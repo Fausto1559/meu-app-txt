@@ -5,6 +5,13 @@ import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
 import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 
+export function calculateRemainingTrialDays(trialEndsAt: string | null | undefined, now = Date.now()): number {
+  if (typeof trialEndsAt !== 'string' || !Number.isFinite(now)) return 0;
+  const trialEndsAtMs = Date.parse(trialEndsAt);
+  if (!Number.isFinite(trialEndsAtMs)) return 0;
+  return Math.max(0, Math.ceil((trialEndsAtMs - now) / 86400000));
+}
+
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
 }
@@ -253,9 +260,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         planName,
         currentSubscriptionId: account.current_subscription_id,
         subscription: subscriptionSummary,
-        remainingTrialDays: accessStatus === 'trial'
-          ? Math.max(0, Math.ceil((trialEndsAt - now) / 86400000))
-          : 0,
+        // Informational count for the original trial window; it does not grant or remove access.
+        remainingTrialDays: calculateRemainingTrialDays(account.trial_ends_at, now),
       },
     });
   } catch (error) {
