@@ -1108,7 +1108,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
         email: 'faustoefiscal@gmail.com',
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: new URL(window.location.origin).toString(),
         },
       });
     });
