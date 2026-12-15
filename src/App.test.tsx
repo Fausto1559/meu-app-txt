@@ -114,8 +114,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByTestId('financial-radar-panel')).toBeInTheDocument();
     expect(await screen.findByTestId('fiado-recovery-panel')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Abrir Central de Ações P\.E\.R\./i })).toHaveAttribute('href', '#per-central-acoes');
-    expect(document.getElementById('per-card-fee-audit')).toBeInTheDocument();
-    expect(document.getElementById('per-receivables')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Taxas da maquininha/i })).toHaveAttribute('href', '#per-card-fee-audit');
+    expect(screen.getByRole('link', { name: /Recebíveis/i })).toHaveAttribute('href', '#per-receivables');
   });
 
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
