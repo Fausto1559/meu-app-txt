@@ -20,6 +20,7 @@ import {
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Target,
   User,
   Webhook,
   X,
@@ -101,6 +102,7 @@ import {
 } from './utils/financeUtils';
 
 type NavTab =
+  | 'per'
   | 'painel'
   | 'calculadora'
   | 'fechamento'
@@ -118,6 +120,20 @@ export const STORAGE_KEY_ACTIVE_PLAN = 'copiloto_financeiro_active_plan_v1';
 export const TRIAL_LIMIT_DAYS = 30;
 const AUTH_LINK_NOTICE = 'Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.';
 const AUTH_OTP_COOLDOWN_SECONDS = 60;
+
+// PKCE stores its code verifier on the initiating origin. Never switch
+// hosts during OAuth or magic-link callbacks, or the browser cannot exchange
+// the returned authorization code for a session.
+export function getAuthCallbackUrl(
+  origin = window.location.origin,
+  search = window.location.search,
+): string {
+  const callback = new URL(origin);
+  const currentQuery = new URLSearchParams(search);
+  if (currentQuery.get('tab') === 'webhooks') callback.searchParams.set('tab', 'webhooks');
+  if (currentQuery.get('lgpd') === '1') callback.searchParams.set('lgpd', '1');
+  return callback.toString();
+}
 
 const LGPD_CONSENT_STORAGE_KEY_PREFIX = 'copiloto_lgpd_consent_v1:';
 const LEGACY_LGPD_CONSENT_STORAGE_KEY = 'copiloto_lgpd_consent_v1';
@@ -278,7 +294,9 @@ export default function App() {
       }
 
       setIsAuthLoading(false);
-      if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
+      // OAuth/PKCE may be restored as INITIAL_SESSION rather than SIGNED_IN:
+      // any confirmed session must clear the explicit login-screen override.
+      if (session && new URLSearchParams(window.location.search).get('login') === '1') {
         const loginUrl = new URL(window.location.href);
         loginUrl.searchParams.delete('login');
         window.history.replaceState(
@@ -735,13 +753,11 @@ export default function App() {
     setAuthNotice(null);
     setIsAuthBusy(true);
     try {
-      const oauthRedirect = new URL(window.location.origin);
+      const oauthRedirect = new URL(
+        getAuthCallbackUrl(window.location.origin, window.location.search),
+      );
       const currentQuery = new URLSearchParams(window.location.search);
-      if (currentQuery.get('tab') === 'webhooks') {
-        oauthRedirect.searchParams.set('tab', 'webhooks');
-      }
       if (currentQuery.get('lgpd') === '1') {
-        oauthRedirect.searchParams.set('lgpd', '1');
         try {
           window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
         } catch {
@@ -788,14 +804,12 @@ export default function App() {
 
     setIsAuthBusy(true);
     try {
-      const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
-      const emailRedirect = new URL(window.location.origin);
-      if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
+      const emailRedirect = getAuthCallbackUrl(window.location.origin, window.location.search);
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
+          emailRedirectTo: emailRedirect,
         },
       });
       if (error) {
@@ -2509,6 +2523,7 @@ export default function App() {
           {/* Zone 2: Navigation Links */}
           <nav className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300">
             {[
+              { id: 'per', label: 'P.E.R. Agora', icon: Target },
               { id: 'painel', label: 'Painel', icon: LayoutGrid },
               { id: 'calculadora', label: 'Calculadora', icon: Calculator },
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
@@ -3260,6 +3275,49 @@ export default function App() {
                   Tentar sincronizar novamente
                 </button>
               </section>
+            )}
+          </main>
+        )}
+
+        {activeNav === 'per' && (
+          <main data-testid="per-workspace" className="space-y-5">
+            <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-[#12243a] to-[#101a2d] p-5 sm:p-6 space-y-4">
+              <div>
+                <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-emerald-300">Central de execução · Copiloto Financeiro</p>
+                <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-white">Monitorar → Recuperar → Agir Agora</h1>
+                <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">Comece pelo que afeta o caixa. Veja valores e evidências, escolha a próxima providência e registre o resultado. Sinais não são perdas comprovadas; recuperação só é contabilizada quando confirmada.</p>
+              </div>
+              <nav aria-label="Etapas do P.E.R." className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <a href="#per-monitorar" className="rounded-xl border border-sky-400/30 bg-sky-500/10 p-3"><span className="block text-[11px] font-extrabold uppercase tracking-wide text-sky-200">01 · Monitorar</span><span className="mt-1 block text-xs text-slate-300">Caixa, recebíveis, despesas, extratos e sete ralos.</span></a>
+                <a href="#per-recuperar" className="rounded-xl border border-amber-400/30 bg-amber-500/10 p-3"><span className="block text-[11px] font-extrabold uppercase tracking-wide text-amber-200">02 · Recuperar</span><span className="mt-1 block text-xs text-slate-300">Fiado, pendências e diferenças contratuais.</span></a>
+                <a href="#per-agir" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3"><span className="block text-[11px] font-extrabold uppercase tracking-wide text-emerald-200">03 · Agir Agora</span><span className="mt-1 block text-xs text-slate-300">Próximos passos, prazo e resultado comprovado.</span></a>
+              </nav>
+            </section>
+            {!isFinancialCloudReady ? (
+              <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+                <p className="font-bold">Os dados desta conta ainda não estão prontos para o P.E.R.</p>
+                <p className="mt-1 text-xs text-slate-300">{cloudLoadError || 'Aguarde a sincronização segura antes de consultar ou alterar informações financeiras.'}</p>
+                <button type="button" onClick={() => setCloudRefreshCounter((value) => value + 1)} className="mt-3 rounded-lg border border-amber-300/40 px-3 py-2 text-xs font-bold">Tentar sincronizar novamente</button>
+              </section>
+            ) : (
+              <>
+                <section id="per-resumo" className="scroll-mt-4">
+                  <React.Suspense fallback={<div role="status" className="rounded-xl border border-[#263653] p-4 text-xs text-slate-400">Carregando resumo P.E.R.…</div>}>
+                    <LazyPerFinanceRecovery key={authUserId ?? 'local'} records={records} referenceDate={referenceDate} userId={authUserId} onNavigateToField={(field) => { setActiveNav('painel'); setActiveField(field); scrollToReports(); }} />
+                  </React.Suspense>
+                </section>
+                <section id="per-monitorar" className="scroll-mt-4 space-y-3">
+                  <header className="rounded-xl border border-sky-500/20 bg-[#111a2e] p-4"><h2 className="text-base font-extrabold text-sky-200">Monitorar · enxergar antes de perder</h2><p className="mt-1 text-xs text-slate-400">Previsto, recebido e pago; importações para revisão; taxas e sinais para conferência.</p></header>
+                  <React.Suspense fallback={<div role="status" className="rounded-xl border border-[#263653] p-4 text-xs text-slate-400">Carregando Radar Financeiro…</div>}><LazyFinancialRadarPanel key={authUserId + ':per-radar'} userId={authUserId} /></React.Suspense>
+                </section>
+                <section id="per-recuperar" className="scroll-mt-4 space-y-3">
+                  <header className="rounded-xl border border-amber-500/20 bg-[#111a2e] p-4 space-y-3"><div><h2 className="text-base font-extrabold text-amber-200">Recuperar · transformar pendências em recebimento</h2><p className="mt-1 text-xs text-slate-400">Acompanhe o que está em aberto e compare cada desconto de cartão com a condição vigente no contrato.</p></div><nav aria-label="Ferramentas de recuperação" className="flex flex-wrap gap-2 text-xs"><a href="#per-receivables" className="rounded-lg border border-[#344663] px-3 py-2 font-bold text-slate-200">Recebíveis</a><a href="#per-card-fee-audit" className="rounded-lg border border-[#344663] px-3 py-2 font-bold text-slate-200">Taxas da maquininha</a><a href="#per-fiado" className="rounded-lg border border-[#344663] px-3 py-2 font-bold text-slate-200">Fiado e limites</a></nav></header>
+                  <div id="per-fiado" className="scroll-mt-4"><React.Suspense fallback={<div role="status" className="rounded-xl border border-[#263653] p-4 text-xs text-slate-400">Carregando controle de fiado…</div>}><LazyFiadoRecoveryPanel key={authUserId + ':per-fiado'} userId={authUserId} /></React.Suspense></div>
+                </section>
+                <section id="per-agir" className="scroll-mt-4 rounded-xl border border-emerald-500/25 bg-[#101a2d] p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-emerald-300">03 · Agir Agora</p><h2 className="mt-1 text-lg font-extrabold text-white">Toda pendência precisa de um próximo passo</h2><p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-400">Use a Central de Ações para acompanhar prazo, responsável indicado e resultado com evidência. Nenhuma recuperação é contabilizada sem comprovação.</p></div><a href="#per-central-acoes" className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950">Abrir Central de Ações P.E.R.</a></div>
+                </section>
+              </>
             )}
           </main>
         )}

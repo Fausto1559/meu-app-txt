@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const {
   mockSupabaseAuth,
   mockSetAuthSession,
+  mockInitialSession,
   mockCloudLoadError,
   mockCloudRecords,
   mockUpsertError,
@@ -21,14 +22,15 @@ const {
   const holdCloudLoad = { current: false };
   const cloudLoadResolvers = { current: [] as Array<() => void> };
   const session = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
+  const initialSession = { current: session as typeof session | null };
   let authListener: ((event: string, session: { user: { id: string; email: string } } | null) => void) | null = null;
   const auth = {
     onAuthStateChange: vi.fn((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       authListener = callback;
-      callback('INITIAL_SESSION', session);
+      callback('INITIAL_SESSION', initialSession.current);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     }),
-    getSession: vi.fn(async () => ({ data: { session }, error: null })),
+    getSession: vi.fn(async () => ({ data: { session: initialSession.current }, error: null })),
     signInWithPassword: vi.fn(async () => {
       authListener?.('SIGNED_IN', session);
       return { data: { session }, error: null };
@@ -45,6 +47,7 @@ const {
   };
   return {
     mockSupabaseAuth: auth,
+    mockInitialSession: initialSession,
     mockSetAuthSession: (event: string, nextSession: { user: { id: string; email: string } } | null) => {
       authListener?.(event, nextSession);
     },
@@ -99,9 +102,41 @@ vi.mock('./supabaseClient', () => {
   };
 });
 
-import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
+import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, getAuthCallbackUrl } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
+  it('mantém callbacks OAuth e magic link na mesma origem PKCE de entrada', () => {
+    const legacy = 'https://meu-app-txt-git-recuperacao-buil-51ea9c-app-copiloto-financeiro.vercel.app';
+    expect(getAuthCallbackUrl(
+      legacy,
+      '?tab=webhooks&lgpd=1',
+    )).toBe(`${legacy}/?tab=webhooks&lgpd=1`);
+
+    expect(getAuthCallbackUrl(
+      legacy,
+      '',
+    )).toBe(`${legacy}/`);
+
+    const stable = 'https://sandbox-hook.copilotofinanc.app.br';
+    expect(getAuthCallbackUrl(stable, '?lgpd=1')).toBe(`${stable}/?lgpd=1`);
+  });
+  it('abre a experiência dedicada P.E.R. e conecta as etapas de monitoramento e recuperação', async () => {
+    render(<App />);
+    await waitForAppReady();
+    fireEvent.click(screen.getByRole('button', { name: /P\.E\.R\. Agora/i }));
+    expect(screen.getByTestId('per-workspace')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Monitorar → Recuperar → Agir Agora/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /01 · Monitorar/i })).toHaveAttribute('href', '#per-monitorar');
+    expect(screen.getByRole('link', { name: /02 · Recuperar/i })).toHaveAttribute('href', '#per-recuperar');
+    expect(screen.getByRole('link', { name: /03 · Agir Agora/i })).toHaveAttribute('href', '#per-agir');
+    expect(await screen.findByTestId('financial-radar-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('fiado-recovery-panel')).toBeInTheDocument();
+    const recoveryNavigation = screen.getByRole('navigation', { name: /Ferramentas de recuperação/i });
+    expect(within(recoveryNavigation).getByRole('link', { name: /Taxas da maquininha/i })).toHaveAttribute('href', '#per-card-fee-audit');
+    expect(within(recoveryNavigation).getByRole('link', { name: /Recebíveis/i })).toHaveAttribute('href', '#per-receivables');
+    expect(screen.getByRole('link', { name: /Abrir Central de Ações P\.E\.R\./i })).toHaveAttribute('href', '#per-central-acoes');
+  });
+
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
     render(<App />);
 
@@ -282,6 +317,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
   beforeEach(() => {
+    mockInitialSession.current = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
     mockCloudMachines.current = [];
@@ -908,6 +944,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   it('mantém login por Google e link mágico; oculta senha, cadastro e recuperação na tela pública', async () => {
     window.history.replaceState({}, '', '/?login=1');
 
+    mockInitialSession.current = null;
     render(<App />);
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
 
@@ -950,6 +987,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   it('preserva ?lgpd=1 no redirect OAuth do Google', async () => {
     window.history.replaceState({}, '', '/?lgpd=1&login=1');
 
+    mockInitialSession.current = null;
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
 
@@ -1046,6 +1084,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       throw new Error('session storage denied');
     });
 
+    mockInitialSession.current = null;
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
 
@@ -1059,6 +1098,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   it('envia link mágico com criação automática de conta e mantém o texto aprovado', async () => {
     window.history.replaceState({}, '', '/?login=1');
+    mockInitialSession.current = null;
     render(<App />);
 
     await waitFor(() => {
@@ -1076,7 +1116,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
         email: 'faustoefiscal@gmail.com',
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: new URL(window.location.origin).toString(),
         },
       });
     });
@@ -1099,6 +1139,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       data: {},
       error: { message: 'For security purposes, you can only request this after 49 seconds.' },
     } as any);
+    mockInitialSession.current = null;
     render(<App />);
 
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
