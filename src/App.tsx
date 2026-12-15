@@ -133,9 +133,6 @@ export function getAuthCallbackUrl(
   const currentQuery = new URLSearchParams(search);
   if (currentQuery.get('tab') === 'webhooks') callback.searchParams.set('tab', 'webhooks');
   if (currentQuery.get('lgpd') === '1') callback.searchParams.set('lgpd', '1');
-  // Mark the return as an authentication callback so root-entry routing can
-  // distinguish it from a fresh visit to the public landing page.
-  callback.searchParams.set('login', '1');
   return callback.toString();
 }
 
@@ -306,12 +303,14 @@ export default function App() {
       // any confirmed session must clear the explicit login-screen override.
       if (
         session &&
-        new URLSearchParams(window.location.search).get('login') === '1' &&
         (authCallbackPendingRef.current || isAuthCallbackUrl(window.location.search, window.location.hash))
       ) {
         authCallbackPendingRef.current = false;
         const loginUrl = new URL(window.location.href);
-        loginUrl.searchParams.delete('login');
+        for (const key of ['code', 'token_hash', 'type', 'error', 'error_description']) {
+          loginUrl.searchParams.delete(key);
+        }
+        loginUrl.hash = '';
         window.history.replaceState(
           window.history.state,
           '',
