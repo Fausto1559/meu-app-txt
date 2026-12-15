@@ -223,7 +223,15 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+    let authEventSeen = false;
+    let initialSessionResolved = false;
+
+    // Centraliza a aplicação de qualquer sessão para que o callback e a
+    // recuperação inicial produzam exatamente o mesmo estado da interface.
+    const applyAuthSession = (
+      event: string,
+      session: { user: { id: string; email?: string | null } } | null
+    ) => {
       if (!mounted) return;
 
       // Toda mudança de sessão invalida o grant visual anterior.
@@ -300,7 +308,34 @@ export default function App() {
         );
         setForceLoginScreen(false);
       }
+    };
+
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+
+      // INITIAL_SESSION is authoritative only once. If getSession() already
+      // recovered the persisted session, a late INITIAL_SESSION must not erase it.
+      if (event === 'INITIAL_SESSION') {
+        if (initialSessionResolved) return;
+        initialSessionResolved = true;
+      }
+      authEventSeen = true;
+      applyAuthSession(event, session);
     });
+
+    // Recover the persisted session explicitly as a fallback. This covers
+    // delayed/missed INITIAL_SESSION delivery without racing newer auth events.
+    if (!authEventSeen) {
+      void supabase.auth.getSession().then(({ data, error }) => {
+        if (!mounted || authEventSeen || initialSessionResolved) return;
+        initialSessionResolved = true;
+        applyAuthSession('INITIAL_SESSION', error ? null : data.session);
+      }).catch(() => {
+        if (!mounted || authEventSeen || initialSessionResolved) return;
+        initialSessionResolved = true;
+        applyAuthSession('INITIAL_SESSION', null);
+      });
+    }
 
     return () => {
       mounted = false;
