@@ -102,6 +102,22 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
+  it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
+    render(<App />);
+    await waitForAppReady();
+    fireEvent.click(screen.getByRole('button', { name: /P\.E\.R\. Agora/i }));
+    expect(screen.getByTestId('per-workspace')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Monitorar → Recuperar → Agir Agora/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /01 · Monitorar/i })).toHaveAttribute('href', '#per-monitorar');
+    expect(screen.getByRole('link', { name: /02 · Recuperar/i })).toHaveAttribute('href', '#per-recuperar');
+    expect(screen.getByRole('link', { name: /03 · Agir Agora/i })).toHaveAttribute('href', '#per-agir');
+    expect(await screen.findByTestId('financial-radar-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('fiado-recovery-panel')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Abrir Central de Ações P\.E\.R\./i })).toHaveAttribute('href', '#per-central-acoes');
+    expect(document.getElementById('per-card-fee-audit')).toBeInTheDocument();
+    expect(document.getElementById('per-receivables')).toBeInTheDocument();
+  });
+
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
     render(<App />);
 
