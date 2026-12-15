@@ -253,7 +253,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         planName,
         currentSubscriptionId: account.current_subscription_id,
         subscription: subscriptionSummary,
-        remainingTrialDays: accessStatus === 'trial'
+        remainingTrialDays: Number.isFinite(trialEndsAt)
           ? Math.max(0, Math.ceil((trialEndsAt - now) / 86400000))
           : 0,
       },
