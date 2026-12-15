@@ -80,6 +80,7 @@ const BillingCheckoutModal = React.lazy(() =>
   import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
 );
 import { supabase, supabaseConfigurationReady } from './supabaseClient';
+import { isAuthCallbackUrl, shouldForcePublicEntry } from './utils/authEntry';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
   CardMachine,
@@ -132,6 +133,9 @@ export function getAuthCallbackUrl(
   const currentQuery = new URLSearchParams(search);
   if (currentQuery.get('tab') === 'webhooks') callback.searchParams.set('tab', 'webhooks');
   if (currentQuery.get('lgpd') === '1') callback.searchParams.set('lgpd', '1');
+  // Mark the return as an authentication callback so root-entry routing can
+  // distinguish it from a fresh visit to the public landing page.
+  callback.searchParams.set('login', '1');
   return callback.toString();
 }
 
@@ -222,10 +226,11 @@ export default function App() {
     const timer = window.setInterval(refreshCooldown, 1000);
     return () => window.clearInterval(timer);
   }, [authCooldownEmail, authCooldownUntil]);
-  // ?login=1 abre a tela de autenticação mesmo quando já existe uma sessão salva.
+  // A raiz do domínio é sempre a entrada pública. O app só abre após o
+  // retorno bem-sucedido do login ou por intenção explícita (?app=1).
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('login') === '1'
+    shouldForcePublicEntry(window.location.pathname, window.location.search, window.location.hash)
   );
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
@@ -296,7 +301,11 @@ export default function App() {
       setIsAuthLoading(false);
       // OAuth/PKCE may be restored as INITIAL_SESSION rather than SIGNED_IN:
       // any confirmed session must clear the explicit login-screen override.
-      if (session && new URLSearchParams(window.location.search).get('login') === '1') {
+      if (
+        session &&
+        new URLSearchParams(window.location.search).get('login') === '1' &&
+        isAuthCallbackUrl(window.location.search, window.location.hash)
+      ) {
         const loginUrl = new URL(window.location.href);
         loginUrl.searchParams.delete('login');
         window.history.replaceState(
@@ -740,6 +749,18 @@ export default function App() {
       window.history.state,
       '',
       `${loginUrl.pathname}${loginUrl.search}${loginUrl.hash}`
+    );
+    setForceLoginScreen(false);
+  };
+
+  const handleOpenAuthenticatedApp = () => {
+    const appUrl = new URL(window.location.href);
+    appUrl.searchParams.delete('login');
+    appUrl.searchParams.set('app', '1');
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${appUrl.pathname}${appUrl.search}${appUrl.hash}`
     );
     setForceLoginScreen(false);
   };
@@ -1613,6 +1634,15 @@ export default function App() {
                 </div>
 
                 <div className="space-y-4">
+                  {userEmail && (
+                    <button
+                      type="button"
+                      onClick={handleOpenAuthenticatedApp}
+                      className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
+                    >
+                      Acessar meu aplicativo
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
