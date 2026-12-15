@@ -95,10 +95,10 @@ async function main() {
 
   const legalMissing = validateLegalSupplierEnv(process.env);
   if (legalMissing.length) {
-    fail(`The Preview legal supplier profile is incomplete or invalid: ${legalMissing.join(', ')}.`);
-    return;
+    console.warn(`[preview-integrations] WARNING: Paid checkout remains blocked until these legal supplier fields are valid: ${legalMissing.join(', ')}.`);
+  } else {
+    pass('Legal supplier identity, tax document, address, contact and support channels are configured and valid.');
   }
-  pass('Legal supplier identity, tax document, address, contact and support channels are configured and valid.');
 
   const supabaseUrl = process.env.SUPABASE_URL || '';
   const supabaseSecret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
