@@ -556,7 +556,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
   };
 
   return (
-    <section data-testid="financial-radar-panel" className="space-y-4 rounded-2xl border border-sky-500/30 bg-[#101a2d] p-4 sm:p-5">
+    <section id="per-monitorar-radar" data-testid="financial-radar-panel" className="space-y-4 rounded-2xl border border-sky-500/30 bg-[#101a2d] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-sky-300">Radar de Recebimentos · Central P.E.R.</p>
@@ -630,7 +630,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
         </div>
 
 
-        <section data-testid="card-fee-audit" className="space-y-3 rounded-xl border border-emerald-500/20 bg-[#0b1120] p-3">
+        <section id="per-card-fee-audit" data-testid="card-fee-audit" className="space-y-3 rounded-xl border border-emerald-500/20 bg-[#0b1120] p-3">
           <div>
             <h3 className="text-sm font-bold text-white">Taxas da maquininha · contrato versus operação real</h3>
             <p className="mt-1 text-[10px] text-slate-400">Sem Open Finance e sem conexão paga. Cadastre a taxa do seu contrato e importe o CSV de operações da adquirente. Cada venda é comparada individualmente com a taxa efetivamente descontada e registrada no extrato.</p>
@@ -683,7 +683,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           </div>}
         </section>
 
-        <section data-testid="bank-statement-reconciliation" className="space-y-3 rounded-xl border border-sky-500/20 bg-[#0b1120] p-3">
+        <section id="per-bank-statement" data-testid="bank-statement-reconciliation" className="space-y-3 rounded-xl border border-sky-500/20 bg-[#0b1120] p-3">
           <div>
             <h3 className="text-sm font-bold text-white">Importar extrato bancário · CSV ou OFX</h3>
             <p className="mt-1 text-[10px] text-slate-400">Até 2 MB e 1.000 lançamentos. O arquivo é processado no servidor; duplicidades são identificadas. Nada é lançado automaticamente.</p>
@@ -739,12 +739,12 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
         </section>
 
         <section className="space-y-2">
-          <div className="flex flex-wrap justify-between gap-2"><h3 className="text-sm font-bold text-white">Recebíveis · previsto versus confirmado</h3><span className="text-[10px] text-slate-500">{snapshot.receivables.length} registro(s) · {overdueReceivables.length} vencido(s)</span></div>
+          <div className="flex flex-wrap justify-between gap-2"><h3 id="per-receivables" className="text-sm font-bold text-white">Recebíveis · previsto versus confirmado</h3><span className="text-[10px] text-slate-500">{snapshot.receivables.length} registro(s) · {overdueReceivables.length} vencido(s)</span></div>
           {snapshot.receivables.length === 0 ? <p className={panelClass + ' text-xs text-slate-400'}>Nenhum recebível normalizado nesta conta. Cadastre um previsto ou use o painel de fiado.</p> : snapshot.receivables.map(renderReceivable)}
         </section>
 
         <section className="space-y-2">
-          <h3 className="text-sm font-bold text-white">Sete ralos financeiros · sinais para revisão</h3>
+          <h3 id="per-seven-leaks" className="text-sm font-bold text-white">Sete ralos financeiros · sinais para revisão</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
             {snapshot.detectors.map((detector)=>(
               <article key={detector.category} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3">
@@ -813,7 +813,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
         </section>
 
         <section className="space-y-2">
-          <h3 className="text-sm font-bold text-white">Central de Ações P.E.R.</h3>
+          <h3 id="per-central-acoes" className="text-sm font-bold text-white">Central de Ações P.E.R.</h3>
           {snapshot.actions.length===0 ? <p className={panelClass + ' text-xs text-slate-400'}>Nenhuma ação criada. Use os detectores acima para transformar sinais em tarefas com prazo e próximo passo.</p> : snapshot.actions.map((action)=>(
             <article key={action.id} className="rounded-xl border border-[#263653] bg-[#0b1120] p-3 space-y-3">
               <div className="flex flex-wrap items-start justify-between gap-2">
