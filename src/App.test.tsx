@@ -102,6 +102,14 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
+  it('mantém a raiz pública mesmo com sessão salva e oferece entrada explícita no app', async () => {
+    window.history.replaceState({}, '', '/');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+  });
+
   it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
     render(<App />);
     await waitForAppReady();
@@ -299,6 +307,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
   beforeEach(() => {
+    window.history.replaceState({}, '', '/?app=1');
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
     mockCloudMachines.current = [];
