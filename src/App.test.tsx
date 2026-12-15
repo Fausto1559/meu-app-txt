@@ -317,6 +317,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
   beforeEach(() => {
+    // Existing authenticated-app tests opt into the app route explicitly.
+    // Separate entry-routing tests cover the public root path.
+    window.history.replaceState({}, '', '/?app=1');
     mockInitialSession.current = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
