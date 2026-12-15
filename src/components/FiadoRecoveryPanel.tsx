@@ -118,7 +118,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   };
 
   return (
-    <section data-testid="fiado-recovery-panel" className="space-y-4 rounded-2xl border border-amber-500/30 bg-[#101a2d] p-4 sm:p-5">
+    <section id="per-fiado-panel" data-testid="fiado-recovery-panel" className="space-y-4 rounded-2xl border border-amber-500/30 bg-[#101a2d] p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-amber-300">Recuperação de recebimentos · Fiado</p>
