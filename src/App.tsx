@@ -121,6 +121,28 @@ export const TRIAL_LIMIT_DAYS = 30;
 const AUTH_LINK_NOTICE = 'Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.';
 const AUTH_OTP_COOLDOWN_SECONDS = 60;
 
+// Legacy Preview URLs must finish OAuth/magic-link callbacks on the stable
+// homologation origin. Auth sessions are origin-scoped in the browser.
+const LEGACY_PREVIEW_AUTH_HOSTS = new Set([
+  'meu-app-txt-git-recuperacao-buil-51ea9c-app-copiloto-financeiro.vercel.app',
+  'meu-app-bh85g16cx-app-copiloto-financeiro.vercel.app',
+]);
+
+export function getAuthCallbackUrl(
+  origin = window.location.origin,
+  hostname = window.location.hostname,
+  search = window.location.search,
+): string {
+  const callbackOrigin = LEGACY_PREVIEW_AUTH_HOSTS.has(hostname.toLowerCase())
+    ? 'https://sandbox-hook.copilotofinanc.app.br'
+    : origin;
+  const callback = new URL(callbackOrigin);
+  const currentQuery = new URLSearchParams(search);
+  if (currentQuery.get('tab') === 'webhooks') callback.searchParams.set('tab', 'webhooks');
+  if (currentQuery.get('lgpd') === '1') callback.searchParams.set('lgpd', '1');
+  return callback.toString();
+}
+
 const LGPD_CONSENT_STORAGE_KEY_PREFIX = 'copiloto_lgpd_consent_v1:';
 const LEGACY_LGPD_CONSENT_STORAGE_KEY = 'copiloto_lgpd_consent_v1';
 const LGPD_FORCE_REVIEW_STORAGE_KEY = 'copiloto_force_lgpd_review_v1';
@@ -737,13 +759,11 @@ export default function App() {
     setAuthNotice(null);
     setIsAuthBusy(true);
     try {
-      const oauthRedirect = new URL(window.location.origin);
+      const oauthRedirect = new URL(
+        getAuthCallbackUrl(window.location.origin, window.location.hostname, window.location.search),
+      );
       const currentQuery = new URLSearchParams(window.location.search);
-      if (currentQuery.get('tab') === 'webhooks') {
-        oauthRedirect.searchParams.set('tab', 'webhooks');
-      }
       if (currentQuery.get('lgpd') === '1') {
-        oauthRedirect.searchParams.set('lgpd', '1');
         try {
           window.localStorage.setItem(LGPD_FORCE_REVIEW_STORAGE_KEY, '1');
         } catch {
@@ -790,14 +810,16 @@ export default function App() {
 
     setIsAuthBusy(true);
     try {
-      const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
-      const emailRedirect = new URL(window.location.origin);
-      if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
+      const emailRedirect = getAuthCallbackUrl(
+        window.location.origin,
+        window.location.hostname,
+        window.location.search,
+      );
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
+          emailRedirectTo: emailRedirect,
         },
       });
       if (error) {
