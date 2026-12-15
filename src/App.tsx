@@ -204,6 +204,9 @@ export default function App() {
   const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
   const [subscriptionCancellationError, setSubscriptionCancellationError] = useState<string | null>(null);
   const activeAuthUserIdRef = useRef<string | null>(null);
+  const authCallbackPendingRef = useRef<boolean>(
+    typeof window !== 'undefined' && isAuthCallbackUrl(window.location.search, window.location.hash)
+  );
   const authCooldownActive =
     authCooldownEmail === loginEmail.trim().toLowerCase() && authCooldownSeconds > 0;
 
@@ -304,8 +307,9 @@ export default function App() {
       if (
         session &&
         new URLSearchParams(window.location.search).get('login') === '1' &&
-        isAuthCallbackUrl(window.location.search, window.location.hash)
+        (authCallbackPendingRef.current || isAuthCallbackUrl(window.location.search, window.location.hash))
       ) {
+        authCallbackPendingRef.current = false;
         const loginUrl = new URL(window.location.href);
         loginUrl.searchParams.delete('login');
         window.history.replaceState(
