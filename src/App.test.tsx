@@ -104,6 +104,7 @@ import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 describe('App.tsx - 100% Cobertura Total', () => {
   it('mantém a Landing Page na raiz mesmo com sessão salva e oferece acesso no próprio cartão', async () => {
     window.history.replaceState({}, '', '/');
+    window.localStorage.setItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596', new Date().toISOString());
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Vídeo \(15s\)/i })).toBeInTheDocument();
