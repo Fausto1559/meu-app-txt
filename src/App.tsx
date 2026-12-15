@@ -318,6 +318,9 @@ export default function App() {
       if (event === 'INITIAL_SESSION') {
         if (initialSessionResolved) return;
         initialSessionResolved = true;
+      } else {
+        // Any newer sign-in/out/refresh event wins over a delayed initial snapshot.
+        initialSessionResolved = true;
       }
       authEventSeen = true;
       applyAuthSession(event, session);
