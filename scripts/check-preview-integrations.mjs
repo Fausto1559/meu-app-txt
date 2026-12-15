@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 
-const TARGET_BRANCH = 'homologacao/p127-per-materializada-09-12-2026-12-15';
+const TARGET_BRANCH = 'homologacao/p127-correcao-definitiva-2026-12-09';
 const EXPECTED_SUPABASE_REF = 'eerqeimqzkgdpvutjfhm';
 const EXPECTED_ASAAS_ENVIRONMENT = 'sandbox';
 const EXPECTED_WEBHOOK_URL = 'https://sandbox-hook.copilotofinanc.app.br/api/webhook';
