@@ -1473,119 +1473,6 @@ export default function App() {
     );
   }
 
-  if (forceLoginScreen) {
-    return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
-        <main data-testid="dedicated-login-screen" className="w-full max-w-md">
-          <section className="rounded-2xl border-2 border-amber-500/40 bg-[#111a2e] p-6 sm:p-8 shadow-2xl space-y-6">
-            <header className="text-center space-y-2">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-amber-500/40 bg-amber-500/15 text-amber-400">
-                <Crown className="h-6 w-6" />
-              </div>
-              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">
-                Acesso seguro · Teste grátis por 30 dias
-              </p>
-              <h1 className="text-2xl font-extrabold tracking-tight text-white">
-                Entrar no Copiloto Financeiro
-              </h1>
-              <p className="text-sm leading-relaxed text-slate-300">
-                Informe seu e-mail para receber o link seguro de acesso.
-              </p>
-            </header>
-
-            <div className="space-y-4">
-              {userEmail && (
-                <button
-                  type="button"
-                  onClick={clearLoginEntryIntent}
-                  className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
-                >
-                  Acessar meu aplicativo
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={handleGoogleLogin}
-                disabled={isAuthBusy}
-                className="flex w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-bold text-slate-900 shadow-md transition-colors hover:bg-slate-100 disabled:opacity-50"
-              >
-                <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
-                  <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v2.98h3.86c2.26-2.09 3.56-5.17 3.56-8.8z"/>
-                  <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-2.98c-1.08.72-2.45 1.16-4.07 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-                  <path fill="#FBBC05" d="M5.28 14.31c-.24-.72-.38-1.49-.38-2.31s.14-1.59.38-2.31V6.6H1.29C.47 8.23 0 10.06 0 12s.47 3.77 1.29 5.4l3.99-3.09z"/>
-                  <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.6l3.99 3.09c.95-2.85 3.6-4.94 6.72-4.94z"/>
-                </svg>
-                <span>{isAuthBusy ? 'CONECTANDO...' : 'Entrar com o Google'}</span>
-              </button>
-
-              <div className="flex items-center gap-3">
-                <div className="h-px flex-1 bg-[#1e2d4a]" />
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">ou acesse com e-mail</span>
-                <div className="h-px flex-1 bg-[#1e2d4a]" />
-              </div>
-
-              <form onSubmit={handleSendEmailLink} className="space-y-4">
-                <div>
-                  <label htmlFor="auth-email" className="mb-1.5 block text-xs font-semibold text-slate-300">
-                    Seu E-mail de Acesso
-                  </label>
-                  <input
-                    id="auth-email"
-                    name="email"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    autoFocus
-                    value={loginEmail}
-                    onChange={(event) => setLoginEmail(event.target.value)}
-                    placeholder="Ex: voce@empresa.com.br"
-                    className="w-full rounded-xl border border-[#1e2d4a] bg-[#0b1120] px-3.5 py-3 text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
-                  />
-                </div>
-
-                <p
-                  role="status"
-                  aria-live="polite"
-                  className={authNotice ? "text-xs leading-relaxed text-emerald-300" : "text-xs leading-relaxed text-slate-300"}
-                >
-                  {AUTH_LINK_NOTICE}
-                </p>
-
-                {authCooldownActive && (
-                  <p className="text-xs leading-relaxed text-amber-200">
-                    Por segurança, aguarde {authCooldownSeconds} segundos antes de solicitar outro link.
-                  </p>
-                )}
-                {supabaseConfigurationReady === false && (
-                  <p role="alert" className="text-xs text-rose-300">
-                    Configuração do Supabase ausente ou inválida neste Preview. O login está bloqueado até corrigir VITE_SUPABASE_URL e VITE_SUPABASE_ANON_KEY.
-                  </p>
-                )}
-                {authError && <p role="alert" className="text-xs text-red-300">{authError}</p>}
-
-                <button
-                  type="submit"
-                  disabled={isAuthBusy || supabaseConfigurationReady === false || authCooldownActive}
-                  className="w-full rounded-xl bg-amber-500 px-4 py-3 text-sm font-extrabold text-slate-950 shadow-lg transition-colors hover:bg-amber-400 disabled:opacity-50"
-                >
-                  {isAuthBusy ? 'ENVIANDO LINK...' : authCooldownActive ? `AGUARDE ${authCooldownSeconds}s` : 'Enviar link seguro por e-mail'}
-                </button>
-              </form>
-            </div>
-
-            <button
-              type="button"
-              onClick={clearLoginEntryIntent}
-              className="w-full rounded-xl border border-[#263752] px-4 py-2.5 text-xs font-semibold text-slate-300 transition-colors hover:bg-[#18243a]"
-            >
-              Voltar para a apresentação
-            </button>
-          </section>
-        </main>
-      </div>
-    );
-  }
-
   if (!userEmail || forceLoginScreen) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
@@ -1723,6 +1610,15 @@ export default function App() {
                 </div>
 
                 <div className="space-y-4">
+                  {userEmail && (
+                    <button
+                      type="button"
+                      onClick={clearLoginEntryIntent}
+                      className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
+                    >
+                      Acessar meu aplicativo
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
