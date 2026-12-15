@@ -294,7 +294,9 @@ export default function App() {
       }
 
       setIsAuthLoading(false);
-      if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
+      // OAuth/PKCE may be restored as INITIAL_SESSION rather than SIGNED_IN:
+      // any confirmed session must clear the explicit login-screen override.
+      if (session && new URLSearchParams(window.location.search).get('login') === '1') {
         const loginUrl = new URL(window.location.href);
         loginUrl.searchParams.delete('login');
         window.history.replaceState(
