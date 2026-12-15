@@ -21,7 +21,14 @@ const supabaseAnonKey = validKey ? configuredAnonKey.trim() : 'placeholder-key';
 
 let client: SupabaseClient;
 try {
-  client = createClient(supabaseUrl, supabaseAnonKey);
+  client = createClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      autoRefreshToken: true,
+      persistSession: true,
+      detectSessionInUrl: true,
+      flowType: 'pkce',
+    },
+  });
 } catch (error) {
   console.error('Supabase: falha ao criar o cliente com a configuração disponível.', error);
   client = createClient('https://placeholder.supabase.co', 'placeholder-key');
