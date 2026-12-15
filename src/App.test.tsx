@@ -113,6 +113,30 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
   });
 
+  it('recupera a sessão persistida mesmo quando INITIAL_SESSION atrasa e ignora callback inicial obsoleto', async () => {
+    window.history.replaceState({}, '', '/');
+    window.localStorage.setItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596', new Date().toISOString());
+
+    let delayedAuthCallback: ((event: string, session: any) => void) | null = null;
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: any) => void) => {
+      delayedAuthCallback = callback;
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+
+    const persistedSession = {
+      access_token: 'test-access-token',
+      user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
+    };
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: persistedSession }, error: null });
+
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+
+    act(() => delayedAuthCallback?.('INITIAL_SESSION', null));
+    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+  });
+
   it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
     render(<App />);
     await waitForAppReady();
