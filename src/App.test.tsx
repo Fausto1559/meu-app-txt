@@ -102,25 +102,20 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, getAuthCallbackUrl } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
-  it('normaliza callbacks OAuth e magic link de Preview antigo para o domínio estável P127', () => {
-    const legacy = 'meu-app-txt-git-recuperacao-buil-51ea9c-app-copiloto-financeiro.vercel.app';
+  it('mantém callbacks OAuth e magic link na mesma origem PKCE de entrada', () => {
+    const legacy = 'https://meu-app-txt-git-recuperacao-buil-51ea9c-app-copiloto-financeiro.vercel.app';
     expect(getAuthCallbackUrl(
-      `https://${legacy}`,
       legacy,
       '?tab=webhooks&lgpd=1',
-    )).toBe('https://sandbox-hook.copilotofinanc.app.br/?tab=webhooks&lgpd=1');
+    )).toBe(`${legacy}/?tab=webhooks&lgpd=1`);
 
     expect(getAuthCallbackUrl(
-      `https://${legacy}`,
       legacy,
       '',
-    )).toBe('https://sandbox-hook.copilotofinanc.app.br/');
+    )).toBe(`${legacy}/`);
 
-    expect(getAuthCallbackUrl(
-      'https://sandbox-hook.copilotofinanc.app.br',
-      'sandbox-hook.copilotofinanc.app.br',
-      '?lgpd=1',
-    )).toBe('https://sandbox-hook.copilotofinanc.app.br/?lgpd=1');
+    const stable = 'https://sandbox-hook.copilotofinanc.app.br';
+    expect(getAuthCallbackUrl(stable, '?lgpd=1')).toBe(`${stable}/?lgpd=1`);
   });
   it('abre a experiência dedicada P.E.R. e conecta as etapas de monitoramento e recuperação', async () => {
     render(<App />);
