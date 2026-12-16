@@ -137,6 +137,23 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
   });
 
+  it('mantém a intenção ?app=1 e mostra login dedicado quando não existe sessão', async () => {
+    window.history.replaceState({}, '', '/?app=1');
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    render(<App />);
+    expect(await screen.findByTestId('dedicated-login-screen')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(window.location.search).toContain('app=1');
+  });
+
+  it('mantém o usuário autenticado no aplicativo ao carregar diretamente ?app=1', async () => {
+    window.history.replaceState({}, '', '/?app=1');
+    render(<App />);
+    await waitForAppReady();
+    expect(screen.queryByTestId('dedicated-login-screen')).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+  });
+
   it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
     render(<App />);
     await waitForAppReady();
