@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseBankStatementFile } from './bankStatementParser';
 import { parseCardStatementCsv } from './cardStatementParser';
+import { buildBankCardReconciliationSuggestions } from './bankCardReconciliation';
 
 const bankCsv = [
   'Data;Descrição;Valor;Tipo;Referência',
@@ -83,5 +84,42 @@ describe('synthetic bank/card reconciliation example — parser regression', () 
     expect(missing).toEqual(['NSU-007']);
     expect(bankCredits.has('PIX-CLIENTE-001')).toBe(true);
     expect(cards.some(op => op.externalReference === 'PIX-CLIENTE-001')).toBe(false);
+  });
+
+
+  it('creates automatic suggestions only for a unique NSU with an exact net settlement', () => {
+    const bank = parseBankStatementFile('extrato_bancario_exemplo.csv', bankCsv, size(bankCsv)).lines
+      .map((line, index) => ({ ...line, id: line.externalReference || 'BANK-' + index, status: 'pending' }));
+    const cards = parseCardStatementCsv('operacoes_maquininha_exemplo.csv', cardCsv, size(cardCsv));
+    const suggestions = buildBankCardReconciliationSuggestions(bank, cards);
+    const values = Object.values(suggestions);
+
+    expect(values.filter(item => item.status === 'exact')).toHaveLength(6);
+    expect(values.filter(item => item.status === 'amount_mismatch')).toHaveLength(1);
+    expect(suggestions['NSU-005']).toMatchObject({
+      status: 'amount_mismatch',
+      difference: -1,
+      cardOperation: { grossAmount: 600, feeAmount: 22.14, netAmount: 577.86 },
+    });
+    expect(suggestions['NSU-001']).toMatchObject({
+      status: 'exact',
+      cardOperation: { grossAmount: 500, feeAmount: 7.45, netAmount: 492.55 },
+    });
+    expect(suggestions['NSU-007']).toBeUndefined();
+  });
+
+  it('blocks duplicated references on either imported file as ambiguous', () => {
+    const bankLines = [
+      { id: 'bank-1', direction: 'credit', status: 'pending', external_reference: 'NSU-DUP', amount: 99 },
+      { id: 'bank-2', direction: 'credit', status: 'pending', external_reference: 'NSU-DUP', amount: 99 },
+    ];
+    const oneCardOperation = [{ external_reference: 'NSU-DUP', gross_amount: 100, fee_amount: 1, net_amount: 99 }];
+    const duplicateBank = buildBankCardReconciliationSuggestions(bankLines, oneCardOperation);
+    expect(duplicateBank['bank-1'].status).toBe('ambiguous');
+    expect(duplicateBank['bank-2'].status).toBe('ambiguous');
+
+    const oneBankLine = [{ id: 'bank-3', direction: 'credit', status: 'pending', external_reference: 'NSU-DUP', amount: 99 }];
+    const duplicateCards = buildBankCardReconciliationSuggestions(oneBankLine, [...oneCardOperation, ...oneCardOperation]);
+    expect(duplicateCards['bank-3'].status).toBe('ambiguous');
   });
 });

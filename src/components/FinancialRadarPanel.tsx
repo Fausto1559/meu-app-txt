@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { parseBankStatementFile } from '../utils/bankStatementParser';
 import { parseCardStatementCsv } from '../utils/cardStatementParser';
+import { buildBankCardReconciliationSuggestions } from '../utils/bankCardReconciliation';
 import { getBusinessDateISO } from '../utils/businessDate';
 import { buildCashFlowProjection } from '../utils/cashFlowProjection';
 
@@ -90,6 +91,14 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [refreshVersion, setRefreshVersion] = useState(0);
+
+  const bankCardSuggestions = useMemo(
+    () => buildBankCardReconciliationSuggestions(
+      snapshot?.bankStatementLines ?? [],
+      snapshot?.cardStatementOperations ?? [],
+    ),
+    [snapshot],
+  );
 
   const request = useCallback(async (method: 'GET' | 'POST', body?: AnyRow) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -515,8 +524,9 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 }, 'Lembrete registrado. Nenhuma mensagem foi enviada automaticamente.').then((ok) => { if (ok) form.reset(); });
               }}>
                 <h4 className="text-xs font-bold text-sky-200">Agendar lembrete manual</h4>
+                <p className="text-[10px] text-slate-500">Este registro organiza a tarefa e a mensagem sugerida. Não envia WhatsApp, SMS ou e-mail; o contato é manual até a configuração e validação de um provedor de envio.</p>
                 <label className={labelClass}>Data e hora<input name="dateTime" className={inputClass} type="datetime-local" required min={(() => { const d=new Date(Date.now()+60000); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16); })()}/></label>
-                <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp_manual">WhatsApp manual</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
+                <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp_manual">WhatsApp manual</option><option value="phone">Telefone</option><option value="email">E-mail (manual)</option><option value="sms">SMS (manual)</option></select></label>
                 <label className={labelClass}>Mensagem sugerida<textarea name="message" className={inputClass} rows={2} maxLength={2000} defaultValue={'Olá! Passando para lembrar do pagamento de ' + moneyText(openBalance) + '.'}/></label>
                 <button className={secondaryButtonClass} disabled={busy}>Agendar lembrete</button>
               </form>
@@ -739,8 +749,10 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           )}
           {snapshot.bankStatementLines?.length>0 ? (
             <div className="space-y-2 border-t border-[#263653] pt-2">
-              <p className="text-[11px] font-bold text-slate-300">Lançamentos do extrato · revisão manual</p>
-              {snapshot.bankStatementLines.map((line:AnyRow)=>(
+              <p className="text-[11px] font-bold text-slate-300">Conciliação assistida · confirmação manual</p>
+              {snapshot.bankStatementLines.map((line:AnyRow)=>{
+                const suggestion=bankCardSuggestions[line.id];
+                return (
                 <article key={line.id} className="rounded-lg border border-[#263653] bg-[#101a2d] p-3 space-y-2">
                   <div className="flex flex-wrap justify-between gap-2">
                     <div className="min-w-0">
@@ -752,13 +764,33 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                       <p className="text-[10px] text-slate-400">{line.status==='pending'?'Pendente':line.status==='matched'?'Conciliado':'Ignorado'}</p>
                     </div>
                   </div>
+                  {suggestion && (
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-500/5 px-3 py-2 text-[11px] text-sky-100 space-y-1">
+                      {suggestion.status==='exact' && suggestion.cardOperation ? (
+                        <>
+                          <p className="font-bold">Correspondência exata por referência {suggestion.reference}. O líquido do banco confere com a maquininha.</p>
+                          <p>{suggestion.cardOperation.machineName} · operação em {formatShortDateBR(suggestion.cardOperation.transactionDate)} · bruto {moneyText(suggestion.cardOperation.grossAmount)} · taxa efetiva {moneyText(suggestion.cardOperation.feeAmount)} · líquido {moneyText(suggestion.cardOperation.netAmount)}.</p>
+                          <p>Bruto e taxa serão pré-preenchidos. Selecione o recebível correto e confirme; nenhum recebimento é baixado automaticamente.</p>
+                        </>
+                      ) : suggestion.status==='amount_mismatch' && suggestion.cardOperation ? (
+                        <>
+                          <p className="font-bold">Referência localizada, mas os valores não conferem.</p>
+                          <p>Banco {moneyText(line.amount)} · líquido da maquininha {moneyText(suggestion.cardOperation.netAmount)} · diferença {moneyText(suggestion.difference)}. Não use a sugestão para baixar o recebível; revise lote, estorno ou tarifa.</p>
+                        </>
+                      ) : suggestion.status==='ambiguous' ? (
+                        <p>Referência duplicada no extrato ou no arquivo da maquininha. Correspondência ambígua; faça a revisão manual.</p>
+                      ) : (
+                        <p>Os valores da operação associada à referência são inconsistentes. A conciliação automática foi bloqueada para revisão.</p>
+                      )}
+                    </div>
+                  )}
                   {line.status==='pending' && (
-                    <form className="grid grid-cols-1 md:grid-cols-4 gap-2" onSubmit={(event)=>void reconcileStatementLine(event,line)}>
+                    <form key={line.id+":"+(suggestion?.cardOperation?.id||suggestion?.status||"manual")} className="grid grid-cols-1 md:grid-cols-4 gap-2" onSubmit={(event)=>void reconcileStatementLine(event,line)}>
                       {line.direction==='credit'?(
                         <>
                           <label className={labelClass}>Recebível<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione o recebível</option>{snapshot.receivables.filter((item:AnyRow)=>!item.legacy_cashbook&&item.status==='open'&&Number(item.balance?.open_balance||0)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.customer?.name||item.payer_label||'Pagador'} · {item.origin_description} · saldo {moneyText(item.balance?.open_balance)}</option>)}</select></label>
-                          <label className={labelClass}>Bruto recebido (R$)<input name="grossAmountReceived" className={inputClass} type="number" required min="0.01" step="0.01" defaultValue={String(line.amount)}/></label>
-                          <label className={labelClass}>Taxa retida (R$)<input name="feeWithheld" className={inputClass} type="number" min="0" step="0.01" defaultValue="0"/></label>
+                          <label className={labelClass}>Bruto recebido (R$)<input name="grossAmountReceived" className={inputClass} type="number" required min="0.01" step="0.01" defaultValue={suggestion?.status==='exact'?String(suggestion.cardOperation?.grossAmount):String(line.amount)}/></label>
+                          <label className={labelClass}>Taxa retida (R$)<input name="feeWithheld" className={inputClass} type="number" min="0" step="0.01" defaultValue={suggestion?.status==='exact'?String(suggestion.cardOperation?.feeAmount):'0'}/></label>
                         </>
                       ):(
                         <label className={labelClass}>Despesa<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione a despesa</option>{snapshot.expenses.filter((item:AnyRow)=>!item.legacy_cashbook&&Number(item.balance?.open_balance??item.amount)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.description} · saldo {moneyText(item.balance?.open_balance??item.amount)}</option>)}</select></label>
@@ -770,7 +802,8 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                   {line.status==='ignored' && <p className="text-[10px] text-slate-400">Ignorado · {line.ignored_reason}</p>}
                   {line.status==='pending' && <div className="flex justify-end"><button type="button" className={secondaryButtonClass} disabled={busy} onClick={()=>void ignoreStatementLine(line)}>Ignorar com justificativa</button></div>}
                 </article>
-              ))}
+                );
+              })}
             </div>
           ) : <p className="text-[10px] text-slate-400">Nenhum lançamento importado. Importe um extrato para revisar e conciliar manualmente.</p>}
         </section>
