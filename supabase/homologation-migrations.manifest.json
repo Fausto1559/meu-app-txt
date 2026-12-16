@@ -198,6 +198,11 @@
       "version": "20261216190500",
       "name": "fix_financial_record_history_rls_and_null_demo",
       "filename": "20261216190500_fix_financial_record_history_rls_and_null_demo.sql"
+    },
+    {
+      "version": "20261216193000",
+      "name": "harden_financial_record_sync_boundary",
+      "filename": "20261216193000_harden_financial_record_sync_boundary.sql"
     }
   ]
 }
