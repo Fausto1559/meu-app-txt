@@ -409,7 +409,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
           <div className="min-w-0">
             <p className="text-sm font-bold text-white">{name} · {row.origin_description}</p>
             <p className="mt-1 text-[11px] text-slate-400">
-              {row.receivable_type === 'customer_credit' ? 'Fiado' : row.receivable_type === 'card_settlement' ? 'Repasse de cartão' : row.receivable_type === 'pix_pending' ? 'Pix previsto' : 'Outro recebível'}
+              {row.legacy_cashbook ? 'Lançamento do painel principal' : row.receivable_type === 'customer_credit' ? 'Fiado' : row.receivable_type === 'card_settlement' ? 'Repasse de cartão' : row.receivable_type === 'pix_pending' ? 'Pix previsto' : 'Outro recebível'}
               {' · Vencimento '}{formatShortDateBR(row.due_date)}{' · '}{row.payment_method}
             </p>
           </div>
@@ -443,7 +443,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
             ))}
           </div>
         )}
-        {openBalance > 0 && (
+        {openBalance > 0 && !row.legacy_cashbook && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 border-t border-[#263653] pt-3">
             <form className="space-y-2 rounded-lg bg-[#0b1120] p-3" onSubmit={(event) => {
               event.preventDefault();
@@ -718,12 +718,12 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                     <form className="grid grid-cols-1 md:grid-cols-4 gap-2" onSubmit={(event)=>void reconcileStatementLine(event,line)}>
                       {line.direction==='credit'?(
                         <>
-                          <label className={labelClass}>Recebível<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione o recebível</option>{snapshot.receivables.filter((item:AnyRow)=>item.status==='open'&&Number(item.balance?.open_balance||0)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.customer?.name||item.payer_label||'Pagador'} · {item.origin_description} · saldo {moneyText(item.balance?.open_balance)}</option>)}</select></label>
+                          <label className={labelClass}>Recebível<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione o recebível</option>{snapshot.receivables.filter((item:AnyRow)=>!item.legacy_cashbook&&item.status==='open'&&Number(item.balance?.open_balance||0)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.customer?.name||item.payer_label||'Pagador'} · {item.origin_description} · saldo {moneyText(item.balance?.open_balance)}</option>)}</select></label>
                           <label className={labelClass}>Bruto recebido (R$)<input name="grossAmountReceived" className={inputClass} type="number" required min="0.01" step="0.01" defaultValue={String(line.amount)}/></label>
                           <label className={labelClass}>Taxa retida (R$)<input name="feeWithheld" className={inputClass} type="number" min="0" step="0.01" defaultValue="0"/></label>
                         </>
                       ):(
-                        <label className={labelClass}>Despesa<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione a despesa</option>{snapshot.expenses.filter((item:AnyRow)=>Number(item.balance?.open_balance??item.amount)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.description} · saldo {moneyText(item.balance?.open_balance??item.amount)}</option>)}</select></label>
+                        <label className={labelClass}>Despesa<select name="targetId" className={inputClass} required defaultValue=""><option value="" disabled>Selecione a despesa</option>{snapshot.expenses.filter((item:AnyRow)=>!item.legacy_cashbook&&Number(item.balance?.open_balance??item.amount)>0).map((item:AnyRow)=><option key={item.id} value={item.id}>{item.description} · saldo {moneyText(item.balance?.open_balance??item.amount)}</option>)}</select></label>
                       )}
                       <div className="flex items-end"><button className={buttonClass} disabled={busy}>Conciliar lançamento</button></div>
                     </form>
