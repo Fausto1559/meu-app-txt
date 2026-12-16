@@ -26,13 +26,14 @@ create table if not exists public.financial_record_entry_history (
 );
 
 alter table public.financial_record_entries enable row level security;
-alter table public.financial_record_entries force row level security;
 drop policy if exists financial_record_entries_select_own on public.financial_record_entries;
 create policy financial_record_entries_select_own
   on public.financial_record_entries for select to authenticated
   using (user_id = (select auth.uid()));
 revoke all on public.financial_record_entries from anon, public;
 grant select on public.financial_record_entries to authenticated;
+alter table public.financial_record_entry_history enable row level security;
+alter table public.financial_record_entry_history force row level security;
 revoke all on public.financial_record_entry_history from anon, authenticated, public;
 
 -- Backfill is a faithful projection only. Demo flags remain demo; no financial
@@ -123,6 +124,15 @@ begin
        select 1 from jsonb_array_elements(p_records) as item(value)
        where value->>'id' = e.record_id
      );
+
+  insert into public.financial_record_entry_history
+    (user_id, record_id, operation, previous_data, next_data)
+  select v_user_id, value->>'id', 'insert', null, value
+  from jsonb_array_elements(p_records) as item(value)
+  where not exists (
+    select 1 from public.financial_record_entries e
+    where e.user_id = v_user_id and e.record_id = value->>'id'
+  );
 
   insert into public.financial_record_entries
     (user_id, record_id, record_type, is_demo, is_active, record_data, updated_at)
