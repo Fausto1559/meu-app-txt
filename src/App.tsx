@@ -223,8 +223,7 @@ export default function App() {
 
   useEffect(() => {
     let mounted = true;
-    let authEventSeen = false;
-    let initialSessionResolved = false;
+    let authChangeSeen = false;
 
     // Centraliza a aplicação de qualquer sessão para que o callback e a
     // recuperação inicial produzam exatamente o mesmo estado da interface.
@@ -310,35 +309,24 @@ export default function App() {
       }
     };
 
+    // Assina eventos reais de autenticação, mas não usa INITIAL_SESSION como
+    // fonte concorrente: a leitura explícita de getSession() é a autoridade
+    // para a sessão persistida desta carga. Isso impede um snapshot inicial
+    // nulo e atrasado de apagar uma sessão válida já recuperada.
     const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
-      if (!mounted) return;
+      if (!mounted || event === 'INITIAL_SESSION') return;
 
-      // INITIAL_SESSION is authoritative only once. If getSession() already
-      // recovered the persisted session, a late INITIAL_SESSION must not erase it.
-      if (event === 'INITIAL_SESSION') {
-        if (initialSessionResolved) return;
-        initialSessionResolved = true;
-      } else {
-        // Any newer sign-in/out/refresh event wins over a delayed initial snapshot.
-        initialSessionResolved = true;
-      }
-      authEventSeen = true;
+      authChangeSeen = true;
       applyAuthSession(event, session);
     });
 
-    // Recover the persisted session explicitly as a fallback. This covers
-    // delayed/missed INITIAL_SESSION delivery without racing newer auth events.
-    if (!authEventSeen) {
-      void supabase.auth.getSession().then(({ data, error }) => {
-        if (!mounted || authEventSeen || initialSessionResolved) return;
-        initialSessionResolved = true;
-        applyAuthSession('INITIAL_SESSION', error ? null : data.session);
-      }).catch(() => {
-        if (!mounted || authEventSeen || initialSessionResolved) return;
-        initialSessionResolved = true;
-        applyAuthSession('INITIAL_SESSION', null);
-      });
-    }
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!mounted || authChangeSeen) return;
+      applyAuthSession('INITIAL_SESSION', error ? null : data.session);
+    }).catch(() => {
+      if (!mounted || authChangeSeen) return;
+      applyAuthSession('INITIAL_SESSION', null);
+    });
 
     return () => {
       mounted = false;
@@ -768,6 +756,7 @@ export default function App() {
   const clearLoginEntryIntent = () => {
     const loginUrl = new URL(window.location.href);
     loginUrl.searchParams.delete('login');
+    loginUrl.searchParams.delete('app');
     window.history.replaceState(
       window.history.state,
       '',
@@ -789,6 +778,9 @@ export default function App() {
       const currentQuery = new URLSearchParams(window.location.search);
       if (currentQuery.get('tab') === 'webhooks') {
         oauthRedirect.searchParams.set('tab', 'webhooks');
+      }
+      if (currentQuery.get('app') === '1') {
+        oauthRedirect.searchParams.set('app', '1');
       }
       if (currentQuery.get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
@@ -838,14 +830,17 @@ export default function App() {
 
     setIsAuthBusy(true);
     try {
-      const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
+      const currentQuery = new URLSearchParams(window.location.search);
+      const requestedWebhookView = currentQuery.get('tab') === 'webhooks';
+      const requestedAppEntry = currentQuery.get('app') === '1';
       const emailRedirect = new URL(window.location.origin);
       if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
+      if (requestedAppEntry) emailRedirect.searchParams.set('app', '1');
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: requestedWebhookView ? emailRedirect.toString() : window.location.origin,
+          emailRedirectTo: requestedWebhookView || requestedAppEntry ? emailRedirect.toString() : window.location.origin,
         },
       });
       if (error) {
@@ -1512,7 +1507,11 @@ export default function App() {
     );
   }
 
-  if (new URLSearchParams(window.location.search).get('login') === '1') {
+  const entryQuery = new URLSearchParams(window.location.search);
+  const isAppEntryRequested = entryQuery.get('app') === '1';
+  const isLoginEntryRequested = entryQuery.get('login') === '1' || (isAppEntryRequested && !authUserId);
+
+  if (isLoginEntryRequested) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
         <main data-testid="dedicated-login-screen" className="w-full max-w-md">
@@ -1533,7 +1532,7 @@ export default function App() {
             </header>
 
             <div className="space-y-4">
-              {userEmail && (
+              {authUserId && (
                 <button
                   type="button"
                   onClick={clearLoginEntryIntent}
@@ -1625,7 +1624,7 @@ export default function App() {
     );
   }
 
-  if (!userEmail || forceLoginScreen) {
+  if (!authUserId || forceLoginScreen) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
         {/* Top Bar da Landing Page copilotofinanc.app.br */}
@@ -1763,7 +1762,7 @@ export default function App() {
 
                 <div className="space-y-4">
                   <a
-                    href={userEmail ? '/?app=1' : '/?login=1'}
+                    href={authUserId ? '/?app=1' : '/?login=1'}
                     className="block w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-center text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
                   >
                     Acessar meu aplicativo
