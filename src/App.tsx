@@ -314,11 +314,9 @@ export default function App() {
         const authenticatedUrl = new URL(window.location.href);
         const requestedAppEntry = authenticatedUrl.searchParams.get('app') === '1';
         if (requestedAppEntry) setShowPublicLandingPage(false);
-        const hadEntryIntent =
-          authenticatedUrl.searchParams.has('login') ||
-          authenticatedUrl.searchParams.has('app');
+        const hadEntryIntent = authenticatedUrl.searchParams.has('login');
         authenticatedUrl.searchParams.delete('login');
-        authenticatedUrl.searchParams.delete('app');
+        // Keep ?app=1 after authentication so a reload/remount remains in the app.
         if (hadEntryIntent) {
           window.history.replaceState(
             window.history.state,
