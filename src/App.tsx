@@ -903,6 +903,14 @@ export default function App() {
       setAdminRole(null);
       setIsAdminPanelOpen(false);
       setCloudReadyUserId(null);
+
+      // Logout sempre retorna à entrada pública, removendo a intenção ?app=1
+      // que foi mantida durante o login para permitir recargas autenticadas.
+      const publicUrl = new URL('/', window.location.origin);
+      window.history.replaceState(window.history.state, '', publicUrl.pathname);
+      setForceLoginScreen(false);
+      setShowPublicLandingPage(true);
+      setActiveNav('painel');
     } catch {
       setAuthError('Não foi possível conectar para encerrar a sessão. Tente novamente.');
     }

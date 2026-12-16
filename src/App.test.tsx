@@ -947,7 +947,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getAllByRole('button', { name: 'Pausar simulação' })).toHaveLength(2);
   }, 90000);
 
-  it('6 - navega por todas as abas secundárias, sincroniza Open Finance, restaura/limpa no Perfil e faz Logout', async () => {
+  it('6 - navega pelas abas, executa Logout e retorna à Landing Page pública', async () => {
     render(<App />);
     await waitForAppReady();
 
@@ -981,8 +981,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Sair da Conta/i }));
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
     });
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('dedicated-login-screen')).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe('/');
+    expect(window.location.search).toBe('');
+    expect(mockSupabaseAuth.signOut).toHaveBeenCalled();
   }, 90000);
 
   it('mantém login por Google e link mágico; oculta senha, cadastro e recuperação na tela pública', async () => {
