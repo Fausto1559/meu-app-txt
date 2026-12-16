@@ -1046,6 +1046,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   it('preserva ?lgpd=1 no redirect OAuth do Google', async () => {
     window.history.replaceState({}, '', '/?lgpd=1&login=1');
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
 
     render(<App />);
     await screen.findByRole('button', { name: /Entrar com o Google/i });
@@ -1140,6 +1145,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   it('não bloqueia o login Google quando sessionStorage está indisponível', async () => {
     window.history.replaceState({}, '', '/?lgpd=1&login=1');
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
     vi.spyOn(window.sessionStorage, 'setItem').mockImplementation(() => {
       throw new Error('session storage denied');
     });
@@ -1158,6 +1168,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   it('envia link mágico com criação automática de conta e mantém o texto aprovado', async () => {
     window.history.replaceState({}, '', '/?login=1');
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+
     render(<App />);
 
     await waitFor(() => {
@@ -1198,6 +1214,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
       data: {},
       error: { message: 'For security purposes, you can only request this after 49 seconds.' },
     } as any);
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+
     render(<App />);
 
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
