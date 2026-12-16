@@ -37,6 +37,9 @@ const LazyReportsSection = React.lazy(() =>
 const LazyPerFinanceRecovery = React.lazy(() =>
   import('./components/PerFinanceRecovery').then((module) => ({ default: module.PerFinanceRecovery }))
 );
+const LazyPerExperienceDemo = React.lazy(() =>
+  import('./components/PerExperienceDemo').then((module) => ({ default: module.PerExperienceDemo }))
+);
 const LazyFiadoRecoveryPanel = React.lazy(() =>
   import('./components/FiadoRecoveryPanel').then((module) => ({ default: module.FiadoRecoveryPanel }))
 );
@@ -3451,6 +3454,9 @@ export default function App() {
                 <a href="#per-agir" className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 p-3 transition-colors hover:bg-emerald-500/20"><span className="block text-[11px] font-extrabold uppercase tracking-wide text-emerald-200">03 · Agir Agora</span><span className="mt-1 block text-xs text-slate-300">Definir responsável, prazo, próximo passo e resultado.</span></a>
               </nav>
             </section>
+            <React.Suspense fallback={<div role="status" className="rounded-xl border border-[#263653] p-4 text-xs text-slate-400">Carregando demonstração integrada…</div>}>
+              <LazyPerExperienceDemo />
+            </React.Suspense>
             {!isFinancialCloudReady ? (
               <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
                 <p className="font-bold">Os dados desta conta ainda não estão prontos para o P.E.R.</p>
