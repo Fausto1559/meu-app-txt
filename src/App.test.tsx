@@ -108,7 +108,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Vídeo \(15s\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
   });
@@ -131,10 +131,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
 
     act(() => delayedAuthCallback?.('INITIAL_SESSION', null));
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
   });
 
   it('mantém a intenção ?app=1 e mostra login dedicado quando não existe sessão', async () => {
@@ -671,11 +671,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
   });
 
-  it('mantém o botão Acessar meu aplicativo visível e direciona sessão autenticada ao app', async () => {
+  it('mantém o botão Acessar meu aplicativo visível e direciona sessão autenticada ao login dedicado', async () => {
     window.history.replaceState({}, '', '/');
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
   });
 
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
@@ -1006,6 +1006,18 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
 ;
+
+  it('permite que a sessão autenticada avance do login dedicado para o aplicativo', async () => {
+    window.history.replaceState({}, '', '/?login=1');
+    render(<App />);
+
+    expect(await screen.findByTestId('dedicated-login-screen')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Acessar meu aplicativo/i }));
+
+    await waitForAppReady();
+    expect(screen.queryByTestId('dedicated-login-screen')).not.toBeInTheDocument();
+    expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
+  });
 
   it('abre o termo LGPD por ?lgpd=1 mesmo quando existe consentimento salvo', async () => {
     localStorage.setItem('copiloto_lgpd_consent_v1', 'CONSENTIMENTO_ANTERIOR');
