@@ -102,15 +102,13 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
-  it('mantém a Landing Page na raiz mesmo com sessão salva e oferece acesso no próprio cartão', async () => {
+  it('restaura o painel na raiz quando existe sessão salva, sem voltar à Landing Page', async () => {
     window.history.replaceState({}, '', '/');
     window.localStorage.setItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596', new Date().toISOString());
     render(<App />);
-    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Vídeo \(15s\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
-    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
+    await waitForAppReady();
+    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Acessar meu aplicativo/i })).not.toBeInTheDocument();
   });
 
   it('recupera a sessão persistida mesmo quando INITIAL_SESSION atrasa e ignora callback inicial obsoleto', async () => {
@@ -130,11 +128,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: persistedSession }, error: null });
 
     render(<App />);
-    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
+    await waitForAppReady();
+    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
 
     act(() => delayedAuthCallback?.('INITIAL_SESSION', null));
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
+    expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
   });
 
   it('mantém a intenção ?app=1 e mostra login dedicado quando não existe sessão', async () => {
@@ -658,7 +656,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       ).not.toBeInTheDocument();
     });
   });
-  it('mantém o botão Acessar meu aplicativo visível na landing page para visitantes sem sessão', async () => {
+  it('mantém a Landing Page pública sem o botão redundante e com login direto por Google/e-mail', async () => {
     window.history.replaceState({}, '', '/');
     mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       callback('INITIAL_SESSION', null);
@@ -667,15 +665,18 @@ describe('App.tsx - 100% Cobertura Total', () => {
     mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
+    expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
   });
 
-  it('mantém o botão Acessar meu aplicativo visível e direciona sessão autenticada ao login dedicado', async () => {
+  it('abre diretamente o painel na raiz para sessão autenticada, sem exibir a Landing Page', async () => {
     window.history.replaceState({}, '', '/');
     render(<App />);
-    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
+    await waitForAppReady();
+    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
   });
 
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
@@ -984,11 +985,17 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   it('mantém login por Google e link mágico; oculta senha, cadastro e recuperação na tela pública', async () => {
     window.history.replaceState({}, '', '/?login=1');
+    mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
+      callback('INITIAL_SESSION', null);
+      return { data: { subscription: { unsubscribe: vi.fn() } } };
+    });
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
 
     render(<App />);
     await screen.findByRole('heading', { name: /Entrar no Copiloto Financeiro/i });
 
     expect(screen.getByTestId('dedicated-login-screen')).toBeInTheDocument();
+    expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Copiloto Financeiro:.*Prático e Rápido/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Vídeo \(15s\)/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
@@ -1007,16 +1014,14 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
 ;
 
-  it('permite que a sessão autenticada avance do login dedicado para o aplicativo', async () => {
+  it('restaura automaticamente o painel quando a sessão existe e a URL ainda tem ?login=1', async () => {
     window.history.replaceState({}, '', '/?login=1');
     render(<App />);
 
-    expect(await screen.findByTestId('dedicated-login-screen')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Acessar meu aplicativo/i }));
-
     await waitForAppReady();
     expect(screen.queryByTestId('dedicated-login-screen')).not.toBeInTheDocument();
-    expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Entrar no Copiloto Financeiro/i })).not.toBeInTheDocument();
+    expect(new URLSearchParams(window.location.search).has('login')).toBe(false);
   });
 
   it('abre o termo LGPD por ?lgpd=1 mesmo quando existe consentimento salvo', async () => {
