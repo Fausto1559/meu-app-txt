@@ -152,6 +152,84 @@ export function detectFinancialLeaks(input: { receivables:any[]; balances:any[];
   });
 }
 
+export function mapLegacyCashbookRecords(records: unknown) {
+  const empty = { receivables: [] as any[], balances: [] as any[], payments: [] as any[], expenses: [] as any[], expenseBalances: [] as any[], expensePayments: [] as any[] };
+  if (!Array.isArray(records)) return empty;
+
+  const validMethods = new Set(['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia']);
+  const result = { ...empty };
+  for (const candidate of records) {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) continue;
+    const row = candidate as Record<string, any>;
+    // Demo/example rows must never enter the live Radar or its totals.
+    if (row.isDemo === true) continue;
+    const id = textValue(row.id, 160);
+    const type = row.type;
+    const date = dateOnly(row.date);
+    const gross = money(row.grossAmount);
+    if (!id || !date || gross === null || !['receber','pagar'].includes(type)) continue;
+
+    const fee = money(row.feeAmount ?? 0, true);
+    if (fee === null || fee > gross) continue;
+    const net = money(row.netAmount ?? gross - fee, true);
+    if (net === null || Math.abs((gross - fee) - net) > 0.02) continue;
+    const confirmed = row.status === 'confirmado';
+    const paymentMethod = validMethods.has(row.paymentMethod) ? row.paymentMethod : 'transferencia';
+    const time = typeof row.time === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(row.time) ? row.time : '12:00';
+    const occurredAt = date + 'T' + time + ':00-03:00';
+    const title = textValue(row.title, 200) || (type === 'receber' ? 'Recebimento' : 'Despesa');
+    const entityName = textValue(row.entityName, 160);
+    const subcategory = textValue(row.subcategory, 120) || 'Sem categoria';
+
+    if (type === 'receber') {
+      const receivableId = 'legacy-cashbook:' + id;
+      result.receivables.push({
+        id: receivableId, legacy_cashbook: true, legacy_record_id: id, source_label: 'Painel principal',
+        customer_id: null, receivable_type: 'legacy_cashbook', payer_label: entityName,
+        payment_method: paymentMethod, machine_id: null, amount_due: gross, fee_estimated: fee,
+        net_estimated: net, due_date: date, status: confirmed ? 'settled' : 'open',
+        origin_description: title, created_at: occurredAt,
+        balance: {
+          receivable_id: receivableId, open_balance: confirmed ? 0 : gross,
+          confirmed_gross_received: confirmed ? gross : 0,
+          confirmed_fees_withheld: confirmed ? fee : 0,
+          confirmed_net_received: confirmed ? net : 0,
+          balance_status: confirmed ? 'settled' : 'open',
+        },
+        payments: confirmed ? [{
+          id: 'legacy-cashbook-payment:' + id, receivable_id: receivableId,
+          gross_amount_received: gross, fee_withheld: fee, net_amount_received: net,
+          received_at: occurredAt, payment_method: paymentMethod, status: 'confirmed',
+          external_reference: null, notes: 'Confirmado no painel principal.',
+          legacy_cashbook: true,
+        }] : [],
+        promises: [], schedules: [],
+      });
+      result.balances.push(result.receivables[result.receivables.length - 1].balance);
+      if (confirmed) result.payments.push(result.receivables[result.receivables.length - 1].payments[0]);
+    } else {
+      const expenseId = 'legacy-cashbook:' + id;
+      const expensePayment = confirmed ? {
+        id: 'legacy-cashbook-expense-payment:' + id, expense_id: expenseId,
+        amount_paid: gross, paid_at: occurredAt, payment_method: paymentMethod,
+        status: 'confirmed', external_reference: null, evidence_file_id: null, legacy_cashbook: true,
+      } : null;
+      result.expenses.push({
+        id: expenseId, legacy_cashbook: true, legacy_record_id: id, source_label: 'Painel principal',
+        description: title, category: subcategory, supplier_name: entityName,
+        amount: gross, competence_date: date, due_date: date, status: confirmed ? 'paid' : 'open',
+        notes: typeof row.notes === 'string' ? row.notes.slice(0, 1000) : null,
+        created_at: occurredAt,
+        balance: { expense_id: expenseId, open_balance: confirmed ? 0 : gross, confirmed_paid: confirmed ? gross : 0, payment_status: confirmed ? 'paid' : 'open' },
+        payments: expensePayment ? [expensePayment] : [],
+      });
+      result.expenseBalances.push(result.expenses[result.expenses.length - 1].balance);
+      if (expensePayment) result.expensePayments.push(expensePayment);
+    }
+  }
+  return result;
+}
+
 export async function fetchAllRows(query:AnyClient,pageSize=500):Promise<{data:any[]|null;error:any}> {
   if(!Number.isInteger(pageSize)||pageSize<1||pageSize>1000) return {data:null,error:new Error('INVALID_PAGE_SIZE')};
   const rows:any[]=[];
@@ -168,7 +246,7 @@ export async function fetchAllRows(query:AnyClient,pageSize=500):Promise<{data:a
 }
 
 export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
-  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations]=await Promise.all([
+  const [r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations,legacyRecordResult]=await Promise.all([
     fetchAllRows(supabase.from('receivables').select('id,user_id,customer_id,receivable_type,payer_label,payment_method,machine_id,amount_due,fee_estimated,net_estimated,due_date,status,origin_description,created_at').eq('user_id',userId).neq('status','canceled').order('due_date').order('id')),
     fetchAllRows(supabase.from('receivable_balances').select('receivable_id,user_id,open_balance,confirmed_gross_received,confirmed_fees_withheld,confirmed_net_received,balance_status').eq('user_id',userId).order('receivable_id')),
     fetchAllRows(supabase.from('receivable_payments').select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,external_reference,notes').eq('user_id',userId).order('received_at',{ascending:false}).order('id')),
@@ -188,12 +266,16 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
     fetchAllRows(supabase.from('card_machine_contract_rates').select('id,machine_key,machine_name,payment_method,installment_count,contracted_rate_percent,fixed_fee_amount,valid_from,valid_until,evidence_note').eq('user_id',userId).order('valid_from',{ascending:false}).order('id')),
     fetchAllRows(supabase.from('card_statement_imports').select('id,file_name,rows_received,rows_inserted,duplicates_count,import_count,imported_at').eq('user_id',userId).order('imported_at',{ascending:false}).order('id')),
     fetchAllRows(supabase.from('card_statement_operations').select('id,import_id,transaction_date,machine_name,external_reference,payment_method,installment_count,gross_amount,fee_amount,net_amount,effective_rate_percent,contracted_rate_percent,expected_fee_amount,fee_difference,comparison_status').eq('user_id',userId).order('transaction_date',{ascending:false}).order('id')),
+    supabase.from('financial_records').select('records').eq('user_id',userId).maybeSingle(),
 
   ]);
-  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations];
+  const all=[r,b,p,rev,adj,e,eb,ep,m,prom,sched,occ,act,res,bankImports,bankLines,cardContracts,cardImports,cardOperations,legacyRecordResult];
   if(all.some((x:any)=>x.error)){console.error('Falha ao montar Radar financeiro:',all.filter((x:any)=>x.error).map((x:any)=>x.error.message).join(' | '));throw new Error('RADAR_READ_FAILED');}
-  const receivables=r.data||[],balances=b.data||[],payments=p.data||[],reversals=rev.data||[],adjustments=adj.data||[];
-  const expenses=e.data||[],expenseBalances=eb.data||[],expensePayments=ep.data||[],promises=prom.data||[],schedules=sched.data||[];
+  const legacy=mapLegacyCashbookRecords(legacyRecordResult.data?.records);
+  const receivables=[...(r.data||[]),...legacy.receivables],balances=[...(b.data||[]),...legacy.balances];
+  const payments=[...(p.data||[]),...legacy.payments],reversals=rev.data||[],adjustments=adj.data||[];
+  const expenses=[...(e.data||[]),...legacy.expenses],expenseBalances=[...(eb.data||[]),...legacy.expenseBalances];
+  const expensePayments=[...(ep.data||[]),...legacy.expensePayments],promises=prom.data||[],schedules=sched.data||[];
   const balanceMap=new Map(balances.map((row:any)=>[row.receivable_id,row]));
   const customerIds=[...new Set(receivables.map((row:any)=>row.customer_id).filter(Boolean))];
   const customerChunks:any[]=[];
@@ -222,12 +304,18 @@ export async function loadFinancialRadar(supabase:AnyClient,userId:string) {
   const received=balances.reduce((s:number,row:any)=>s+Number(row.confirmed_gross_received||0),0);
   const fees=balances.reduce((s:number,row:any)=>s+Number(row.confirmed_fees_withheld||0),0);
   const open=receivableItems.reduce((s:number,row:any)=>s+Math.max(0,Number(row.balance.open_balance)||0),0);
-  const openExpenses=expenseBalances.reduce((s:number,row:any)=>s+Math.max(0,Number(row.open_balance)||0),0);
+  const expenseBalanceMap=new Map(expenseBalances.map((row:any)=>[row.expense_id,row]));
+  const expenseItems=expenses.map((row:any)=>({
+    ...row,
+    balance:expenseBalanceMap.get(row.id)||{open_balance:row.status==='paid'?0:Number(row.amount||0),confirmed_paid:row.status==='paid'?Number(row.amount||0):0,payment_status:row.status==='paid'?'paid':'open'},
+    payments:expensePayments.filter((item:any)=>item.expense_id===row.id),
+  }));
+  const openExpenses=expenseItems.reduce((s:number,row:any)=>s+Math.max(0,Number(row.balance?.open_balance??(row.status==='paid'?0:row.amount))||0),0);
   const financialResults=results.filter((row:any)=>row.result_type!=='non_financial' && Boolean(row.evidence_file_id));
   const sumType=(type:string)=>financialResults.filter((row:any)=>row.result_type===type).reduce((s:number,row:any)=>s+Number(row.amount||0),0);
   return {
     today:businessToday(),receivables:receivableItems,
-    expenses:expenses.map((row:any)=>({...row,balance:expenseBalances.find((item:any)=>item.expense_id===row.id)||null,payments:expensePayments.filter((item:any)=>item.expense_id===row.id)})),
+    expenses:expenseItems,
     machines:m.data||[],payments,reversals,adjustments,expensePayments,promises,schedules,
     bankStatementImports:bankImports.data||[],bankStatementLines:bankLines.data||[],
     cardContractRates:cardContracts.data||[],cardStatementImports:cardImports.data||[],cardStatementOperations:cardOperations.data||[],
