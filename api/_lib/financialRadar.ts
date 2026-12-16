@@ -175,7 +175,7 @@ export function mapLegacyCashbookRecords(records: unknown) {
     if (net === null || Math.abs((gross - fee) - net) > 0.02) continue;
     const confirmed = row.status === 'confirmado';
     const paymentMethod = validMethods.has(row.paymentMethod) ? row.paymentMethod : 'transferencia';
-    const time = typeof row.time === 'string' && /^([01]\\d|2[0-3]):[0-5]\\d$/.test(row.time) ? row.time : '12:00';
+    const time = typeof row.time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(row.time) ? row.time : '12:00';
     const occurredAt = date + 'T' + time + ':00-03:00';
     const title = textValue(row.title, 200) || (type === 'receber' ? 'Recebimento' : 'Despesa');
     const entityName = textValue(row.entityName, 160);
