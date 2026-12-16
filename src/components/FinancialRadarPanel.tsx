@@ -496,7 +496,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
               }}>
                 <h4 className="text-xs font-bold text-amber-200">Registrar promessa</h4>
                 <label className={labelClass}>Valor prometido (R$)<input name="amount" className={inputClass} type="number" min="0.01" max={openBalance} step="0.01" defaultValue={openBalance} required/></label>
-                <label className={labelClass}>Data prometida<input name="date" className={inputClass} type="date" min={todayLocal()} required/></label>
+                <label className={labelClass}>Data prometida<input name="date" className={inputClass} type="date" min={snapshot?.today || getBusinessDateISO()} required/></label>
                 <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp">WhatsApp</option><option value="phone">Telefone</option><option value="email">E-mail</option><option value="sms">SMS</option></select></label>
                 <label className={labelClass}>Observação<input name="notes" className={inputClass} maxLength={500}/></label>
                 <button className={secondaryButtonClass} disabled={busy}>Salvar promessa</button>
