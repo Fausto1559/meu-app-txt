@@ -193,6 +193,11 @@
       "version": "20261216190000",
       "name": "unify_financial_record_snapshot_and_ledger",
       "filename": "20261216190000_unify_financial_record_snapshot_and_ledger.sql"
+    },
+    {
+      "version": "20261216190500",
+      "name": "fix_financial_record_history_rls_and_null_demo",
+      "filename": "20261216190500_fix_financial_record_history_rls_and_null_demo.sql"
     }
   ]
 }
