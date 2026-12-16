@@ -12,9 +12,9 @@ export function isAuthCallbackUrl(search = "", hash = ""): boolean {
   );
 }
 
-export function shouldForcePublicEntry(pathname = "/", search = "", hash = ""): boolean {
+export function shouldForcePublicEntry(search = "", hash = ""): boolean {
   if (isAuthCallbackUrl(search, hash)) return false;
   const params = new URLSearchParams(search);
   if (params.get("app") === "1" || params.has("tab") || params.get("lgpd") === "1") return false;
-  return params.get("login") === "1" || pathname === "/";
+  return params.get("login") === "1";
 }
