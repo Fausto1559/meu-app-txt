@@ -1681,7 +1681,7 @@ export default function App() {
             <div className="lg:col-span-7 space-y-6">
               <div className="space-y-3">
                 <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
-                  Gestão Financeira Instantânea por Comando de Voz · 30 Dias Grátis
+                  Organização e Recuperação Financeira · 30 Dias Grátis
                 </div>
                 <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
                   Copiloto Financeiro:{' '}
@@ -1691,8 +1691,7 @@ export default function App() {
                   Você fala ou digita suas <strong className="text-white">Vendas</strong>,{' '}
                   <strong className="text-white">Contas a Receber</strong> e{' '}
                   <strong className="text-white">Contas a Pagar</strong>, e o{' '}
-                  <strong className="text-amber-400">copilotofinanc.app.br</strong> entrega na hora seu{' '}
-                  <strong className="text-emerald-400">visão organizada dos lançamentos e dos valores previstos e confirmados. No P.E.R., você revisa recebíveis, despesas, taxas de cartão e sinais de atenção; resultados só entram como recuperados ou economizados quando comprovados.
+                  <strong className="text-amber-400">copilotofinanc.app.br</strong> organiza seus lançamentos e mostra valores previstos e confirmados. No P.E.R., você revisa recebíveis, despesas, taxas de cartão e sinais de atenção; resultados só entram como recuperados ou economizados quando comprovados.
                 </p>
               </div>
 
@@ -1857,7 +1856,7 @@ export default function App() {
                 O Que Cada Botão do Copiloto Financeiro Faz pelo Seu Caixa
               </h2>
               <p className="text-xs sm:text-sm text-slate-300">
-                Tudo desenhado para você não perder dinheiro em taxas, não misturar contas pessoais com a empresa e fechar seu caixa em segundos:
+                Ferramentas para organizar o caixa, revisar taxas e acompanhar pendências com dados registrados por você:
               </p>
             </div>
 
@@ -1927,7 +1926,7 @@ export default function App() {
                 </p>
               </div>
 
-              {/* 6. Conectar Maquininhas */}
+              {/* 6. Configurar Taxas da Maquininha */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-purple-400 uppercase tracking-wider">
                   💳 Auditoria de Taxas por Contrato e CSV
@@ -2353,14 +2352,13 @@ export default function App() {
                   R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span>
                 </div>
                 <p className="text-[11px] text-slate-400">
-                  Gestão completa com Central do Contador e Integrações.
+                  Organização financeira, acompanhamento P.E.R. e exportação CSV.
                 </p>
                 <ul className="text-xs text-slate-300 space-y-1.5 pt-2">
                   <li>✓ Tudo do Plano Intermediário incluso</li>
-                  <li>✓ 🛡️ Central do Contador (Exportação CSV e PDF)</li>
-                  <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
-                  <li>Open Finance: em desenvolvimento, indisponível nesta versão</li>
-                  <li>✓ 👑 Suporte Prioritário VIP</li>
+                  <li>✓ 🛡️ Central do Contador (exportação CSV para revisão)</li>
+                  <li>✓ Auditoria de taxa contratada versus efetiva por CSV</li>
+                  <li>✓ Acompanhamento de resultados comprovados no P.E.R.</li>
                 </ul>
               </div>
               <button
@@ -2514,8 +2512,8 @@ export default function App() {
                     <ul className="mt-3 space-y-1.5 text-xs text-slate-300">
                       <li>✓ Tudo do Intermediário</li>
                       <li>✓ Central do Contador</li>
-                      <li>✓ Simulação de taxas e prazos de repasse de maquininhas</li>
-                      <li>Open Finance em desenvolvimento · Suporte VIP conforme plano</li>
+                      <li>✓ Auditoria de taxa contratada versus efetiva por CSV</li>
+                      <li>✓ Lembretes preparados para envio manual</li>
                     </ul>
                   </div>
                   <button
@@ -3366,7 +3364,7 @@ export default function App() {
               <div className="flex items-center gap-2.5 text-xs sm:text-sm text-emerald-300">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
-                  Gerencie e adicione novas maquininhas de cartão ativas ao seu plano atual.
+                  Configure as taxas cadastradas para simulações; a auditoria real usa o contrato e o CSV exportado pela adquirente.
                 </span>
               </div>
               <button
@@ -3374,7 +3372,7 @@ export default function App() {
                 onClick={() => setIsMachinesModalOpen(true)}
                 className="px-4 py-2 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-500 rounded-lg transition-colors whitespace-nowrap cursor-pointer self-start sm:self-auto"
               >
-                Conectar Maquininhas
+                Configurar Taxas da Maquininha
               </button>
             </div>
 
