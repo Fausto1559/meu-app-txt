@@ -1,0 +1,10 @@
+Data;Descrição;Valor;Tipo;Referência
+2026-12-02;PIX recebido de cliente;150,00;Crédito;PIX-CLIENTE-001
+2026-12-03;Liquidação cartão NSU-001;492,55;Crédito;NSU-001
+2026-12-03;Liquidação cartão NSU-002;776,08;Crédito;NSU-002
+2026-12-03;Liquidação cartão NSU-003;1.159,32;Crédito;NSU-003
+2026-12-04;Liquidação cartão NSU-004;296,43;Crédito;NSU-004
+2026-12-04;Liquidação cartão NSU-005;576,86;Crédito;NSU-005
+2026-12-05;Liquidação cartão NSU-006;387,24;Crédito;NSU-006
+2026-12-06;Liquidação cartão NSU-008;959,10;Crédito;NSU-008
+2026-12-06;Tarifa bancária pacote;-12,50;Débito;TARIFA-001
