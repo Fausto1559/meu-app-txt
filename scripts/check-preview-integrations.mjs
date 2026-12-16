@@ -64,7 +64,7 @@ function isValidCpfCnpj(value) {
 }
 
 function validEmail(value) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/[\\r\\n]/.test(value);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/[\r\n]/.test(value);
 }
 
 async function main() {
