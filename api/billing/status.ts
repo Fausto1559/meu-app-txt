@@ -253,7 +253,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         planName,
         currentSubscriptionId: account.current_subscription_id,
         subscription: subscriptionSummary,
-        remainingTrialDays: accessStatus === 'trial'
+        // Preserve the original trial countdown while a paid plan is active.
+        // The access status controls entitlement; it must not erase the trial history.
+        remainingTrialDays: ['trial', 'active'].includes(accessStatus)
           ? Math.max(0, Math.ceil((trialEndsAt - now) / 86400000))
           : 0,
       },

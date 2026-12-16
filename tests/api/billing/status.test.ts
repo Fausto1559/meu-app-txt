@@ -1,15 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  mockResetBillingAccount();
+});
 
-const { mockGetAuthenticatedUser } = vi.hoisted(() => {
-  const account = {
+const { mockGetAuthenticatedUser, mockSetBillingAccount, mockResetBillingAccount } = vi.hoisted(() => {
+  const initialAccount = {
     trial_started_at: '2026-11-24T00:00:00.000Z',
     trial_ends_at: '2026-12-24T00:00:00.000Z',
     access_status: 'trial',
     current_plan_key: null,
     current_subscription_id: null,
   };
+  const account = { ...initialAccount };
   const query = {
     upsert: vi.fn(async () => ({ error: null })),
     select: vi.fn(() => ({
@@ -25,6 +29,8 @@ const { mockGetAuthenticatedUser } = vi.hoisted(() => {
         ? { supabase, user: { id: 'user-test-001', created_at: '2026-11-24T00:00:00.000Z' } }
         : null
     ),
+    mockSetBillingAccount: (patch: Partial<typeof account>) => Object.assign(account, patch),
+    mockResetBillingAccount: () => Object.assign(account, initialAccount),
   };
 });
 
@@ -76,6 +82,30 @@ describe('GET /api/billing/status', () => {
     expect(res.body.account.planName).toBeNull();
     expect(res.body.legalSupplierProfileReady).toBe(false);
     expect(res.body.legalSupplierProfile).toBeNull();
+  });
+
+  it('keeps the original trial countdown visible while a paid subscription is active', async () => {
+    const trialEndsAt = new Date(Date.now() + 8 * 86400000 + 30000).toISOString();
+    mockSetBillingAccount({
+      trial_started_at: '2026-11-19T11:44:39.513566Z',
+      trial_ends_at: trialEndsAt,
+      access_status: 'active',
+      current_plan_key: 'essencial',
+      current_subscription_id: null,
+    });
+
+    const req = { method: 'GET', headers: { authorization: 'Bearer valid-test-token' } } as any;
+    const res = createResponse();
+
+    await handler(req, res);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.account.accessStatus).toBe('active');
+    expect(res.body.account.planName).toBe('Essencial Básico');
+    expect(res.body.account.remainingTrialDays).toBeGreaterThan(0);
+    expect(res.body.account.remainingTrialDays).toBe(
+      Math.max(0, Math.ceil((Date.parse(trialEndsAt) - Date.now()) / 86400000)),
+    );
   });
 
   it('serves the configured public supplier profile without requiring a session', async () => {
