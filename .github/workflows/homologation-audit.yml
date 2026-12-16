@@ -44,7 +44,7 @@ jobs:
           docker run --detach --name "$container" \
             --env POSTGRES_PASSWORD=postgres \
             --env POSTGRES_DB=copiloto_schema_check \
-            postgres:17
+            public.ecr.aws/docker/library/postgres:17
           trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
 
           ready=false
