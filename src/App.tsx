@@ -209,10 +209,10 @@ export default function App() {
     const timer = window.setInterval(refreshCooldown, 1000);
     return () => window.clearInterval(timer);
   }, [authCooldownEmail, authCooldownUntil]);
-  // A raiz do domínio é sempre a entrada pública; somente callback ou intenção explícita abre o app.
+  // Visitantes sem sessão veem a Landing Page; sessões autenticadas restauram o aplicativo na raiz.
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
-    shouldForcePublicEntry(window.location.pathname, window.location.search, window.location.hash) &&
+    shouldForcePublicEntry(window.location.search, window.location.hash) &&
     !hasPendingLgpdReviewRequest()
   );
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
@@ -297,14 +297,20 @@ export default function App() {
         window.history.replaceState(window.history.state, '', `${callbackUrl.pathname}${callbackUrl.search}`);
         setForceLoginScreen(false);
       }
-      if (event === 'SIGNED_IN' && new URLSearchParams(window.location.search).get('login') === '1') {
-        const loginUrl = new URL(window.location.href);
-        loginUrl.searchParams.delete('login');
-        window.history.replaceState(
-          window.history.state,
-          '',
-          `${loginUrl.pathname}${loginUrl.search}${loginUrl.hash}`
-        );
+      if (session) {
+        const authenticatedUrl = new URL(window.location.href);
+        const hadEntryIntent =
+          authenticatedUrl.searchParams.has('login') ||
+          authenticatedUrl.searchParams.has('app');
+        authenticatedUrl.searchParams.delete('login');
+        authenticatedUrl.searchParams.delete('app');
+        if (hadEntryIntent) {
+          window.history.replaceState(
+            window.history.state,
+            '',
+            `${authenticatedUrl.pathname}${authenticatedUrl.search}${authenticatedUrl.hash}`
+          );
+        }
         setForceLoginScreen(false);
       }
     };
@@ -1509,7 +1515,7 @@ export default function App() {
 
   const entryQuery = new URLSearchParams(window.location.search);
   const isAppEntryRequested = entryQuery.get('app') === '1';
-  const isLoginEntryRequested = entryQuery.get('login') === '1' || (isAppEntryRequested && !authUserId);
+  const isLoginEntryRequested = !authUserId && (entryQuery.get('login') === '1' || isAppEntryRequested);
 
   if (isLoginEntryRequested) {
     return (
@@ -1532,15 +1538,6 @@ export default function App() {
             </header>
 
             <div className="space-y-4">
-              {authUserId && (
-                <button
-                  type="button"
-                  onClick={clearLoginEntryIntent}
-                  className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
-                >
-                  Acessar meu aplicativo
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleGoogleLogin}
@@ -1761,12 +1758,6 @@ export default function App() {
                 </div>
 
                 <div className="space-y-4">
-                  <a
-                    href="/?login=1"
-                    className="block w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-center text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
-                  >
-                    Acessar meu aplicativo
-                  </a>
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
