@@ -758,14 +758,14 @@ export const DailyClosingView: React.FC<{
       <div className="bg-[#0b1120] border border-emerald-500/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1">
           <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 block">
-            🛡️ Separador Caixa da Empresa x Bolso do Dono (Pró-Labore Seguro Hoje)
+            🛡️ Simulação de Caixa da Empresa e Retirada
           </span>
           <p className="text-xs text-slate-300">
-            Protege 30% da sobra líquida como Reserva de Giro da Empresa ({formatBRL(reservaGiroEmpresa)}) e libera a retirada pessoal sem descapitalizar o caixa:
+            Aplica uma reserva ilustrativa de 30% sobre a sobra calculada ({formatBRL(reservaGiroEmpresa)}). O valor restante é uma simulação, não uma garantia de caixa disponível nem uma recomendação universal de retirada:
           </p>
         </div>
         <div className="text-right font-mono-num shrink-0">
-          <span className="text-[11px] text-slate-400 font-sans block">Retirada Pessoal Máxima Hoje</span>
+          <span className="text-[11px] text-slate-400 font-sans block">Estimativa após reserva ilustrativa</span>
           <span className="text-xl font-extrabold text-emerald-400">{formatBRL(proLaboreSeguroHoje)}</span>
         </div>
       </div>
@@ -782,21 +782,10 @@ export const AccountantHubView: React.FC<{
   const vendas = computeFieldSummary(records, referenceDate, selectedPeriod, 'vendas');
   const receber = computeFieldSummary(records, referenceDate, selectedPeriod, 'receber');
   const pagar = computeFieldSummary(records, referenceDate, selectedPeriod, 'pagar');
-  const vendasMensal = computeFieldSummary(records, referenceDate, 'mensal', 'vendas');
   const yearPrefix = (referenceDate || '').slice(0, 4);
-  const faturamentoAnualMei = (records || [])
-    .filter((r) => r.type === 'vendas' && (r.date || '').startsWith(yearPrefix))
-    .reduce((acc, r) => acc + (r.grossAmount || 0), 0);
-  const tetoAnualMei = 81000;
-  const tetoMensalMei = 6750;
-  const pctTetoAnual = Math.min(100, (faturamentoAnualMei / tetoAnualMei) * 100);
-  const pctTetoMensal = Math.min(100, (vendasMensal.totalGross / tetoMensalMei) * 100);
-  const tetoAnualMe = 360000;
-  const tetoAnualEpp = 4800000;
-  const pctTetoMe = Math.min(100, (faturamentoAnualMei / tetoAnualMe) * 100);
-  const pctTetoEpp = Math.min(100, (faturamentoAnualMei / tetoAnualEpp) * 100);
-  const faltaDesenquadrarMe = Math.max(0, tetoAnualMe - faturamentoAnualMei);
-  const faltaDesenquadrarEpp = Math.max(0, tetoAnualEpp - faturamentoAnualMei);
+  const faturamentoAnualRegistrado = (records || [])
+    .filter((record) => record.type === 'vendas' && (record.date || '').startsWith(yearPrefix))
+    .reduce((total, record) => total + (record.grossAmount || 0), 0);
 
   return (
     <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-6 space-y-6">
@@ -804,11 +793,10 @@ export const AccountantHubView: React.FC<{
         <div>
           <h2 className="text-xl font-bold text-white flex items-center gap-2">
             <ShieldCheck className="w-5 h-5 text-sky-400" />
-            Central do Contador — Exportação Fiscal e Contábil
+            Central do Contador — Resumo Gerencial e CSV
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Gere lotes Diários, Semanais ou Mensais prontos para conciliação contábil e apuração
-            Simples Nacional / MEI.
+            Organize os lançamentos em lotes diários, semanais ou mensais para compartilhar e revisar com seu contador. Os dados dependem do que foi registrado e não representam escrituração, classificação ou apuração fiscal.
           </p>
         </div>
 
@@ -839,7 +827,7 @@ export const AccountantHubView: React.FC<{
             {formatBRL(vendas.totalGross)}
           </div>
           <div className="text-xs text-slate-400 mt-1">
-            Taxas MDR dedutíveis: {formatBRL(vendas.totalFees)}
+            Taxas de cartão informadas: {formatBRL(vendas.totalFees)}
           </div>
         </div>
         <div className="p-4 rounded-xl bg-[#0b1120] border border-[#1e2d4a]">
@@ -866,86 +854,24 @@ export const AccountantHubView: React.FC<{
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <div className="bg-[#0b1120] border border-amber-500/40 rounded-xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">
-                🌡️ 1. Termômetro Limite Fiscal MEI ({yearPrefix}) · Teto R$ 81.000,00
-              </span>
-              <p className="text-xs text-slate-400">
-                Alerta contra desenquadramento do MEI (média mensal: R$ 6.750,00/mês).
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold font-mono-num">
-              {pctTetoAnual.toFixed(1)}% ({formatBRL(faturamentoAnualMei)} / R$ 81 mil)
-            </span>
+      <section className="rounded-xl border border-sky-500/20 bg-[#0b1120] p-4 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-bold text-white">Vendas registradas no ano ({yearPrefix})</h3>
+            <p className="mt-1 text-xs text-slate-400">
+              Soma dos lançamentos de venda cadastrados no aplicativo neste ano. Pode não incluir movimentações que não foram registradas.
+            </p>
           </div>
-          <div className="w-full h-2.5 bg-[#162238] rounded-full overflow-hidden">
-            <div
-              className="h-full bg-amber-400 rounded-full transition-all"
-              style={{ width: `${pctTetoAnual}%` }}
-            />
-          </div>
-          <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-300 font-mono-num">
-            <span>Mês Atual: {formatBRL(vendasMensal.totalGross)} ({pctTetoMensal.toFixed(1)}%)</span>
-            <strong className="text-amber-300">
-              Falta p/ Desenquadrar MEI: {formatBRL(Math.max(0, tetoAnualMei - faturamentoAnualMei))}
-            </strong>
-          </div>
+          <strong className="text-lg font-extrabold text-sky-200">{formatBRL(faturamentoAnualRegistrado)}</strong>
         </div>
-
-        <div className="bg-[#0b1120] border border-sky-500/40 rounded-xl p-4 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-sky-400 block">
-                🌡️ 2. Termômetro Pequena e Média Empresa (ME R$ 360 mil · EPP/Média R$ 4,8 milhões)
-              </span>
-              <p className="text-xs text-slate-400">
-                Quanto falta para atingir o limite fiscal e ser desenquadrado (Simples Nacional).
-              </p>
-            </div>
-            <span className="px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-300 text-xs font-bold font-mono-num">
-              ME: {pctTetoMe.toFixed(1)}% · EPP/Média: {pctTetoEpp.toFixed(2)}%
-            </span>
-          </div>
-          <div className="space-y-2">
-            <div>
-              <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-300 font-mono-num mb-1">
-                <span>Pequena Empresa (ME · Teto R$ 360.000,00)</span>
-                <strong className="text-sky-300">
-                  Falta p/ Desenquadrar ME: {formatBRL(faltaDesenquadrarMe)}
-                </strong>
-              </div>
-              <div className="w-full h-2 bg-[#162238] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-sky-400 rounded-full transition-all"
-                  style={{ width: `${pctTetoMe}%` }}
-                />
-              </div>
-            </div>
-            <div>
-              <div className="flex flex-wrap items-center justify-between text-[11px] text-slate-300 font-mono-num mb-1">
-                <span>Média Empresa / EPP (Simples · Teto R$ 4.800.000,00)</span>
-                <strong className="text-emerald-300">
-                  Falta p/ Desenquadrar EPP/Média: {formatBRL(faltaDesenquadrarEpp)}
-                </strong>
-              </div>
-              <div className="w-full h-2 bg-[#162238] rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-emerald-400 rounded-full transition-all"
-                  style={{ width: `${pctTetoEpp}%` }}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+        <p className="text-[10px] text-slate-500">
+          Indicador gerencial informativo. Não calcula regime tributário, limite fiscal, imposto ou desenquadramento e não substitui a revisão do contador.
+        </p>
+      </section>
 
       <div className="flex flex-wrap items-center justify-between gap-3 bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-4">
         <div className="text-xs text-slate-300">
-          Arquivo contábil com <strong>{filtered.length} lançamentos</strong> classificados em
-          Vendas, A Receber e A Pagar.
+          Arquivo CSV com <strong>{filtered.length} lançamentos</strong> registrados nas categorias Vendas, A Receber e A Pagar. Revise a classificação com seu contador; o arquivo não é uma apuração fiscal.
         </div>
         <button
           type="button"
