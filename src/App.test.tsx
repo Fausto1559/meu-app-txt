@@ -134,7 +134,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
 
     act(() => delayedAuthCallback?.('INITIAL_SESSION', null));
-    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
   });
 
   it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
