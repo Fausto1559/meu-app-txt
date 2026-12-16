@@ -108,7 +108,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Vídeo \(15s\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
   });
@@ -131,7 +131,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
     expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
 
     act(() => delayedAuthCallback?.('INITIAL_SESSION', null));
     expect(screen.getByRole('button', { name: /Acessar meu aplicativo/i })).toBeInTheDocument();
