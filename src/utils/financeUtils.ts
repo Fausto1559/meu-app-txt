@@ -189,10 +189,13 @@ export function computeFieldSummary(
 ): FieldPeriodSummary {
   const { start, end, previousStart, previousEnd } = getPeriodRange(refDate, period);
 
-  const currentRecords = records.filter(
+  // Fictitious examples remain visible in the record list, but must never
+  // contribute to real cash, revenue, receivables, payables, or comparisons.
+  const realRecords = records.filter((record) => record.isDemo !== true);
+  const currentRecords = realRecords.filter(
     (r) => r.type === field && r.date >= start && r.date <= end
   );
-  const previousRecords = records.filter(
+  const previousRecords = realRecords.filter(
     (r) => r.type === field && r.date >= previousStart && r.date <= previousEnd
   );
 
@@ -352,9 +355,11 @@ function aggregateSliceToBucket(
   dateKey: string,
   slice: FinancialRecord[]
 ): PeriodReportBucket {
-  const vendas = slice.filter((r) => r.type === 'vendas');
-  const receber = slice.filter((r) => r.type === 'receber');
-  const pagar = slice.filter((r) => r.type === 'pagar');
+  // All chart buckets use the same real-only rule as the headline KPIs.
+  const realSlice = slice.filter((record) => record.isDemo !== true);
+  const vendas = realSlice.filter((r) => r.type === 'vendas');
+  const receber = realSlice.filter((r) => r.type === 'receber');
+  const pagar = realSlice.filter((r) => r.type === 'pagar');
 
   const vendasBruto = vendas.reduce((s, r) => s + r.grossAmount, 0);
   const vendasLiquido = vendas.reduce((s, r) => s + r.netAmount, 0);
