@@ -1,7 +1,7 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-14",
+  "verifiedAgainstDatabaseOn": "2026-12-16",
   "note": "CI allowlist for the isolated P127 homologation project only. It verifies the checked-in migrations and does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
@@ -188,6 +188,11 @@
       "version": "20261214185407",
       "name": "add_operation_level_card_fee_audit",
       "filename": "20261214185407_add_operation_level_card_fee_audit.sql"
+    },
+    {
+      "version": "20261216190000",
+      "name": "unify_financial_record_snapshot_and_ledger",
+      "filename": "20261216190000_unify_financial_record_snapshot_and_ledger.sql"
     }
   ]
 }
