@@ -215,6 +215,18 @@ export default function App() {
     shouldForcePublicEntry(window.location.search, window.location.hash) &&
     !hasPendingLgpdReviewRequest()
   );
+  // A raiz é sempre pública; somente uma intenção explícita ?app=1 abre o painel.
+  const [showPublicLandingPage, setShowPublicLandingPage] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const params = new URLSearchParams(window.location.search);
+    return (
+      !isAuthCallbackUrl(window.location.search, window.location.hash) &&
+      params.get('app') !== '1' &&
+      !params.has('tab') &&
+      params.get('lgpd') !== '1' &&
+      params.get('login') !== '1'
+    );
+  });
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
   const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
 
@@ -299,6 +311,8 @@ export default function App() {
       }
       if (session) {
         const authenticatedUrl = new URL(window.location.href);
+        const requestedAppEntry = authenticatedUrl.searchParams.get('app') === '1';
+        if (requestedAppEntry) setShowPublicLandingPage(false);
         const hadEntryIntent =
           authenticatedUrl.searchParams.has('login') ||
           authenticatedUrl.searchParams.has('app');
@@ -785,9 +799,8 @@ export default function App() {
       if (currentQuery.get('tab') === 'webhooks') {
         oauthRedirect.searchParams.set('tab', 'webhooks');
       }
-      if (currentQuery.get('app') === '1') {
-        oauthRedirect.searchParams.set('app', '1');
-      }
+      // Qualquer autenticação iniciada na LP deve voltar ao painel após o callback.
+      oauthRedirect.searchParams.set('app', '1');
       if (currentQuery.get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
         try {
@@ -838,15 +851,16 @@ export default function App() {
     try {
       const currentQuery = new URLSearchParams(window.location.search);
       const requestedWebhookView = currentQuery.get('tab') === 'webhooks';
-      const requestedAppEntry = currentQuery.get('app') === '1';
       const emailRedirect = new URL(window.location.origin);
       if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
-      if (requestedAppEntry) emailRedirect.searchParams.set('app', '1');
+      // O link mágico emitido pela LP precisa retornar diretamente ao aplicativo.
+      emailRedirect.searchParams.set('app', '1');
+      if (currentQuery.get('lgpd') === '1') emailRedirect.searchParams.set('lgpd', '1');
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: requestedWebhookView || requestedAppEntry ? emailRedirect.toString() : window.location.origin,
+          emailRedirectTo: emailRedirect.toString(),
         },
       });
       if (error) {
@@ -1621,7 +1635,7 @@ export default function App() {
     );
   }
 
-  if (!authUserId || forceLoginScreen) {
+  if (!authUserId || forceLoginScreen || showPublicLandingPage) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
         {/* Top Bar da Landing Page copilotofinanc.app.br */}
