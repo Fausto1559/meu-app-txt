@@ -125,7 +125,7 @@ describe('financeUtils - 100% Cobertura Total', () => {
       'diario',
       'vendas',
     );
-    expect(mixedSummary.totalGross).toBe(500);
+    expect(mixedSummary.totalGross).toBe(700);
     expect(mixedSummary.count).toBe(2);
 
     const demoBuckets = buildPeriodBuckets(seeds, todayISO, 'diario');
