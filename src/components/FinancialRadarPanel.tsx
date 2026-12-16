@@ -3,6 +3,8 @@ import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { parseBankStatementFile } from '../utils/bankStatementParser';
 import { parseCardStatementCsv } from '../utils/cardStatementParser';
+import { getBusinessDateISO } from '../utils/businessDate';
+import { buildCashFlowProjection } from '../utils/cashFlowProjection';
 
 type AnyRow = Record<string, any>;
 type RadarSnapshot = {
@@ -70,10 +72,6 @@ const secondaryButtonClass = 'rounded-lg border border-[#344663] px-3 py-2 text-
 
 function makeKey() {
   return globalThis.crypto.randomUUID();
-}
-
-function todayLocal() {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
 }
 
 async function sha256(file: File): Promise<string> {
@@ -193,8 +191,17 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
   };
 
   const overdueReceivables = useMemo(() => snapshot?.receivables.filter((row) =>
-    row.status === 'open' && row.due_date < (snapshot.today || todayLocal()) && Number(row.balance?.open_balance || 0) > 0
+    row.status === 'open' && row.due_date < (snapshot.today || getBusinessDateISO()) && Number(row.balance?.open_balance || 0) > 0
   ) || [], [snapshot]);
+
+  const cashFlowProjection = useMemo(() => {
+    if (!snapshot) return null;
+    return buildCashFlowProjection(
+      snapshot.receivables,
+      snapshot.expenses,
+      snapshot.today || getBusinessDateISO(),
+    );
+  }, [snapshot]);
 
   const cardAuditSummary = useMemo(() => {
     const operations = snapshot?.cardStatementOperations || [];
@@ -584,6 +591,37 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
             </article>
           ))}
         </div>
+
+        {cashFlowProjection && (
+          <section data-testid="cash-flow-projection" className="space-y-3 rounded-xl border border-sky-500/20 bg-[#0b1120] p-3">
+            <div>
+              <h3 className="text-sm font-bold text-white">Projeção de movimentação · próximos 30 dias</h3>
+              <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                Entradas e saídas em aberto, agrupadas pelo vencimento e pelo saldo ainda não liquidado. Não é saldo bancário: não inclui saldo inicial, movimentações ainda não cadastradas nem integração bancária automática.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+              {cashFlowProjection.buckets.map((bucket) => (
+                <article key={bucket.index} className="rounded-lg border border-[#263653] bg-[#101a2d] p-3">
+                  <p className="text-[11px] font-bold text-slate-200">
+                    {formatShortDateBR(bucket.startDate)} a {formatShortDateBR(bucket.endDate)}
+                  </p>
+                  <div className="mt-2 space-y-1 text-[11px]">
+                    <p className="flex justify-between gap-2"><span className="text-slate-400">Entradas previstas</span><strong className="text-emerald-200">{moneyText(bucket.inflows)}</strong></p>
+                    <p className="flex justify-between gap-2"><span className="text-slate-400">Saídas previstas</span><strong className="text-rose-200">{moneyText(bucket.outflows)}</strong></p>
+                    <p className="flex justify-between gap-2 border-t border-[#263653] pt-1"><span className="text-slate-300">Movimento líquido</span><strong className={bucket.net >= 0 ? 'text-emerald-200' : 'text-rose-200'}>{moneyText(bucket.net)}</strong></p>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#101a2d] px-3 py-2 text-xs">
+              <span className="text-slate-300">Total previsto no período · entradas menos saídas</span>
+              <strong className={cashFlowProjection.totalNet >= 0 ? 'text-emerald-200' : 'text-rose-200'}>{moneyText(cashFlowProjection.totalNet)}</strong>
+            </div>
+            <p className="text-[10px] text-slate-500">Contas vencidas antes de hoje permanecem sinalizadas na lista de pendências; não são deslocadas artificialmente para uma data futura.</p>
+          </section>
+        )}
+
         <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/5 p-3">
           <p className="text-xs font-bold text-emerald-200">Resultados comprovados</p>
           <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">

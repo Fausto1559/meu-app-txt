@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
+import { getBusinessDateISO } from '../utils/businessDate';
 
 type Customer = { id: string; name: string; phone: string | null; individual_credit_limit: number | null; alert_threshold_percent: number | null };
 type Receivable = {
@@ -83,7 +84,8 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   useEffect(() => { void refresh(); }, [refresh]);
 
   const openTotal = useMemo(() => snapshot?.receivables.reduce((sum, r) => sum + Number(r.balance.open_balance || 0), 0) || 0, [snapshot]);
-  const overdue = useMemo(() => snapshot?.receivables.filter(r => r.balance.open_balance > 0 && r.due_date < new Date().toISOString().slice(0,10)) || [], [snapshot]);
+  const businessToday = getBusinessDateISO();
+  const overdue = useMemo(() => snapshot?.receivables.filter(r => r.balance.open_balance > 0 && r.due_date < businessToday) || [], [snapshot, businessToday]);
   const customerExposure = useMemo(() => {
     const totals = new Map<string, number>();
     for (const receivable of snapshot?.receivables || []) {
