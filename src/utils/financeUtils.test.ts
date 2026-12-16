@@ -113,8 +113,24 @@ describe('financeUtils - 100% Cobertura Total', () => {
     ];
     expect(computeFieldSummary(zeroRecord, todayISO, 'diario', 'vendas').growthPercent).toBe(0);
     expect(computeFieldSummary([], todayISO, 'diario', 'vendas').averageTicket).toBe(0);
-    expect(computeFieldSummary(seeds, todayISO, 'diario', 'vendas').previousPeriodTotal).toBeGreaterThan(0);
+    // Seed rows are fictitious: they remain useful for visual demos but never
+    // affect live financial summaries or chart totals.
+    const demoSummary = computeFieldSummary(seeds, todayISO, 'diario', 'vendas');
+    expect(demoSummary.totalGross).toBe(0);
+    expect(demoSummary.previousPeriodTotal).toBe(0);
 
+    const mixedSummary = computeFieldSummary(
+      [...recordsForSummary, { ...recordsForSummary[0], id: 'demo-venda', isDemo: true, grossAmount: 9999, netAmount: 9999 }],
+      todayISO,
+      'diario',
+      'vendas',
+    );
+    expect(mixedSummary.totalGross).toBe(500);
+    expect(mixedSummary.count).toBe(2);
+
+    const demoBuckets = buildPeriodBuckets(seeds, todayISO, 'diario');
+    expect(demoBuckets).toHaveLength(4);
+    expect(demoBuckets.every((bucket) => bucket.vendasBruto === 0 && bucket.receberTotal === 0 && bucket.pagarTotal === 0)).toBe(true);
     expect(buildPeriodBuckets([...seeds, recordsForSummary[1]], todayISO, 'diario').length).toBe(4);
     expect(buildPeriodBuckets(seeds, todayISO, 'semanal').length).toBe(7);
     expect(buildPeriodBuckets(seeds, '2026-09-15', 'mensal').length).toBe(5);
