@@ -1692,7 +1692,7 @@ export default function App() {
                   <strong className="text-white">Contas a Receber</strong> e{' '}
                   <strong className="text-white">Contas a Pagar</strong>, e o{' '}
                   <strong className="text-amber-400">copilotofinanc.app.br</strong> entrega na hora seu{' '}
-                  <strong className="text-emerald-400">Saldo Líquido Real</strong>, conciliação de maquininhas de cartão e relatórios prontos para o seu contador.
+                  <strong className="text-emerald-400">visão organizada dos lançamentos e dos valores previstos e confirmados. No P.E.R., você revisa recebíveis, despesas, taxas de cartão e sinais de atenção; resultados só entram como recuperados ou economizados quando comprovados.
                 </p>
               </div>
 
@@ -1868,10 +1868,10 @@ export default function App() {
                   📊 Botão: Painel (Diário · Semanal · Mensal)
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Visão 360° + Termômetro de Caixa &amp; Saldo Líquido
+                  Visão Gerencial de Vendas, Recebíveis e Despesas
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Mostra instantaneamente suas <strong>Vendas</strong>, <strong>Contas a Receber</strong>, <strong>Contas a Pagar</strong> e o <strong>Saldo Líquido Real</strong> nos períodos Diário, Semanal e Mensal, com Termômetro de Saúde Financeira e orientações práticas.
+                  Organiza os lançamentos de <strong>Vendas</strong>, <strong>Contas a Receber</strong> e <strong>Contas a Pagar</strong> nos períodos Diário, Semanal e Mensal. Os indicadores refletem o que foi registrado no aplicativo, não o saldo bancário completo.
                 </p>
               </div>
 
@@ -1881,10 +1881,10 @@ export default function App() {
                   🧮 Botão: Calculadora
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Margem Líquida Real &amp; Precificador Contra Prejuízo
+                  Simulador de Taxas da Maquininha e Margem da Venda
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Calcula o preço ideal de venda descontando custo do produto, impostos, taxas de maquininha (débito, crédito à vista e parcelado de 2x a 12x) e comissão, blindando sua <strong>Margem Líquida</strong> contra prejuízo.
+                  Simula o valor líquido após a taxa configurada para débito, crédito à vista ou parcelado, e subtrai o custo informado para estimar a margem da venda. O resultado depende das taxas e dos dados preenchidos; não calcula tributos nem garante lucro.
                 </p>
               </div>
 
@@ -1894,10 +1894,10 @@ export default function App() {
                   🛡️ Botão: Fechamento Diário
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Separador Caixa da Empresa x Bolso do Dono (Pró-Labore Seguro Hoje)
+                  Fechamento Diário e Simulação de Retirada
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Calcula automaticamente a <strong>Reserva Obrigatória da Empresa</strong> (reposição de estoque + contas a pagar) e mostra exatamente quanto você pode retirar hoje como <strong>Pró-Labore Seguro</strong> sem quebrar o capital de giro.
+                  Consolida vendas líquidas, recebimentos confirmados e contas a pagar do dia. Apresenta uma simulação que separa 30% da sobra calculada como reserva ilustrativa; o valor restante não é garantia de caixa disponível nem recomendação universal de retirada.
                 </p>
               </div>
 
@@ -1907,36 +1907,36 @@ export default function App() {
                   📑 Botão: Central Contador
                 </div>
                 <div className="text-sm font-bold text-white">
-                  DRE Gerencial, Alerta de Limite MEI/Simples &amp; Exportação Fiscal
+                  Resumo Gerencial para Compartilhar com o Contador
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Gera o resumo contábil pronto (Receita Bruta, Despesas Dedutíveis, Resultado Líquido e Termômetro de Faturamento Anual MEI/Simples) para enviar ao seu contador em <strong>1 clique via CSV/Excel ou WhatsApp</strong>.
+                  Organiza lançamentos de vendas, recebíveis e despesas em períodos diário, semanal ou mensal e permite exportar os registros em CSV. Não gera DRE, não classifica despesas para fins fiscais e não apura impostos; a análise contábil deve ser feita pelo profissional responsável.
                 </p>
               </div>
 
               {/* 5. Open Finance */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-indigo-400 uppercase tracking-wider">
-                  🏦 Botão: Open Finance
+                  🏦 Extratos Bancários por Arquivo
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Sincronização Bancária &amp; PIX Automático
+                  Importação de Extrato CSV/OFX e Conciliação Assistida
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Conecta e concilia movimentações dos principais bancos (Itaú, Bradesco, Nubank, Banco do Brasil, Santander, Caixa e Cora) para bater cada PIX e transferência com o seu caixa real.
+                  Importe um extrato CSV ou OFX exportado pelo seu banco. O aplicativo identifica duplicidades e sugere conferências; você escolhe o lançamento correto e confirma manualmente. Não há conexão direta com bancos nem Open Finance ativo.
                 </p>
               </div>
 
               {/* 6. Conectar Maquininhas */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-purple-400 uppercase tracking-wider">
-                  💳 Botão: Conectar Maquininhas
+                  💳 Auditoria de Taxas por Contrato e CSV
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Auditoria de Taxas (Stone, Rede, Cielo, PagBank, Mercado Pago, SumUp)
+                  Taxa Contratada versus Taxa Efetivamente Cobrada
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Importa lotes de vendas das maquininhas, desconta automaticamente a taxa MDR de cada operadora e mostra o <strong>Valor Bruto vs. Valor Líquido Real</strong> que cai na conta.
+                  Cadastre manualmente a taxa do seu contrato e importe o CSV operacional real de cada adquirente. O aplicativo compara a taxa efetiva por operação e destaca diferenças para revisão. Não conecta diretamente às maquininhas, não estima recuperação e não altera recebimentos automaticamente.
                 </p>
               </div>
 
@@ -1949,33 +1949,33 @@ export default function App() {
                   Lançamento Instantâneo por Voz em Vendas, A Receber e A Pagar
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Basta tocar no microfone de qualquer card e falar: <em>&ldquo;Venda de R$ 250 no PIX&rdquo;</em> ou <em>&ldquo;Pagar fornecedor R$ 400&rdquo;</em>. O Copiloto preenche descrição, categoria e valor na hora.
+                  Toque no microfone e dite o lançamento. O Copiloto ajuda a preencher descrição, categoria e valor; revise os campos antes de salvar. Nenhum valor ausente deve ser presumido.
                 </p>
               </div>
 
               {/* 8. Cobrança Elegante via WhatsApp + Controle de Fiado */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-emerald-400 uppercase tracking-wider">
-                  💬 Botão: Cobrança Cortês no WhatsApp (Contas a Receber)
+                  💬 Fiado, Limites e Lembretes Manuais
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Recuperação de Fiado, Promissória e Parcelados sem Constrangimento
+                  Controle de Fiado e Preparação de Mensagens para Envio Manual
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Envie lembretes elegantes e educados de vencimento com 1 clique direto no WhatsApp do cliente, reduzindo a inadimplência e mantendo a amizade e o respeito comercial.
+                  Controle limites gerais e por cliente, acompanhe valores em aberto e registre recebimentos parciais. O aplicativo pode preparar o texto e abrir o canal escolhido, mas o empreendedor revisa e envia a mensagem manualmente. Não há envio automático nem provedor externo de cobrança.
                 </p>
               </div>
 
               {/* 9. Perfil + Backup & Segurança LGPD */}
               <div className="bg-[#0b1120] border border-[#1e2d4a] rounded-xl p-5 space-y-2">
                 <div className="text-xs font-extrabold text-slate-300 uppercase tracking-wider">
-                  🔒 Botão: Perfil, Exportação CSV &amp; Blindagem LGPD
+                  🔒 Perfil, Backup, Exportação e Privacidade
                 </div>
                 <div className="text-sm font-bold text-white">
-                  Controle de Assinatura, Planilhas Excel e Sigilo Total
+                  Controle de Assinatura e Gestão dos Próprios Dados
                 </div>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Exporte seus relatórios Diário, Semanal ou Mensal em planilhas compatíveis com Excel, gerencie seus dados com proteção 100% em conformidade com a <strong>LGPD (Lei nº 13.709/2018)</strong>.
+                  Exporte relatórios em CSV e utilize os controles de perfil, backup e consentimento disponíveis. A existência desses controles não equivale a certificação nem garante, por si só, conformidade integral com a LGPD.
                 </p>
               </div>
             </div>
@@ -2031,19 +2031,19 @@ export default function App() {
               <div className="bg-[#0b1120] border-2 border-amber-500 rounded-2xl p-6 flex flex-col justify-between space-y-5 relative shadow-xl">
                 <div className="space-y-2.5">
                   <div className="text-xs font-extrabold uppercase tracking-wider text-amber-400">
-                    ★ Mais Escolhido · 2. Plano Profissional (Voz + IA)
+                    ★ Mais Escolhido · 2. Plano Profissional (Voz + Auditoria de Taxas)
                   </div>
                   <div className="text-3xl font-extrabold text-amber-400">
                     R$ 29,90<span className="text-xs font-normal text-slate-400">/mês</span>
                   </div>
                   <p className="text-xs text-slate-300">
-                    Para lojistas e comércios que querem lançar tudo por voz em segundos.
+                    Para negócios que desejam agilizar lançamentos por voz e revisar taxas de cartão com seus próprios arquivos.
                   </p>
                   <ul className="text-xs text-slate-200 space-y-2 pt-2">
                     <li>✓ <strong>Tudo do Essencial + Comando de Voz</strong></li>
-                    <li>✓ Conciliação de Maquininhas de Cartão</li>
-                    <li>✓ Termômetro de Caixa &amp; Saldo Líquido Real</li>
-                    <li>✓ Cobrança Elegante via WhatsApp</li>
+                    <li>✓ Auditoria de taxas por contrato cadastrado e CSV</li>
+                    <li>✓ Indicadores gerenciais baseados nos lançamentos</li>
+                    <li>✓ Lembretes preparados para envio manual</li>
                   </ul>
                 </div>
                 <button
@@ -2065,13 +2065,13 @@ export default function App() {
                     R$ 39,90<span className="text-xs font-normal text-slate-400">/mês</span>
                   </div>
                   <p className="text-xs text-slate-400">
-                    Gestão avançada com relatórios, DRE e Central do Contador.
+                    Organização financeira com fechamento diário, acompanhamento P.E.R. e exportação CSV para o contador.
                   </p>
                   <ul className="text-xs text-slate-300 space-y-2 pt-2">
                     <li>✓ <strong>Tudo do Profissional + recursos avançados</strong></li>
-                    <li>✓ Fechamento Diário de Caixa e DRE Mensal</li>
-                    <li>✓ Central do Contador (Exportação Fiscal)</li>
-                    <li>✓ Suporte Prioritário WhatsApp VIP</li>
+                    <li>✓ Fechamento Diário e visão gerencial de vendas, recebimentos e despesas</li>
+                    <li>✓ Central do Contador (exportação CSV para revisão contábil)</li>
+                    <li>✓ Acompanhamento de resultados comprovados no P.E.R.</li>
                   </ul>
                 </div>
                 <button
