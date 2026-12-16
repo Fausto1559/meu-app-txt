@@ -1031,6 +1031,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     window.history.replaceState({}, '', '/?lgpd=1&login=1');
 
     render(<App />);
+    await screen.findByRole('button', { name: /Entrar com o Google/i });
     fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
 
     await waitFor(() => {
@@ -1127,6 +1128,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
 
     render(<App />);
+    await screen.findByRole('button', { name: /Entrar com o Google/i });
     fireEvent.click(screen.getByRole('button', { name: /Entrar com o Google/i }));
 
     await waitFor(() => {
