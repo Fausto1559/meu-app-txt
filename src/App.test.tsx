@@ -865,6 +865,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('button', { name: /Zerar Todos os Campos/i })).toBeEnabled();
   }, 90000);
 
+  // The machine controls are simulations only; they do not connect to external acquirers.
   it('5 - abre e fecha modais de Novo Lançamento e Maquininhas, desconecta maquininhas e simula lote', async () => {
     render(<App />);
     await waitForAppReady();
