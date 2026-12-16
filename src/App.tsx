@@ -209,7 +209,7 @@ export default function App() {
     const timer = window.setInterval(refreshCooldown, 1000);
     return () => window.clearInterval(timer);
   }, [authCooldownEmail, authCooldownUntil]);
-  // Visitantes sem sessão veem a Landing Page; sessões autenticadas restauram o aplicativo na raiz.
+  // A raiz pública permanece na Landing Page mesmo com sessão ativa.
   const [forceLoginScreen, setForceLoginScreen] = useState<boolean>(() =>
     typeof window !== 'undefined' &&
     shouldForcePublicEntry(window.location.search, window.location.hash) &&
@@ -224,7 +224,8 @@ export default function App() {
       params.get('app') !== '1' &&
       !params.has('tab') &&
       params.get('lgpd') !== '1' &&
-      params.get('login') !== '1'
+      params.get('login') !== '1' &&
+      !hasPendingLgpdReviewRequest()
     );
   });
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
