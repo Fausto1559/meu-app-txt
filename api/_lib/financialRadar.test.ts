@@ -52,7 +52,8 @@ describe('legacy cashbook adapter for the P.E.R. Radar', () => {
   });
 });
 
-\ndescribe('P.E.R. seven financial detectors', () => {
+
+describe('P.E.R. seven financial detectors', () => {
   it('detects seven review signals from real account records without claiming recovered money', () => {
     const today = localToday();
     const recent = shiftDay(today, -4);
