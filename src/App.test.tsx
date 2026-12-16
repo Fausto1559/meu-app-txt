@@ -63,6 +63,16 @@ vi.mock('./supabaseClient', () => {
     supabaseConfigurationReady: true,
     supabase: {
       auth: mockSupabaseAuth,
+      rpc: vi.fn(async (name: string, args: any) => {
+        if (name !== 'sync_financial_records_snapshot') {
+          return { data: null, error: { message: 'unknown rpc' } };
+        }
+        if (mockUpsertError.current) {
+          return { data: null, error: { message: 'database write unavailable' } };
+        }
+        mockCloudRecords.current = args.p_records;
+        return { data: { ok: true, records: args.p_records.length }, error: null };
+      }),
       from: vi.fn((table: string) => ({
         select: vi.fn(() => ({
           eq: vi.fn(() => ({
