@@ -1,0 +1,9 @@
+Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido
+2026-12-01;Stone;NSU-001;Débito;1;500,00;7,45;492,55
+2026-12-01;Stone;NSU-002;Crédito à vista;1;800,00;23,92;776,08
+2026-12-01;Stone;NSU-003;Crédito parcelado;3;1.200,00;40,68;1.159,32
+2026-12-02;Stone;NSU-004;Débito;1;300,00;3,57;296,43
+2026-12-02;Stone;NSU-005;Crédito parcelado;6;600,00;22,14;577,86
+2026-12-03;Stone;NSU-006;Crédito à vista;1;400,00;12,76;387,24
+2026-12-03;Stone;NSU-007;Débito;1;200,00;2,38;197,62
+2026-12-04;Stone;NSU-008;Crédito parcelado;12;1.000,00;40,90;959,10
