@@ -641,17 +641,24 @@ describe('App.tsx - 100% Cobertura Total', () => {
       ).not.toBeInTheDocument();
     });
   });
-  it('não exibe nenhum acesso administrativo na landing page pública', async () => {
+  it('mantém o botão Acessar meu aplicativo visível na landing page para visitantes sem sessão', async () => {
+    window.history.replaceState({}, '', '/');
     mockSupabaseAuth.onAuthStateChange.mockImplementationOnce((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       callback('INITIAL_SESSION', null);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     });
     mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
     render(<App />);
-    await waitFor(() => {
-      expect(screen.getByText('Entrar no Copiloto Financeiro')).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
-    });
+    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?login=1');
+    expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
+  });
+
+  it('mantém o botão Acessar meu aplicativo visível e direciona sessão autenticada ao app', async () => {
+    window.history.replaceState({}, '', '/');
+    render(<App />);
+    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Acessar meu aplicativo/i })).toHaveAttribute('href', '/?app=1');
   });
 
   it('oferece nova tentativa quando a nuvem falha ao carregar os dados financeiros', async () => {
