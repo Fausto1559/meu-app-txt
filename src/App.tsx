@@ -1245,7 +1245,7 @@ export default function App() {
     referenceDate,
     activePeriod,
     'todos'
-  );
+  ).filter((record) => record.isDemo !== true);
   const retiradoPeloDono = periodRecordsAll
     .filter(isOwnerWithdrawal)
     .reduce((acc, r) => acc + r.grossAmount, 0);
@@ -1284,6 +1284,7 @@ export default function App() {
   const faturamentoAnualPainel = records
     .filter(
       (r) =>
+        r.isDemo !== true &&
         (r.type === 'vendas' || r.type === 'receber') &&
         r.date.startsWith(currentYearPrefix)
     )
