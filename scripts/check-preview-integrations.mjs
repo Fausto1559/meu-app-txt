@@ -36,6 +36,37 @@ function projectRefFromUrl(value) {
   }
 }
 
+function isValidCpfCnpj(value) {
+  const digits = value.replace(/\\D/g, '');
+  if (digits.length !== 11 && digits.length !== 14) return false;
+  if (/^(\\d)\\1+$/.test(digits)) return false;
+
+  if (digits.length === 11) {
+    const calculate = (base, factor) => {
+      let sum = 0;
+      for (const digit of base) sum += Number(digit) * factor--;
+      const remainder = (sum * 10) % 11;
+      return remainder === 10 ? 0 : remainder;
+    };
+    const first = calculate(digits.slice(0, 9), 10);
+    const second = calculate(digits.slice(0, 9) + String(first), 11);
+    return digits.endsWith(`${first}${second}`);
+  }
+
+  const calculate = (base, factors) => {
+    const sum = [...base].reduce((total, digit, index) => total + Number(digit) * factors[index], 0);
+    const remainder = sum % 11;
+    return remainder < 2 ? 0 : 11 - remainder;
+  };
+  const first = calculate(digits.slice(0, 12), [5,4,3,2,9,8,7,6,5,4,3,2]);
+  const second = calculate(digits.slice(0, 12) + String(first), [6,5,4,3,2,9,8,7,6,5,4,3,2]);
+  return digits.endsWith(`${first}${second}`);
+}
+
+function validEmail(value) {
+  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) && !/[\\r\\n]/.test(value);
+}
+
 async function main() {
   // Local development and GitHub Actions do not receive Vercel Preview secrets.
   // Run the live integration gate only on the consolidated P127 homologation Preview.
@@ -48,6 +79,18 @@ async function main() {
     console.info('[preview-integrations] SKIP: not the consolidated P127 Vercel Preview build.');
     return;
   }
+
+  const legalName = (process.env.COPILOT_LEGAL_ENTITY_NAME || '').trim();
+  const legalDocument = (process.env.COPILOT_LEGAL_ENTITY_TAX_ID || '').trim();
+  const legalAddress = (process.env.COPILOT_LEGAL_ENTITY_ADDRESS || '').trim();
+  const legalContact = (process.env.COPILOT_LEGAL_CONTACT_EMAIL || '').trim();
+  const legalSupport = (process.env.COPILOT_LEGAL_SUPPORT_CONTACT || '').trim();
+  if (legalName.length < 3 || !isValidCpfCnpj(legalDocument) ||
+      legalAddress.length < 12 || !validEmail(legalContact) || !validEmail(legalSupport)) {
+    fail('The legal supplier profile is incomplete or invalid; checkout must remain blocked.');
+    return;
+  }
+  pass('Legal supplier identity, tax document, address, contact, and support channel are complete and valid.');
 
   const supabaseUrl = process.env.SUPABASE_URL || '';
   const supabaseSecret = process.env.SUPABASE_SECRET_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY || '';
