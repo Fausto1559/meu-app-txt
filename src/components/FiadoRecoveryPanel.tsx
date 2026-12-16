@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { getBusinessDateISO } from '../utils/businessDate';
+import { buildManualWhatsAppReminderUrl } from '../utils/fiadoReminder';
 
 type Customer = { id: string; name: string; phone: string | null; individual_credit_limit: number | null; alert_threshold_percent: number | null };
 type Receivable = {
@@ -184,9 +185,13 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
           <h3 className="text-sm font-bold text-white">Contas de fiado e recebimentos parciais</h3>
           {snapshot.receivables.length===0 ? <p className="rounded-lg border border-[#263653] p-3 text-xs text-slate-400">Nenhum fiado registrado nesta conta.</p> : snapshot.receivables.map(r=>{
             const open=Number(r.balance.open_balance||0);
+            const reminderUrl = open > 0 ? buildManualWhatsAppReminderUrl({ phone: r.customer?.phone, customerName: r.customer?.name || 'Olá', description: r.origin_description, dueDate: formatShortDateBR(r.due_date), openBalanceLabel: formatBRL(open) }) : null;
             return <article key={r.id} className="grid gap-2 rounded-xl border border-[#263653] bg-[#0b1120] p-3 sm:grid-cols-[1fr_auto] sm:items-center">
               <div className="min-w-0"><p className="truncate text-sm font-bold text-white">{r.customer?.name || 'Cliente'} · {r.origin_description}</p><p className="text-[10px] text-slate-400">Vencimento {formatShortDateBR(r.due_date)} · Total {formatBRL(r.amount_due)} · Recebido {formatBRL(r.balance.confirmed_gross_received)}</p><p className="text-xs font-bold text-amber-200">Saldo aberto: {formatBRL(open)}</p></div>
-              <div className="flex items-center gap-2">{open>0 && <button type="button" onClick={()=>{setPaymentTarget(r);setPaymentAmount(String(open));setPaymentFee('0');setPaymentMethod(r.payment_method);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-200">Registrar pagamento</button>}</div>
+              <div className="flex flex-wrap items-center gap-2">{open>0 && <>
+                <button type="button" onClick={()=>{setPaymentTarget(r);setPaymentAmount(String(open));setPaymentFee('0');setPaymentMethod(r.payment_method);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-200">Registrar pagamento</button>
+                {reminderUrl ? <a href={reminderUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-sky-500/40 px-3 py-2 text-xs font-bold text-sky-200">Preparar mensagem no WhatsApp</a> : <span className="text-[10px] text-slate-500">Cadastre um telefone válido para preparar a mensagem.</span>}
+              </>}</div>
             </article>;
           })}
         </div>
