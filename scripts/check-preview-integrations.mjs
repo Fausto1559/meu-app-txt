@@ -37,9 +37,9 @@ function projectRefFromUrl(value) {
 }
 
 function isValidCpfCnpj(value) {
-  const digits = value.replace(/\\D/g, '');
+  const digits = value.replace(/\D/g, '');
   if (digits.length !== 11 && digits.length !== 14) return false;
-  if (/^(\\d)\\1+$/.test(digits)) return false;
+  if (/^(\d)\1+$/.test(digits)) return false;
 
   if (digits.length === 11) {
     const calculate = (base, factor) => {
@@ -64,7 +64,7 @@ function isValidCpfCnpj(value) {
 }
 
 function validEmail(value) {
-  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(value) && !/[\\r\\n]/.test(value);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && !/[\\r\\n]/.test(value);
 }
 
 async function main() {
