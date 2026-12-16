@@ -1762,15 +1762,12 @@ export default function App() {
                 </div>
 
                 <div className="space-y-4">
-                  {userEmail && (
-                    <button
-                      type="button"
-                      onClick={clearLoginEntryIntent}
-                      className="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
-                    >
-                      Acessar meu aplicativo
-                    </button>
-                  )}
+                  <a
+                    href={userEmail ? '/?app=1' : '/?login=1'}
+                    className="block w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-center text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
+                  >
+                    Acessar meu aplicativo
+                  </a>
                   <button
                     type="button"
                     onClick={handleGoogleLogin}
