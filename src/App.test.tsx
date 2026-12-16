@@ -102,13 +102,14 @@ vi.mock('./supabaseClient', () => {
 import App, { STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES } from './App';
 
 describe('App.tsx - 100% Cobertura Total', () => {
-  it('restaura o painel na raiz quando existe sessão salva, sem voltar à Landing Page', async () => {
+  it('mostra a Landing Page na raiz mesmo quando existe sessão salva', async () => {
     window.history.replaceState({}, '', '/');
     window.localStorage.setItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596', new Date().toISOString());
     render(<App />);
-    await waitForAppReady();
-    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Acessar meu aplicativo/i })).not.toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
+    expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
+    expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
   });
 
   it('recupera a sessão persistida mesmo quando INITIAL_SESSION atrasa e ignora callback inicial obsoleto', async () => {
@@ -671,11 +672,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: /Acesso administrativo|Central Administrativa de Relatórios SaaS/i })).not.toBeInTheDocument();
   });
 
-  it('abre diretamente o painel na raiz para sessão autenticada, sem exibir a Landing Page', async () => {
-    window.history.replaceState({}, '', '/');
+  it('abre diretamente o painel em ?app=1 para sessão autenticada', async () => {
+    window.history.replaceState({}, '', '/?app=1');
     render(<App />);
     await waitForAppReady();
     expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('Vendas Hoje')).toBeInTheDocument();
     expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
   });
 
