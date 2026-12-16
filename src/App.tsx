@@ -1139,16 +1139,11 @@ export default function App() {
     setIsFinancialRecordsSaving(true);
 
     try {
-      const { error } = await supabase
-        .from('financial_records')
-        .upsert(
-          {
-            user_id: targetUserId,
-            records: nextRecords,
-            updated_at: new Date().toISOString(),
-          },
-          { onConflict: 'user_id' }
-        );
+      // The authenticated RPC atomically updates the legacy snapshot, the
+      // normalized per-record projection and its audit history.
+      const { error } = await supabase.rpc('sync_financial_records_snapshot', {
+        p_records: nextRecords,
+      });
 
       if (error) throw error;
 
