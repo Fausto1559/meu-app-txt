@@ -524,7 +524,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
                 }, 'Lembrete registrado. Nenhuma mensagem foi enviada automaticamente.').then((ok) => { if (ok) form.reset(); });
               }}>
                 <h4 className="text-xs font-bold text-sky-200">Agendar lembrete manual</h4>
-                <p className="text-[10px] text-slate-500">Este registro organiza a tarefa e a mensagem sugerida. Não envia WhatsApp, SMS ou e-mail; o contato é manual até a configuração e validação de um provedor de envio.</p>
+                <p className="text-[10px] text-slate-500">Este registro guarda somente a tarefa e o texto sugerido. O aplicativo não envia mensagens nem integra provedores de cobrança; o empreendedor realiza o contato manualmente pelo canal escolhido.</p>
                 <label className={labelClass}>Data e hora<input name="dateTime" className={inputClass} type="datetime-local" required min={(() => { const d=new Date(Date.now()+60000); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16); })()}/></label>
                 <label className={labelClass}>Canal<select name="channel" className={inputClass}><option value="whatsapp_manual">WhatsApp manual</option><option value="phone">Telefone</option><option value="email">E-mail (manual)</option><option value="sms">SMS (manual)</option></select></label>
                 <label className={labelClass}>Mensagem sugerida<textarea name="message" className={inputClass} rows={2} maxLength={2000} defaultValue={'Olá! Passando para lembrar do pagamento de ' + moneyText(openBalance) + '.'}/></label>
