@@ -1762,7 +1762,7 @@ export default function App() {
 
                 <div className="space-y-4">
                   <a
-                    href={authUserId ? '/?app=1' : '/?login=1'}
+                    href="/?login=1"
                     className="block w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-center text-slate-950 font-extrabold text-sm transition-colors shadow-lg"
                   >
                     Acessar meu aplicativo
