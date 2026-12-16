@@ -113,7 +113,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
   });
 
   it('recupera a sessão persistida mesmo quando INITIAL_SESSION atrasa e ignora callback inicial obsoleto', async () => {
-    window.history.replaceState({}, '', '/');
+    window.history.replaceState({}, '', '/?app=1');
     window.localStorage.setItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596', new Date().toISOString());
 
     let delayedAuthCallback: ((event: string, session: any) => void) | null = null;
@@ -1193,7 +1193,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
         email: 'faustoefiscal@gmail.com',
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: window.location.origin,
+          emailRedirectTo: `${window.location.origin}/?app=1`,
         },
       });
     });
