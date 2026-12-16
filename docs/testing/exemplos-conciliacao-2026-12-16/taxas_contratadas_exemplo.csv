@@ -1,0 +1,14 @@
+maquininha_key;maquininha_nome;payment_method;installment_count;contracted_rate_percent;fixed_fee_amount;valid_from;valid_until;evidence_note
+stone;Stone;debito;1;1,19;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_vista;1;2,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;2;3,39;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;3;3,39;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;4;3,39;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;5;3,39;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;6;3,39;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;7;3,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;8;3,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;9;3,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;10;3,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;11;3,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
+stone;Stone;credito_parcelado;12;3,89;0,00;2026-12-01;;FICTÍCIO — substituir pelo contrato real vigente
