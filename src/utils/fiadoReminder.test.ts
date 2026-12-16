@@ -10,8 +10,10 @@ describe('manual WhatsApp reminder', () => {
       dueDate: '16/12/2026',
       openBalanceLabel: 'R$ 120,00',
     });
-    expect(url).toContain('https://wa.me/5511999990000?text=');
+    expect(url).not.toBeNull();
+    expect(url!).toContain('https://wa.me/5511999990000?text=');
     expect(decodeURIComponent(url!.split('?text=')[1])).toContain('saldo em aberto é R$ 120,00');
+    expect(decodeURIComponent(url!.split('?text=')[1])).toContain('\\n');
   });
 
   it('does not create a contact link for an invalid or missing phone', () => {
