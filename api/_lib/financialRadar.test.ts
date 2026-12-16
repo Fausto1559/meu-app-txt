@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { detectFinancialLeaks, fetchAllRows, handleFinancialRadarAction, handleFinancialRadarRead } from './financialRadar';
+import { detectFinancialLeaks, fetchAllRows, handleFinancialRadarAction, handleFinancialRadarRead, mapLegacyCashbookRecords } from './financialRadar';
 
 function localToday(): string {
   return new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo' }).format(new Date());
@@ -15,7 +15,44 @@ function byCategory(rows: any[], category: string) {
   return row;
 }
 
-describe('P.E.R. seven financial detectors', () => {
+
+describe('legacy cashbook adapter for the P.E.R. Radar', () => {
+  it('maps only real receivables and expenses while keeping confirmed and pending balances distinct', () => {
+    const mapped = mapLegacyCashbookRecords([
+      { id: 'sale-demo', type: 'vendas', status: 'confirmado', grossAmount: 999, isDemo: true },
+      { id: 'receive-demo', type: 'receber', status: 'pendente', grossAmount: 888, isDemo: true },
+      { id: 'receive-pending', type: 'receber', title: 'Pix a receber', entityName: 'Cliente A', grossAmount: 150, feeAmount: 2.5, netAmount: 147.5, date: '2026-12-16', time: '10:30', paymentMethod: 'pix', status: 'pendente', isDemo: false },
+      { id: 'receive-paid', type: 'receber', title: 'Venda recebida', grossAmount: 200, feeAmount: 4, netAmount: 196, date: '2026-12-15', time: '09:15', paymentMethod: 'credito_vista', status: 'confirmado' },
+      { id: 'expense-open', type: 'pagar', title: 'Aluguel', entityName: 'Imobiliária', grossAmount: 800, feeAmount: 0, netAmount: 800, date: '2026-12-10', time: '08:00', paymentMethod: 'transferencia', status: 'atrasado' },
+      { id: 'expense-paid', type: 'pagar', title: 'Internet', grossAmount: 100, feeAmount: 0, netAmount: 100, date: '2026-12-11', time: '08:00', paymentMethod: 'pix', status: 'confirmado' },
+      { id: 'invalid-net', type: 'receber', grossAmount: 100, feeAmount: 10, netAmount: 95, date: '2026-12-16', status: 'pendente' },
+    ]);
+
+    expect(mapped.receivables).toHaveLength(2);
+    expect(mapped.receivables[0]).toMatchObject({ id: 'legacy-cashbook:receive-pending', status: 'open', amount_due: 150, balance: { open_balance: 150, confirmed_gross_received: 0 } });
+    expect(mapped.receivables[1]).toMatchObject({ id: 'legacy-cashbook:receive-paid', status: 'settled', balance: { open_balance: 0, confirmed_gross_received: 200, confirmed_net_received: 196 } });
+    expect(mapped.payments).toHaveLength(1);
+    expect(mapped.expenses).toHaveLength(2);
+    expect(mapped.expenses[0]).toMatchObject({ id: 'legacy-cashbook:expense-open', status: 'open', balance: { open_balance: 800, confirmed_paid: 0 } });
+    expect(mapped.expenses[1]).toMatchObject({ id: 'legacy-cashbook:expense-paid', status: 'paid', balance: { open_balance: 0, confirmed_paid: 100 } });
+    expect(mapped.expensePayments).toHaveLength(1);
+    expect(mapped.receivables.every((row) => row.legacy_cashbook)).toBe(true);
+  });
+
+  it('returns an empty safe result for non-arrays and ignores malformed, demo and unsupported sales rows', () => {
+    expect(mapLegacyCashbookRecords(null).receivables).toHaveLength(0);
+    const mapped = mapLegacyCashbookRecords([
+      { id: 'demo', type: 'pagar', status: 'confirmado', grossAmount: 100, isDemo: true },
+      { id: 'sale', type: 'vendas', status: 'confirmado', grossAmount: 100 },
+      { id: 'bad-date', type: 'receber', status: 'pendente', grossAmount: 100, date: '16/12/2026' },
+      { id: 'bad-method', type: 'receber', status: 'pendente', grossAmount: 100, feeAmount: 120, date: '2026-12-16' },
+    ]);
+    expect(mapped.receivables).toHaveLength(0);
+    expect(mapped.expenses).toHaveLength(0);
+  });
+});
+
+\ndescribe('P.E.R. seven financial detectors', () => {
   it('detects seven review signals from real account records without claiming recovered money', () => {
     const today = localToday();
     const recent = shiftDay(today, -4);
