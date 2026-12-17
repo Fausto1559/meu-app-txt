@@ -2247,7 +2247,10 @@ export default function App() {
   /* v8 ignore start */
   if (isTrialExpiredDay31 && !canRenderOwnerReportsEntry) {
     return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
+      <div
+        data-testid="trial-expired-paywall"
+        className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10"
+      >
         <div className="w-full max-w-4xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col items-center text-center space-y-2">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
@@ -2262,7 +2265,16 @@ export default function App() {
             <p className="text-xs sm:text-sm text-slate-300 max-w-xl">
               Seus 30 dias gratuitos terminaram. Todos os lançamentos da conta{' '}
               <strong className="text-white">{userEmail}</strong> estão salvos.
-              Escolha um dos 3 planos abaixo para liberar seu acesso agora:
+              Escolha um dos 3 planos abaixo para liberar seu acesso após a confirmação do pagamento:
+            </p>
+            <p
+              role="status"
+              data-testid="expired-features-notice"
+              className="max-w-2xl rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-xs leading-relaxed text-rose-100"
+            >
+              Até a confirmação de um plano pago, ficam pausadas a Central do Contador, a P.E.R., o Painel,
+              a Calculadora, o Fechamento Diário, as importações, conciliações e os relatórios.
+              Seus dados permanecem salvos e vinculados à sua conta.
             </p>
           </div>
 
