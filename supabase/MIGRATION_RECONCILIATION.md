@@ -80,3 +80,32 @@ Git-only commits on the homologation branch:
 - Update the homologation manifest: `016d74331e212a8bf9259067901726ddb652468c`
 
 No migration was applied, no Supabase schema or data was changed, and no production project was accessed for modification. Production remains governed by its separate migration history and must not use this homologation runner.
+
+
+## Reconciliação live — 17/12/2026
+
+Consultas read-only aos dois projetos Supabase confirmaram:
+
+- Homologação `eerqeimqzkgdpvutjfhm`: ACTIVE_HEALTHY, PostgreSQL 17.11, 40 migrações.
+- Produção `genbxhvhmrgyflptnrpi`: ACTIVE_HEALTHY, PostgreSQL 17.6, 18 migrações.
+
+### Homologação
+
+O diretório ativo contém 40 arquivos SQL e o manifesto contém 40 entradas. As três migrações de 16/12 estavam com prefixos de versão diferentes do registro remoto. Os nomes foram alinhados às versões reais:
+- `20261216181449_unify_financial_record_snapshot_and_ledger.sql`
+- `20261216181828_fix_financial_record_history_rls_and_null_demo.sql`
+- `20261216184050_harden_financial_record_sync_boundary.sql`
+
+Cada arquivo foi comparado ao array `statements` da linha remota correspondente, após normalização de whitespace; os três resultados foram `same_sql=true`. Nenhum SQL foi alterado.
+
+### Produção
+
+O registro remoto tem 18 versões. O manifesto histórico anterior tinha 12. As seis entradas P127 adicionais foram acrescentadas ao inventário, apontando para os arquivos equivalentes já presentes no runner de homologação. Cada SQL foi comparado ao `statements` remoto de produção após normalização de whitespace; os seis resultados foram `same_sql=true`. O manifesto é apenas documental, não executável.
+
+### Limites de segurança
+
+- O workflow de homologação nº 1047 executou com sucesso, incluindo validação da proposta de schema em PostgreSQL descartável, verificação do conjunto de migrações, TypeScript, testes e build.
+- Nenhuma migration foi aplicada e nenhuma escrita foi executada nos bancos.
+- Nenhuma alteração em produção, variáveis, segredos, DNS, aliases ou cobrança.
+- A tabela de rate limit em produção está com RLS ativo, sem privilégios de SELECT para anon/authenticated e com SELECT para service_role; o aviso do advisor é informativo para essa tabela fechada.
+- Não usar `supabase db push` indiscriminadamente. Os históricos dos dois projetos são independentes.

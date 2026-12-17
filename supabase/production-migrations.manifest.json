@@ -1,8 +1,8 @@
 {
   "profile": "production-archive",
   "projectRef": "genbxhvhmrgyflptnrpi",
-  "verifiedAgainstDatabaseOn": "2026-12-06",
-  "note": "Archival inventory only. Paths are intentionally outside supabase/migrations/ and must not be used as an active migration runner. No SQL was applied by creating this manifest.",
+  "verifiedAgainstDatabaseOn": "2026-12-17",
+  "note": "Inventário read-only do registro live de produção (18 versões). Arquivo histórico; não é runner. Seis entradas P127 têm sourceReference no runner de homologação porque o SQL foi comparado byte/logicamente com statements remotos e não foi copiado para o arquivo histórico nesta rodada. Não executar migrations a partir deste inventário.",
   "migrations": [
     {
       "version": "20261118101033",
@@ -63,6 +63,42 @@
       "version": "20261124191406",
       "name": "add_webhook_processing_lease",
       "archivedSource": "supabase/recovered-history/production/20261124191406_add_webhook_processing_lease.sql"
+    },
+    {
+      "version": "20261208111208",
+      "name": "p127_remove_duplicate_payments_provider_payment_constraint",
+      "sourceReference": "supabase/migrations/20261124193813_remove_duplicate_payments_provider_payment_constraint.sql",
+      "note": "SQL comparado com o registro live de produção; conteúdo equivalente após normalização de whitespace."
+    },
+    {
+      "version": "20261208111223",
+      "name": "p127_unify_asaas_event_ordering_for_subscription_entitlements",
+      "sourceReference": "supabase/migrations/20261124200921_unify_asaas_event_ordering_for_subscription_entitlements.sql",
+      "note": "SQL comparado com o registro live de produção; conteúdo equivalente após normalização de whitespace."
+    },
+    {
+      "version": "20261208111225",
+      "name": "p127_create_saas_usage_events",
+      "sourceReference": "supabase/migrations/20261201210308_create_saas_usage_events.sql",
+      "note": "SQL comparado com o registro live de produção; conteúdo equivalente após normalização de whitespace."
+    },
+    {
+      "version": "20261208111341",
+      "name": "p127_create_saas_usage_consents",
+      "sourceReference": "supabase/migrations/20261201210355_create_saas_usage_consents.sql",
+      "note": "SQL comparado com o registro live de produção; conteúdo equivalente após normalização de whitespace."
+    },
+    {
+      "version": "20261208111420",
+      "name": "p127_explicit_deny_client_access_to_saas_telemetry",
+      "sourceReference": "supabase/migrations/20261202163214_explicit_deny_client_access_to_saas_telemetry.sql",
+      "note": "SQL comparado com o registro live de produção; conteúdo equivalente após normalização de whitespace."
+    },
+    {
+      "version": "20261208111749",
+      "name": "p127_add_per_user_api_rate_limit",
+      "sourceReference": "supabase/migrations/20261203213617_add_per_user_api_rate_limit.sql",
+      "note": "SQL comparado com o registro live de produção; conteúdo equivalente após normalização de whitespace."
     }
   ]
 }

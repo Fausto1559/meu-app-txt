@@ -1,7 +1,7 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-16",
+  "verifiedAgainstDatabaseOn": "2026-12-17",
   "note": "CI allowlist for the isolated P127 homologation project only. It verifies the checked-in migrations and does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
@@ -190,19 +190,19 @@
       "filename": "20261214185407_add_operation_level_card_fee_audit.sql"
     },
     {
-      "version": "20261216190000",
+      "version": "20261216181449",
       "name": "unify_financial_record_snapshot_and_ledger",
-      "filename": "20261216190000_unify_financial_record_snapshot_and_ledger.sql"
+      "filename": "20261216181449_unify_financial_record_snapshot_and_ledger.sql"
     },
     {
-      "version": "20261216190500",
+      "version": "20261216181828",
       "name": "fix_financial_record_history_rls_and_null_demo",
-      "filename": "20261216190500_fix_financial_record_history_rls_and_null_demo.sql"
+      "filename": "20261216181828_fix_financial_record_history_rls_and_null_demo.sql"
     },
     {
-      "version": "20261216193000",
+      "version": "20261216184050",
       "name": "harden_financial_record_sync_boundary",
-      "filename": "20261216193000_harden_financial_record_sync_boundary.sql"
+      "filename": "20261216184050_harden_financial_record_sync_boundary.sql"
     }
   ]
 }
