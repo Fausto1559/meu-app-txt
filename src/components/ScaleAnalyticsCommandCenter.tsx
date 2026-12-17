@@ -52,6 +52,17 @@ interface UsageReport {
   acquisition: Array<{ source: string; sessions: number }>;
   completeness: { complete: boolean; truncatedSources: string[]; eventRows: number };
   historyNote: string;
+  businessLimitPortfolio?: {
+    year: number;
+    optedInAccounts: number;
+    incompleteProfiles: number;
+    byClassification: Record<'autonomo' | 'nanoempreendedor' | 'mei' | 'me' | 'epp', {
+      participants: number;
+      actualAtOrAbove80: number;
+      actualAtOrAbove100: number;
+      projectedAtOrAbove80: number;
+    }>;
+  };
 }
 
 interface Props {
@@ -186,6 +197,45 @@ export const ScaleAnalyticsCommandCenter: React.FC<Props> = ({ todayISO }) => {
               );
             })}
           </div>
+
+
+          <section data-testid="business-limit-admin-portfolio" className="rounded-xl border border-sky-500/30 bg-[#111a2e] p-4 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-sky-200">Termômetros de enquadramento da carteira · {report.businessLimitPortfolio?.year ?? referenceDate.slice(0, 4)}</h2>
+                <p className="mt-1 text-[11px] text-slate-400">Somente contas que autorizaram indicadores agregados. Sem identificação ou faturamento individual.</p>
+              </div>
+              <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[10px] font-bold text-sky-200">{report.businessLimitPortfolio?.optedInAccounts ?? 0} participantes</span>
+            </div>
+            {!report.businessLimitPortfolio || report.businessLimitPortfolio.optedInAccounts === 0 ? (
+              <p className="rounded-lg border border-[#263653] bg-[#0b1120] p-3 text-xs text-slate-400">Nenhuma conta autorizou a participação até o momento. O indicador será preenchido conforme os usuários ativarem a autorização no P.E.R.</p>
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
+                {([
+                  ['autonomo', 'Autônomos'],
+                  ['nanoempreendedor', 'Nanoempreendedores'],
+                  ['mei', 'MEIs'],
+                  ['me', 'Microempresas · ME'],
+                  ['epp', 'Empresas de Pequeno Porte · EPP'],
+                ] as const).map(([key, label]) => {
+                  const item = report.businessLimitPortfolio?.byClassification[key];
+                  return (
+                    <article key={key} className="rounded-lg border border-[#263653] bg-[#0b1120] p-3 space-y-2">
+                      <h3 className="text-xs font-bold text-white">{label}</h3>
+                      <p className="text-2xl font-extrabold tabular-nums text-sky-200">{item?.participants ?? 0}</p>
+                      <p className="text-[10px] text-slate-400">contas participantes</p>
+                      {key === 'autonomo' ? <p className="text-[10px] text-slate-500">Sem teto único por essa classificação.</p> : <>
+                        <p className="text-[11px] text-amber-200">≥80% realizado: {item?.actualAtOrAbove80 ?? 0}</p>
+                        <p className="text-[11px] text-rose-200">≥100% realizado: {item?.actualAtOrAbove100 ?? 0}</p>
+                        <p className="text-[11px] text-sky-200">≥80% projetado: {item?.projectedAtOrAbove80 ?? 0}</p>
+                      </>}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+            <p className="text-[10px] text-slate-500">Perfis incompletos com autorização: {report.businessLimitPortfolio?.incompleteProfiles ?? 0}. Faixas baseadas em dados informados pelo usuário; não representam fiscalização nem validação tributária.</p>
+          </section>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <section className="rounded-xl border border-[#1e2d4a] bg-[#111a2e] p-4 space-y-3">

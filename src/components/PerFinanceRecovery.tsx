@@ -3,6 +3,7 @@ import type { FinancialRecord, TransactionType } from '../types/finance';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { buildPerAnalysis, calculateBreakEven } from '../utils/perAnalysis';
 import { supabase } from '../supabaseClient';
+import { BusinessLimitThermometer } from './BusinessLimitThermometer';
 
 interface PerFinanceRecoveryProps {
   records: FinancialRecord[];
@@ -218,6 +219,8 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
           Sem pontuação ou ranking
         </span>
       </div>
+
+      <BusinessLimitThermometer records={records} userId={userId} referenceDate={referenceDate} />
 
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
         <article className="rounded-xl border border-[#263653] bg-[#0b1120] p-4">

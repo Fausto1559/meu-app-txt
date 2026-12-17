@@ -211,6 +211,35 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       };
     });
 
+    const businessLimitYear = Number(referenceDate.slice(0, 4));
+    const businessLimitPortfolio = {
+      year: businessLimitYear,
+      optedInAccounts: 0,
+      incompleteProfiles: 0,
+      byClassification: {
+        autonomo: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
+        nanoempreendedor: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
+        mei: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
+        me: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
+        epp: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
+      },
+    };
+    const validClassifications = ['autonomo', 'nanoempreendedor', 'mei', 'me', 'epp'];
+    for (const user of users) {
+      const monitor = user.user_metadata?.business_limit_monitor;
+      if (monitor?.shareAggregate !== true || Number(monitor.year) !== businessLimitYear) continue;
+      businessLimitPortfolio.optedInAccounts += 1;
+      if (!validClassifications.includes(monitor.classification)) {
+        businessLimitPortfolio.incompleteProfiles += 1;
+        continue;
+      }
+      const bucket = businessLimitPortfolio.byClassification[monitor.classification as keyof typeof businessLimitPortfolio.byClassification];
+      bucket.participants += 1;
+      if (monitor.actualAtOrAbove80 === true) bucket.actualAtOrAbove80 += 1;
+      if (monitor.actualBand === 'atOrAbove100') bucket.actualAtOrAbove100 += 1;
+      if (monitor.projectedAtOrAbove80 === true) bucket.projectedAtOrAbove80 += 1;
+    }
+
     const planCounts = {
       essencial: activeSubscriptions.filter((item) => item.plan_key === 'essencial').length,
       profissional: activeSubscriptions.filter((item) => ['profissional', 'intermediario'].includes(item.plan_key)).length,
@@ -228,6 +257,7 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       ok: true,
       source: 'supabase_server',
       period: { type: periodInput, referenceDate, start: range.start, end: range.end },
+      businessLimitPortfolio,
       summary: {
         registeredUsers: users.length,
         activeUsers: activeUserIds.size,
