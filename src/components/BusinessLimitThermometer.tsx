@@ -6,7 +6,6 @@ import {
   getBusinessLimit,
   getLimitBand,
   getLimitPercentage,
-  parseGrossAmount,
   projectAnnualGrossRevenue,
   type BusinessClassification,
 } from '../utils/businessLimitMonitor';
@@ -44,6 +43,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
   const storageKey = 'copiloto_business_limit_monitor_v1:' + (userId || 'local');
   const [profile, setProfile] = useState<Profile>(() => typeof window === 'undefined' ? EMPTY_PROFILE : readLocalProfile(storageKey));
   const [ready, setReady] = useState(!userId);
+  const [loadedProfileUserId, setLoadedProfileUserId] = useState<string | null>(null);
   const [syncError, setSyncError] = useState(false);
   const [profileDirty, setProfileDirty] = useState(false);
 
@@ -51,23 +51,39 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
     let cancelled = false;
     const load = async () => {
       const local = readLocalProfile(storageKey);
+      setReady(false);
+      setLoadedProfileUserId(null);
+      setProfileDirty(false);
       if (!userId) {
-        setProfile(local); setReady(true); setSyncError(false);
+        if (cancelled) return;
+        setProfile(local);
+        setSyncError(false);
+        setLoadedProfileUserId(null);
+        setReady(true);
         return;
       }
-      setReady(false);
       try {
         const { data, error } = await supabase.auth.getUser();
         if (error || data.user?.id !== userId) throw new Error('Sessão indisponível.');
         const stored = data.user.user_metadata?.business_limit_monitor;
-        const merged = stored && typeof stored === 'object' ? parseProfile(stored) : local;
+        const storedProfile = stored && typeof stored === 'object' ? parseProfile(stored) : EMPTY_PROFILE;
+        const merged: Profile = {
+          ...local,
+          classification: local.classification || storedProfile.classification,
+          shareAggregate: stored?.shareAggregate === true,
+        };
         if (cancelled) return;
-        setProfile(merged); setSyncError(false);
+        setProfile(merged);
+        setSyncError(false);
       } catch {
         if (cancelled) return;
-        setProfile(local); setSyncError(true);
+        setProfile(local);
+        setSyncError(true);
       } finally {
-        if (!cancelled) setReady(true);
+        if (!cancelled) {
+          setLoadedProfileUserId(userId);
+          setReady(true);
+        }
       }
     };
     void load();
@@ -79,16 +95,18 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
     [records, year, profile.externalGrossRevenue, referenceDate],
   );
   const projectedGross = useMemo(() => projectAnnualGrossRevenue(actualGross, referenceDate), [actualGross, referenceDate]);
-  const legalLimit = profile.classification ? getBusinessLimit(profile.classification, year, profile.businessStartDate) : null;
+  const legalLimit = profile.classification ? getBusinessLimit(profile.classification, year, profile.businessStartDate, referenceDate) : null;
   const actualPercentage = getLimitPercentage(actualGross, legalLimit);
   const projectedPercentage = getLimitPercentage(projectedGross, legalLimit);
   const actualBand = getLimitBand(actualGross, legalLimit);
   const projectedBand = getLimitBand(projectedGross, legalLimit);
 
+  const profileReady = ready && loadedProfileUserId === userId;
+
   useEffect(() => {
-    if (!ready) return;
+    if (!profileReady) return;
     try { window.localStorage.setItem(storageKey, JSON.stringify(profile)); } catch { /* best-effort fallback */ }
-    // Never write an empty/default profile on mount. Sync only after an explicit user edit.
+    // Individual revenue and start-date details remain in this browser, not Auth metadata.
     if (!userId || !profileDirty) return;
     let cancelled = false;
     const timeout = window.setTimeout(() => {
@@ -97,25 +115,38 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
           const { data, error } = await supabase.auth.getUser();
           if (error || data.user?.id !== userId) throw new Error('Sessão indisponível.');
           const metadata = data.user.user_metadata || {};
-          const externalAmount = parseGrossAmount(profile.externalGrossRevenue);
-          const previousConsent = metadata.business_limit_monitor?.consentedAt;
+          const previous = metadata.business_limit_monitor;
+
+          if (!profile.shareAggregate) {
+            if (previous?.shareAggregate === true) {
+              const { error: clearError } = await supabase.auth.updateUser({
+                data: { ...metadata, business_limit_monitor: null },
+              });
+              if (clearError) throw clearError;
+            }
+            if (!cancelled) {
+              setSyncError(false);
+              setProfileDirty(false);
+            }
+            return;
+          }
+
+          const previousConsent = previous?.consentedAt;
           const monitor = {
             version: 1,
             year,
             classification: profile.classification || null,
-            shareAggregate: profile.shareAggregate,
-            businessStartDate: profile.businessStartDate || null,
-            externalGrossRevenue: String(Math.min(999999999999.99, externalAmount)),
+            shareAggregate: true,
             actualBand,
             projectedBand,
             actualAtOrAbove80: ['80to89', '90to99', 'atOrAbove100'].includes(actualBand),
             projectedAtOrAbove80: ['80to89', '90to99', 'atOrAbove100'].includes(projectedBand),
-            consentedAt: profile.shareAggregate
-              ? (typeof previousConsent === 'string' ? previousConsent : new Date().toISOString())
-              : null,
+            consentedAt: typeof previousConsent === 'string' ? previousConsent : new Date().toISOString(),
             updatedAt: new Date().toISOString(),
           };
-          const { error: saveError } = await supabase.auth.updateUser({ data: { ...metadata, business_limit_monitor: monitor } });
+          const { error: saveError } = await supabase.auth.updateUser({
+            data: { ...metadata, business_limit_monitor: monitor },
+          });
           if (saveError) throw saveError;
           if (!cancelled) {
             setSyncError(false);
@@ -127,7 +158,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
       })();
     }, 700);
     return () => { cancelled = true; window.clearTimeout(timeout); };
-  }, [actualBand, projectedBand, profile, profileDirty, ready, storageKey, userId, year]);
+  }, [actualBand, projectedBand, profile, profileDirty, profileReady, storageKey, userId, year]);
 
   const changeProfile = (patch: Partial<Profile>) => {
     setProfile((current) => ({ ...current, ...patch }));
@@ -161,7 +192,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
         <div className="space-y-3">
           <label className="block text-xs font-semibold text-slate-300">
             Seu enquadramento
-            <select value={profile.classification} disabled={!ready}
+            <select value={profile.classification} disabled={!profileReady}
               onChange={(event) => changeProfile({ classification: event.target.value as BusinessClassification | '' })}
               className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2.5 text-sm text-white">
               <option value="">Selecione…</option>
@@ -170,13 +201,13 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
           </label>
           <label className="block text-xs font-semibold text-slate-300">
             Início da atividade (limite proporcional no primeiro ano)
-            <input type="date" value={profile.businessStartDate} disabled={!ready}
+            <input type="date" value={profile.businessStartDate} max={referenceDate} disabled={!profileReady}
               onChange={(event) => changeProfile({ businessStartDate: event.target.value })}
               className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2.5 text-sm text-white" />
           </label>
           <label className="block text-xs font-semibold text-slate-300">
             Faturamento bruto fora dos lançamentos do app · {year} (R$)
-            <input type="number" min="0" max="999999999999.99" step="0.01" value={profile.externalGrossRevenue} disabled={!ready}
+            <input type="number" min="0" max="999999999999.99" step="0.01" value={profile.externalGrossRevenue} disabled={!profileReady}
               onChange={(event) => changeProfile({ externalGrossRevenue: event.target.value })}
               placeholder="Vendas em outros canais"
               className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2.5 text-sm text-white" />
@@ -213,12 +244,12 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
       <label className="flex items-start gap-2 rounded-lg border border-[#263653] bg-[#101a2d] p-3 text-[11px] leading-relaxed text-slate-300">
         <input type="checkbox" checked={profile.shareAggregate} disabled={!ready || !userId}
           onChange={(event) => changeProfile({ shareAggregate: event.target.checked })} className="mt-0.5 h-4 w-4 accent-sky-400" />
-        <span>Autorizo o uso desta classificação e das faixas do termômetro em indicadores estatísticos agregados do ADM. O ADM verá somente totais por categoria e faixa, sem meu nome, e-mail ou faturamento individual. Posso revogar esta autorização aqui.
+        <span>Autorizo o uso desta classificação e das faixas do termômetro em indicadores estatísticos agregados do ADM, exibidos somente quando houver grupos com pelo menos 5 contas. O ADM não recebe meu nome, e-mail, faturamento individual, data de início ou valor externo informado. Posso revogar esta autorização aqui.
           {!userId && <span className="block text-amber-200">Entre na sua conta para autorizar a participação nos indicadores agregados.</span>}
         </span>
       </label>
       <div className="flex flex-wrap justify-between gap-2 text-[10px] text-slate-500">
-        <span>{!ready ? 'Carregando configuração da conta…' : syncError ? 'Sincronização indisponível; configuração preservada neste navegador.' : userId ? 'Configuração vinculada à sua conta.' : 'Configuração local deste navegador.'}</span>
+        <span>{!profileReady ? 'Carregando configuração da conta…' : syncError ? 'Sincronização indisponível; configuração preservada neste navegador.' : userId ? 'Valores individuais permanecem neste navegador; somente faixas autorizadas são vinculadas à conta.' : 'Configuração local deste navegador.'}</span>
         <span>Resultado orientativo; confirme enquadramento e obrigações com seu contador.</span>
       </div>
     </section>

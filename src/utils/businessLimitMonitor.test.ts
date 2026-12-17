@@ -25,6 +25,11 @@ describe('business limit monitor', () => {
     expect(getBusinessLimit('epp', 2027, '2027-07-15')).toBe(2400000);
     expect(getBusinessLimit('mei', 2027, '2026-07-15')).toBe(110000);
   });
+  it('does not prorate from impossible or future business start dates', () => {
+    expect(getBusinessLimit('mei', 2027, '2027-02-30', '2027-06-30')).toBe(110000);
+    expect(getBusinessLimit('mei', 2027, '2027-07-01', '2027-06-30')).toBe(110000);
+    expect(getBusinessLimit('mei', 2027, '2027-07-01', '2027-07-31')).toBe(55000);
+  });
   it('counts only real confirmed gross sales, excluding pending, demo, expenses and future entries', () => {
     const records = [
       sale(),

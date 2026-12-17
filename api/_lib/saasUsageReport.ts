@@ -216,6 +216,9 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       year: businessLimitYear,
       optedInAccounts: 0,
       incompleteProfiles: 0,
+      suppressed: false,
+      suppressedClassifications: [] as string[],
+      incompleteProfilesSuppressed: false,
       byClassification: {
         autonomo: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
         nanoempreendedor: { participants: 0, actualAtOrAbove80: 0, actualAtOrAbove100: 0, projectedAtOrAbove80: 0 },
@@ -239,6 +242,38 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       if (monitor.actualBand === 'atOrAbove100') bucket.actualAtOrAbove100 += 1;
       if (monitor.projectedAtOrAbove80 === true) bucket.projectedAtOrAbove80 += 1;
     }
+
+    const minimumGroupSize = 5;
+    const actualOptedInAccounts = businessLimitPortfolio.optedInAccounts;
+    if (actualOptedInAccounts > 0 && actualOptedInAccounts < minimumGroupSize) {
+      businessLimitPortfolio.suppressed = true;
+      businessLimitPortfolio.incompleteProfiles = 0;
+      businessLimitPortfolio.incompleteProfilesSuppressed = true;
+      businessLimitPortfolio.suppressedClassifications = Object.keys(businessLimitPortfolio.byClassification);
+      for (const bucket of Object.values(businessLimitPortfolio.byClassification)) {
+        bucket.participants = 0;
+        bucket.actualAtOrAbove80 = 0;
+        bucket.actualAtOrAbove100 = 0;
+        bucket.projectedAtOrAbove80 = 0;
+      }
+    } else {
+      for (const [classification, bucket] of Object.entries(businessLimitPortfolio.byClassification)) {
+        if (bucket.participants > 0 && bucket.participants < minimumGroupSize) {
+          businessLimitPortfolio.suppressedClassifications.push(classification);
+          bucket.participants = 0;
+          bucket.actualAtOrAbove80 = 0;
+          bucket.actualAtOrAbove100 = 0;
+          bucket.projectedAtOrAbove80 = 0;
+        }
+      }
+      if (businessLimitPortfolio.incompleteProfiles > 0 &&
+          businessLimitPortfolio.incompleteProfiles < minimumGroupSize) {
+        businessLimitPortfolio.incompleteProfiles = 0;
+        businessLimitPortfolio.incompleteProfilesSuppressed = true;
+      }
+    }
+    // Expose only the minimum-cohort signal, never the exact total opt-in count.
+    businessLimitPortfolio.optedInAccounts = actualOptedInAccounts >= minimumGroupSize ? minimumGroupSize : 0;
 
     const planCounts = {
       essencial: activeSubscriptions.filter((item) => item.plan_key === 'essencial').length,

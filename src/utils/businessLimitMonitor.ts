@@ -23,13 +23,25 @@ export function getAnnualBaseLimit(classification: BusinessClassification, year:
   return null;
 }
 
+function isValidCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 /** First-year ceilings are prorated by calendar months; the start month counts as a full month. */
-export function getBusinessLimit(classification: BusinessClassification, year: number, businessStartDate = ''): number | null {
+export function getBusinessLimit(
+  classification: BusinessClassification,
+  year: number,
+  businessStartDate = '',
+  referenceDate = String(year) + '-12-31',
+): number | null {
   const base = getAnnualBaseLimit(classification, year);
   if (base === null) return null;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(businessStartDate) || Number(businessStartDate.slice(0, 4)) !== year) return base;
+  if (!isValidCalendarDate(businessStartDate) || !isValidCalendarDate(referenceDate) ||
+      Number(businessStartDate.slice(0, 4)) !== year || businessStartDate > referenceDate) return base;
   const month = Number(businessStartDate.slice(5, 7));
-  if (!Number.isInteger(month) || month < 1 || month > 12) return base;
   return Math.round((base * (13 - month) / 12 + Number.EPSILON) * 100) / 100;
 }
 

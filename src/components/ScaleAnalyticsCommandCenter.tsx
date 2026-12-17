@@ -56,6 +56,9 @@ interface UsageReport {
     year: number;
     optedInAccounts: number;
     incompleteProfiles: number;
+    suppressed?: boolean;
+    suppressedClassifications?: string[];
+    incompleteProfilesSuppressed?: boolean;
     byClassification: Record<'autonomo' | 'nanoempreendedor' | 'mei' | 'me' | 'epp', {
       participants: number;
       actualAtOrAbove80: number;
@@ -205,10 +208,12 @@ export const ScaleAnalyticsCommandCenter: React.FC<Props> = ({ todayISO }) => {
                 <h2 className="text-sm font-extrabold text-sky-200">Termômetros de enquadramento da carteira · {report.businessLimitPortfolio?.year ?? referenceDate.slice(0, 4)}</h2>
                 <p className="mt-1 text-[11px] text-slate-400">Somente contas que autorizaram indicadores agregados. Sem identificação ou faturamento individual.</p>
               </div>
-              <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[10px] font-bold text-sky-200">{report.businessLimitPortfolio?.optedInAccounts ?? 0} participantes</span>
+              <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-3 py-1.5 text-[10px] font-bold text-sky-200">{report.businessLimitPortfolio?.suppressed ? 'Base protegida' : report.businessLimitPortfolio?.optedInAccounts ? '5+ participantes' : '0 participantes'}</span>
             </div>
-            {!report.businessLimitPortfolio || report.businessLimitPortfolio.optedInAccounts === 0 ? (
+            {!report.businessLimitPortfolio || (!report.businessLimitPortfolio.optedInAccounts && !report.businessLimitPortfolio.suppressed) ? (
               <p className="rounded-lg border border-[#263653] bg-[#0b1120] p-3 text-xs text-slate-400">Nenhuma conta autorizou a participação até o momento. O indicador será preenchido conforme os usuários ativarem a autorização no P.E.R.</p>
+            ) : report.businessLimitPortfolio.suppressed ? (
+              <p className="rounded-lg border border-[#263653] bg-[#0b1120] p-3 text-xs text-slate-400">Os indicadores permanecem ocultos até existir uma base agregada de pelo menos 5 contas autorizadas. Nenhuma categoria ou faixa é exibida abaixo desse mínimo.</p>
             ) : (
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-5">
                 {([
@@ -224,7 +229,9 @@ export const ScaleAnalyticsCommandCenter: React.FC<Props> = ({ todayISO }) => {
                       <h3 className="text-xs font-bold text-white">{label}</h3>
                       <p className="text-2xl font-extrabold tabular-nums text-sky-200">{item?.participants ?? 0}</p>
                       <p className="text-[10px] text-slate-400">contas participantes</p>
-                      {key === 'autonomo' ? <p className="text-[10px] text-slate-500">Sem teto único por essa classificação.</p> : <>
+                      {report.businessLimitPortfolio?.suppressedClassifications?.includes(key) ? (
+                        <p className="text-[10px] text-slate-500">Faixa protegida: menos de 5 contas nesta categoria.</p>
+                      ) : key === 'autonomo' ? <p className="text-[10px] text-slate-500">Sem teto único por essa classificação.</p> : <>
                         <p className="text-[11px] text-amber-200">≥80% realizado: {item?.actualAtOrAbove80 ?? 0}</p>
                         <p className="text-[11px] text-rose-200">≥100% realizado: {item?.actualAtOrAbove100 ?? 0}</p>
                         <p className="text-[11px] text-sky-200">≥80% projetado: {item?.projectedAtOrAbove80 ?? 0}</p>
@@ -234,7 +241,7 @@ export const ScaleAnalyticsCommandCenter: React.FC<Props> = ({ todayISO }) => {
                 })}
               </div>
             )}
-            <p className="text-[10px] text-slate-500">Perfis incompletos com autorização: {report.businessLimitPortfolio?.incompleteProfiles ?? 0}. Faixas baseadas em dados informados pelo usuário; não representam fiscalização nem validação tributária.</p>
+            <p className="text-[10px] text-slate-500">Perfis incompletos com autorização: {report.businessLimitPortfolio?.incompleteProfilesSuppressed ? 'oculto (grupo menor que 5)' : report.businessLimitPortfolio?.incompleteProfiles ?? 0}. Faixas baseadas em dados informados pelo usuário; não representam fiscalização nem validação tributária.</p>
           </section>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
