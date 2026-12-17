@@ -273,12 +273,6 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(within(leftActions).getByRole('button', { name: 'CONCILIAR COM ASAAS' })).toBeInTheDocument();
   });
 
-    const leftActions = screen.getByRole('complementary', {
-      name: 'Ações administrativas Asaas',
-    });
-    expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
-    expect(within(leftActions).getByRole('button', { name: 'CONCILIAR COM ASAAS' })).toBeInTheDocument();
-  });
   it('bloqueia a Central do Contador com dados da conta anterior durante troca de identidade', async () => {
     render(<App />);
     await waitForAppReady();
