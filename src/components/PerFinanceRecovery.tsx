@@ -388,12 +388,12 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
               Preencha os dois valores para calcular o ponto de equilíbrio. Nenhum custo ou margem será presumido pelo sistema.
             </p>
           )}
-          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-            A média do valor da venda usa vendas confirmadas e reais do mês. Os parâmetros são vinculados à conta e sincronizados entre dispositivos.
-          {settingsSyncError && (
-            <p role="status" className="mt-2 text-[10px] text-amber-200">Sincronização temporariamente indisponível. Os valores continuam preservados neste navegador; atualize a sessão para tentar sincronizar.</p>
-          )}
-          </p>
+          <div className="mt-2 text-[10px] leading-relaxed text-slate-500">
+            <p>A média do valor da venda usa vendas confirmadas e reais do mês. Os parâmetros são vinculados à conta e sincronizados entre dispositivos.</p>
+            {settingsSyncError && (
+              <p role="status" className="mt-2 text-[10px] text-amber-200">Sincronização temporariamente indisponível. Os valores continuam preservados neste navegador; atualize a sessão para tentar sincronizar.</p>
+            )}
+          </div>
         </section>
 
         <section className="rounded-xl border border-[#263653] bg-[#0b1120] p-4" aria-labelledby="per-leaks-title">
