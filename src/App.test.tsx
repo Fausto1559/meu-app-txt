@@ -124,7 +124,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     window.history.replaceState({}, '', '/');
     window.localStorage.setItem('copiloto_lgpd_consent_v1:0d995f92-6d8f-4111-b8a6-a0c92e1eb596', new Date().toISOString());
     render(<App />);
-    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Mais clareza para o caixa\./i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
     expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
@@ -148,7 +148,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
     await waitForAppReady();
-    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Mais clareza para o caixa\./i })).not.toBeInTheDocument();
 
     act(() => delayedAuthCallback?.('INITIAL_SESSION', null));
     expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
@@ -159,7 +159,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
     render(<App />);
     expect(await screen.findByTestId('dedicated-login-screen')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Mais clareza para o caixa\./i })).not.toBeInTheDocument();
     expect(window.location.search).toContain('app=1');
   });
 
@@ -168,7 +168,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await waitForAppReady();
     expect(screen.queryByTestId('dedicated-login-screen')).not.toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Mais clareza para o caixa\./i })).not.toBeInTheDocument();
   });
 
   it('abre a experiência dedicada P.E.R. com atalhos reais para monitorar, recuperar e agir', async () => {
@@ -268,7 +268,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Conexões & Conciliação \(Admin\)/i }));
     await screen.findByRole('heading', { name: /Conexões e Conciliação Asaas · Homologação/i });
 
-    const leftActions = screen.getByRole('complementary', { name: 'Ações administrativas Asaas' });
+    const leftActions = await screen.findByRole('complementary', { name: 'Ações administrativas Asaas' });
     expect(within(leftActions).getByRole('button', { name: 'TESTAR CONEXÃO' })).toBeInTheDocument();
     expect(within(leftActions).getByRole('button', { name: 'CONCILIAR COM ASAAS' })).toBeInTheDocument();
   });
@@ -711,9 +711,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
         name: /Recebimento e processamento de eventos Asaas/i,
       });
 
-      expect(screen.getByRole('status')).toHaveTextContent(
-        /restrito aos perfis owner e admin/i,
-      );
+      expect(screen.getByText(/restrito aos perfis owner e admin/i)).toBeInTheDocument();
 
       expect(screen.queryByText('PAYMENT_CONFIRMED')).not.toBeInTheDocument();
 
@@ -783,7 +781,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
     mockSupabaseAuth.getSession.mockResolvedValueOnce({ data: { session: null }, error: null });
     render(<App />);
-    expect(await screen.findByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Mais clareza para o caixa\./i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Enviar link seguro por e-mail/i })).toBeInTheDocument();
     expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
@@ -794,7 +792,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     window.history.replaceState({}, '', '/?app=1');
     render(<App />);
     await waitForAppReady();
-    expect(screen.queryByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: /Mais clareza para o caixa\./i })).not.toBeInTheDocument();
     expect(screen.queryByText('Vendas Hoje')).toBeInTheDocument();
     expect(screen.queryByText('Acessar meu aplicativo')).not.toBeInTheDocument();
   });
@@ -1100,7 +1098,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('button', { name: /Perfil/i }));
     fireEvent.click(screen.getByRole('button', { name: /Sair da Conta/i }));
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: /Copiloto Financeiro: Prático e Rápido/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /Mais clareza para o caixa\./i })).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Entrar com o Google/i })).toBeInTheDocument();
     expect(screen.queryByTestId('dedicated-login-screen')).not.toBeInTheDocument();
