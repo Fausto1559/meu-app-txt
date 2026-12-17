@@ -15,6 +15,7 @@ describe('EXTREME bank statement parser stress suite',()=>{
  });
  it.each(['2026-02-30','31/04/2026','2026-13-01','2026-00-01','2026-12-00'])('rejects impossible date %s',date=>expect(()=>parse('bad.csv','Data;Descrição;Valor\n'+date+';Teste;10,00')).toThrow(/Data bancária inválida/));
  it.each(['0,00','-0,00','abc','1e6','1E+6','R$ 1e3','12abc34','9999999999999,00'])('rejects malformed/out-of-range amount %s',amount=>expect(()=>parse('bad.csv','Data;Descrição;Valor\n01/12/2026;Teste;'+amount)).toThrow(/Valor bancário inválido/));
+ it.each(['1e6','1E+6','R$ 1e3','12abc34','1,2,3','--10,00','10-','(10,00','10,00)'])('rejects malformed amount syntax %s',amount=>expect(()=>parse('bad.csv','Data;Descrição;Valor\n01/12/2026;Teste;'+amount)).toThrow(/Valor bancário inválido/));
  it.each(['+10,00','-10,00','(10,00)'])('handles signed amount %s',amount=>{
   const line=parse('signed.csv','Data;Descrição;Valor\n01/12/2026;Teste;'+amount).lines[0];
   expect(line.amount).toBe(10); expect(line.direction).toBe(amount.startsWith('+')?'credit':'debit');
