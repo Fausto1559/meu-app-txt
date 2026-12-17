@@ -45,6 +45,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
   const [profile, setProfile] = useState<Profile>(() => typeof window === 'undefined' ? EMPTY_PROFILE : readLocalProfile(storageKey));
   const [ready, setReady] = useState(!userId);
   const [syncError, setSyncError] = useState(false);
+  const [profileDirty, setProfileDirty] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -87,7 +88,8 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
   useEffect(() => {
     if (!ready) return;
     try { window.localStorage.setItem(storageKey, JSON.stringify(profile)); } catch { /* best-effort fallback */ }
-    if (!userId) return;
+    // Never write an empty/default profile on mount. Sync only after an explicit user edit.
+    if (!userId || !profileDirty) return;
     let cancelled = false;
     const timeout = window.setTimeout(() => {
       void (async () => {
@@ -115,16 +117,22 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
           };
           const { error: saveError } = await supabase.auth.updateUser({ data: { ...metadata, business_limit_monitor: monitor } });
           if (saveError) throw saveError;
-          if (!cancelled) setSyncError(false);
+          if (!cancelled) {
+            setSyncError(false);
+            setProfileDirty(false);
+          }
         } catch {
           if (!cancelled) setSyncError(true);
         }
       })();
     }, 700);
     return () => { cancelled = true; window.clearTimeout(timeout); };
-  }, [actualBand, projectedBand, profile, ready, storageKey, userId, year]);
+  }, [actualBand, projectedBand, profile, profileDirty, ready, storageKey, userId, year]);
 
-  const changeProfile = (patch: Partial<Profile>) => setProfile((current) => ({ ...current, ...patch }));
+  const changeProfile = (patch: Partial<Profile>) => {
+    setProfile((current) => ({ ...current, ...patch }));
+    setProfileDirty(true);
+  };
   const percent = actualPercentage === null ? 0 : Math.min(100, Math.max(0, actualPercentage));
   const progressColor = actualPercentage !== null && actualPercentage >= 100 ? 'bg-rose-500'
     : actualPercentage !== null && actualPercentage >= 80 ? 'bg-amber-400' : 'bg-emerald-400';

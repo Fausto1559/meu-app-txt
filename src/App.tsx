@@ -334,6 +334,17 @@ export default function App() {
       if (!mounted || event === 'INITIAL_SESSION') return;
 
       authChangeSeen = true;
+      const eventUserId = session?.user?.id ?? null;
+      // Metadata edits and routine token refreshes do not change the account identity.
+      // Preserve the already validated ADM grant and cloud loading state for that same user.
+      if (
+        eventUserId &&
+        eventUserId === activeAuthUserIdRef.current &&
+        (event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED')
+      ) {
+        setUserEmail(session?.user?.email ?? null);
+        return;
+      }
       applyAuthSession(event, session);
     });
 
