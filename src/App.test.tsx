@@ -558,6 +558,40 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
   });
 
+  it('bloqueia todas as áreas operacionais, inclusive Central do Contador, no 31º dia para usuário comum', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: false, json: async () => ({ ok: false, error: 'Não autorizado.' }) };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: {
+              accessStatus: 'expired',
+              trialStartedAt: '2026-11-01T00:00:00.000Z',
+              trialEndsAt: '2026-12-01T00:00:00.000Z',
+              planName: null,
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    expect(await screen.findByTestId('trial-expired-paywall')).toBeInTheDocument();
+    expect(screen.getByTestId('expired-features-notice')).toHaveTextContent(/Central do Contador/);
+    expect(screen.getByTestId('expired-features-notice')).toHaveTextContent(/P\.E\.R\./);
+    expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Painel/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Escolher Essencial/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
+  });
+
   it('não exibe a Central administrativa quando /api/admin/me falha, mesmo para o e-mail conhecido', async () => {
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
