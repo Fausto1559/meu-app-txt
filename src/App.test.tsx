@@ -4,6 +4,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const {
   mockSupabaseAuth,
+  mockInitialSession,
   mockSetAuthSession,
   mockCloudLoadError,
   mockCloudRecords,
@@ -20,15 +21,20 @@ const {
   const machineUpsertError = { current: false };
   const holdCloudLoad = { current: false };
   const cloudLoadResolvers = { current: [] as Array<() => void> };
-  const session = { access_token: 'test-access-token', user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' } };
+  const initialSession = {
+    current: {
+      access_token: 'test-access-token',
+      user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
+    } as { access_token: string; user: { id: string; email: string } } | null,
+  };
   let authListener: ((event: string, session: { user: { id: string; email: string } } | null) => void) | null = null;
   const auth = {
     onAuthStateChange: vi.fn((callback: (event: string, session: { user: { id: string; email: string } } | null) => void) => {
       authListener = callback;
-      callback('INITIAL_SESSION', session);
+      callback('INITIAL_SESSION', initialSession.current);
       return { data: { subscription: { unsubscribe: vi.fn() } } };
     }),
-    getSession: vi.fn(async () => ({ data: { session }, error: null })),
+    getSession: vi.fn(async () => ({ data: { session: initialSession.current }, error: null })),
     signInWithPassword: vi.fn(async () => {
       authListener?.('SIGNED_IN', session);
       return { data: { session }, error: null };
@@ -37,7 +43,7 @@ const {
     signInWithOtp: vi.fn(async () => ({ data: {}, error: null })),
     signUp: vi.fn(async () => ({ data: { user: { id: 'new-user', email: 'new-account@example.com' }, session: null }, error: null })),
     resetPasswordForEmail: vi.fn(async () => ({ data: {}, error: null })),
-    updateUser: vi.fn(async () => ({ data: { user: session.user }, error: null })),
+    updateUser: vi.fn(async () => ({ data: { user: initialSession.current?.user ?? null }, error: null })),
     signOut: vi.fn(async () => {
       authListener?.('SIGNED_OUT', null);
       return { error: null };
@@ -45,6 +51,7 @@ const {
   };
   return {
     mockSupabaseAuth: auth,
+    mockInitialSession: initialSession,
     mockSetAuthSession: (event: string, nextSession: { user: { id: string; email: string } } | null) => {
       authListener?.(event, nextSession);
     },
@@ -332,15 +339,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
       `copiloto_lgpd_consent_v1:${customerId}`,
       'TEST_ENV_AUTO_CONSENT',
     );
-    mockSupabaseAuth.getSession.mockResolvedValueOnce({
-      data: {
-        session: {
-          access_token: 'customer-access-token',
-          user: { id: customerId, email: 'cliente@example.com' },
-        },
-      },
-      error: null,
-    });
+    mockInitialSession.current = {
+      access_token: 'customer-access-token',
+      user: { id: customerId, email: 'cliente@example.com' },
+    };
 
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
@@ -426,6 +428,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
   beforeEach(() => {
     window.history.replaceState({}, '', '/?app=1');
+    mockInitialSession.current = {
+      access_token: 'test-access-token',
+      user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
+    };
     mockCloudLoadError.current = false;
     mockUpsertError.current = false;
     mockCloudMachines.current = [];
