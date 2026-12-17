@@ -45,6 +45,10 @@ function money(value: string): number {
     raw = raw.slice(1);
   }
   if (/[+-]/.test(raw)) throw new Error('Valor inválido no extrato da maquininha: ' + value.slice(0,30));
+  // Do not sanitize alphabetic or scientific notation into a different amount.
+  if (!/[0-9]/.test(raw) || /[^0-9.,]/.test(raw)) {
+    throw new Error('Valor inválido no extrato da maquininha: ' + value.slice(0,30));
+  }
   raw = raw.replace(/[^0-9.,]/g,'');
   const comma = raw.lastIndexOf(','), dot = raw.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) {
@@ -79,7 +83,8 @@ function split(line: string, delimiter: string): string[] {
 
 export function parseCardStatementCsv(fileName: string, content: string, sizeBytes: number): ParsedCardOperation[] {
   if (!/\.csv$/i.test(fileName)) throw new Error('Use o CSV de operações exportado pela maquininha/adquirente.');
-  if (!Number.isSafeInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > 2*1024*1024) throw new Error('O extrato da maquininha deve ter até 2 MB.');
+  if (sizeBytes === 0 && !content.trim()) throw new Error('O CSV deve conter cabeçalho e de 1 a 1.000 operações.');
+  if (!Number.isSafeInteger(sizeBytes) || sizeBytes < 0 || sizeBytes > 2*1024*1024 || sizeBytes === 0) throw new Error('O extrato da maquininha deve ter até 2 MB.');
   const text = content.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n').trim();
   const rows = text.split('\n').filter(x=>x.trim());
   if (rows.length < 2 || rows.length > 1001) throw new Error('O CSV deve conter cabeçalho e de 1 a 1.000 operações.');

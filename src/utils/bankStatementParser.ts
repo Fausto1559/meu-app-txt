@@ -43,6 +43,11 @@ function parseDate(value: string): string {
 function parseMoney(value: string): { amount:number; direction:BankStatementDirection } {
   let raw=value.trim().replace(/\s/g,'').replace(/R\$/gi,'').replace(/BRL/gi,'');
   if(!raw)throw new Error('Valor bancário ausente.');
+  // Reject scientific notation, alphabetic garbage and misplaced/repeated signs;
+  // stripping unsupported characters could turn `1e6` into the false amount 16.
+  if(/[^0-9.,+-]/.test(raw))throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
+  const signs=raw.match(/[+-]/g)||[];
+  if(signs.length>1||(signs.length===1&&!/^[+-]/.test(raw)))throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
   let negative=false;
   if(/^\(.*\)$/.test(raw)){negative=true;raw=raw.slice(1,-1);}
   if(raw.startsWith('-'))negative=!negative;
@@ -160,8 +165,10 @@ export function parseBankStatementFile(fileName:string,content:string,sizeBytes:
   format:BankStatementFormat;
   lines:ParsedBankStatementLine[];
 }{
-  if(!Number.isFinite(sizeBytes)||sizeBytes<=0||sizeBytes>MAX_FILE_BYTES)throw new Error('O extrato deve ter até 2 MB.');
   const extension=fileName.split('.').pop()?.toLowerCase();
+  if(sizeBytes===0&&!content.trim()&&extension==='csv')throw new Error('O CSV está vazio.');
+  if(!Number.isFinite(sizeBytes)||sizeBytes<0||sizeBytes>MAX_FILE_BYTES)throw new Error('O extrato deve ter até 2 MB.');
+  if(sizeBytes===0)throw new Error('O extrato deve ter até 2 MB.');
   if(extension==='csv')return {format:'csv',lines:parseCsv(content)};
   if(extension==='ofx')return {format:'ofx',lines:parseOfx(content)};
   throw new Error('Formato não suportado. Selecione CSV ou OFX.');
