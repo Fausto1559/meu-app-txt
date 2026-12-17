@@ -1,0 +1,6 @@
+Data;Descrição;Valor;Tipo;Referência
+2026-12-01;"PIX; cliente ""A""";R$ 1.234,56;Crédito;PIX-001
+02/12/2026;Tarifa de pacote;(12,50);Débito;TARIFA-001
+03/12/26;Compra fornecedor;-89,90;Débito;TED-002
+20261204;TED recebida;1,234.56;Crédito;TED-003
+05.12.2026;Estorno parcial;45,67;Crédito;EST-004
