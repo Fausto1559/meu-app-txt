@@ -661,16 +661,16 @@ describe('App.tsx - 100% Cobertura Total', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
 
       expect(screen.queryByRole('button', {
-        name: /Acessar Versão Administrador \\(Webhooks SaaS\\)/i,
+        name: /Acessar Versão Administrador \(Webhooks SaaS\)/i,
       })).not.toBeInTheDocument();
       expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
       expect(
-        screen.queryByRole('button', { name: /Escala & Uso \\(Admin\\)/i }),
+        screen.queryByRole('button', { name: /Escala & Uso \(Admin\)/i }),
       ).not.toBeInTheDocument();
 
       fireEvent.click(await screen.findByRole('button', {
-        name: /Conexões & Conciliação \\(Equipe\\)/i,
+        name: /Conexões & Conciliação \(Equipe\)/i,
       }));
 
       await screen.findByRole('heading', {
@@ -705,12 +705,12 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
     expect(screen.queryByRole('button', {
-      name: /Acessar Versão Administrador \\(Webhooks SaaS\\)/i,
+      name: /Acessar Versão Administrador \(Webhooks SaaS\)/i,
     })).not.toBeInTheDocument();
     expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: /Conexões & Conciliação \\(Admin\\)/i,
+      name: /Conexões & Conciliação \(Admin\)/i,
     }));
 
     await screen.findByRole('heading', {
