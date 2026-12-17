@@ -1635,9 +1635,9 @@ export default function App() {
 
   if (!authUserId || forceLoginScreen || showPublicLandingPage) {
     return (
-      <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
+      <div className="premium-landing min-h-screen bg-[#0a0f1d] text-slate-100">
         {/* Top Bar da Landing Page copilotofinanc.app.br */}
-        <header className="sticky top-0 z-30 bg-[#0a0f1d]/90 backdrop-blur-md border-b border-[#1e2d4a]">
+        <header className="premium-landing-header sticky top-0 z-30 bg-[#0a0f1d]/90 backdrop-blur-md border-b border-[#1e2d4a]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
@@ -1667,7 +1667,7 @@ export default function App() {
         </header>
 
         {/* Hero Section: Proposta de Valor + Vídeo de 15s + Card de Acesso / Login */}
-        <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-14">
+        <main className="premium-landing-main max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-14">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
             {/* Coluna Esquerda: Headline + Vídeo Oficial de 15s + Benefícios */}
             <div className="lg:col-span-7 space-y-6">
@@ -1675,22 +1675,21 @@ export default function App() {
                 <div className="text-xs font-bold uppercase tracking-widest text-amber-400">
                   Organização e Recuperação Financeira · 30 Dias Grátis
                 </div>
-                <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
-                  Copiloto Financeiro:{' '}
-                  <span className="text-amber-400">Prático e Rápido</span> para o seu Caixa Diário, Semanal e Mensal
+                <h1 className="premium-hero-title text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight leading-tight">
+                  Mais clareza para o caixa.{' '}
+                  <span className="text-amber-400">Mais controle para o seu negócio.</span>
                 </h1>
                 <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-2xl">
-                  Você fala ou digita suas <strong className="text-white">Vendas</strong>,{' '}
+                  Registre <strong className="text-white">Vendas</strong>,{' '}
                   <strong className="text-white">Contas a Receber</strong> e{' '}
-                  <strong className="text-white">Contas a Pagar</strong>, e o{' '}
-                  <strong className="text-amber-400">copilotofinanc.app.br</strong> organiza seus lançamentos e mostra valores previstos e confirmados. No P.E.R., você revisa recebíveis, despesas, taxas de cartão e sinais de atenção; resultados só entram como recuperados ou economizados quando comprovados.
+                  <strong className="text-white">Contas a Pagar</strong> por texto ou voz. Compare o previsto com o recebido, confira taxas da maquininha usando seu contrato e extrato, e acompanhe cada providência no <strong className="text-amber-400">P.E.R.</strong> — sem tratar suspeitas como dinheiro recuperado.
                 </p>
               </div>
 
               {/* Vídeo de Apresentação / Demonstração de 15s em Destaque na Landing Page */}
               <div
                 id="video-apresentacao"
-                className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xl"
+                className="premium-video-card bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-4 sm:p-5 space-y-3 shadow-2xl"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="text-xs font-extrabold uppercase tracking-wider text-amber-300">
@@ -1721,7 +1720,7 @@ export default function App() {
               {/* Destaques Rápidos */}
               <div
                 id="recursos-copiloto"
-                className="grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1"
+                className="premium-feature-grid grid grid-cols-1 sm:grid-cols-3 gap-3.5 pt-1"
               >
                 <div className="bg-[#111a2e] border border-[#1e2d4a] rounded-xl p-4 space-y-1">
                   <div className="text-xs font-extrabold text-amber-400 uppercase">
@@ -1752,7 +1751,7 @@ export default function App() {
 
             {/* Coluna Direita: Card de Acesso / Login Imediato (30 Dias Grátis) */}
             <div className="lg:col-span-5">
-              <div className="bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+              <div className="premium-access-card bg-[#111a2e] border-2 border-amber-500/40 rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
                 <div className="flex flex-col items-center text-center space-y-2">
                   <div className="w-12 h-12 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
                     <Crown className="w-6 h-6" />
@@ -2554,7 +2553,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#0a0f1d] text-slate-100">
       {/* Sleek integrated executive top bar */}
-      <div className="bg-[#0b101b] border-b border-[#162030] px-4 py-2.5 no-print">
+      <div className="premium-utility-bar bg-[#0b101b] border-b border-[#162030] px-4 py-2.5 no-print">
         <div className="max-w-[1360px] mx-auto flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex items-center gap-2.5">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-xs font-bold tracking-wide text-[#dfb776] uppercase shadow-sm">
@@ -2562,10 +2561,10 @@ export default function App() {
               <span role="img" aria-label="Fogo">
                 🔥
               </span>
-              <span>MODO APAGA INCÊNDIO</span>
+              <span>VISÃO EXECUTIVA DO CAIXA</span>
             </div>
             <span className="text-[11px] text-slate-500 hidden md:inline">
-              Controle Rápido Diário · Semanal · Mensal
+              Organização · Recuperação · Decisão
             </span>
           </div>
 
@@ -2667,9 +2666,9 @@ export default function App() {
         </div>
       </div>
 
-      <div className="max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <div className="premium-app-layout max-w-[1360px] mx-auto px-4 sm:px-6 py-5 space-y-5">
         {/* TOP HEADER BAR (3-Zone Contract matching Copiloto Financeiro) */}
-        <header className="bg-[#111a2e] border border-[#1e2d4a] rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
+        <header className="premium-app-header bg-[#111a2e] border border-[#1e2d4a] rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
           {/* Zone 1: Brand Title */}
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
@@ -2688,7 +2687,7 @@ export default function App() {
           </div>
 
           {/* Zone 2: Navigation Links */}
-          <nav className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300">
+          <nav aria-label="Navegação principal do aplicativo" className="premium-app-nav flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300">
             {[
               { id: 'per', label: 'P.E.R. Agora', icon: Target },
               { id: 'painel', label: 'Painel', icon: LayoutGrid },
@@ -2714,6 +2713,7 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => setActiveNav(item.id as NavTab)}
                   className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
                     isActive
@@ -2869,7 +2869,7 @@ export default function App() {
 
         {/* MAIN VIEW: PAINEL */}
         {activeNav === 'painel' && (
-          <main className="space-y-6">
+          <main className="premium-dashboard space-y-6">
             {canShowAdministrativeReportsEntry && (
               <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3 no-print" aria-label="Acesso administrativo">
               <div>
@@ -3451,7 +3451,7 @@ export default function App() {
         )}
 
         {activeNav === 'per' && (
-          <main data-testid="per-workspace" className="space-y-5">
+          <main data-testid="per-workspace" className="premium-per-workspace space-y-5">
             <section className="rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-[#12243a] to-[#101a2d] p-5 sm:p-6 space-y-4">
               <div>
                 <p className="text-[11px] font-extrabold uppercase tracking-[0.18em] text-emerald-300">Central de execução · Copiloto Financeiro</p>
