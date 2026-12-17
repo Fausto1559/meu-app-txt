@@ -17,6 +17,7 @@ describe('Asaas webhook processing lease duration', () => {
   });
 });
 
+import { createServer } from 'node:http';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockGetAdminSupabase, mockProcessAsaasEvent } = vi.hoisted(() => ({
@@ -380,6 +381,74 @@ describe('POST /api/webhook', () => {
     expect(res.body).toMatchObject({ ok: false, retryable: true });
   });
 
+});
+
+describe('POST /api/webhook over a real local HTTP socket', () => {
+  beforeEach(() => {
+    vi.stubEnv('ASAAS_WEBHOOK_TOKEN', '0123456789abcdef0123456789abcdef');
+    vi.stubEnv('SUPABASE_URL', 'https://eerqeimqzkgdpvutjfhm.supabase.co');
+    vi.stubEnv('SUPABASE_SECRET_KEY', 'sb_secret_test_only_not_a_real_key');
+    vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', '');
+    mockGetAdminSupabase.mockReset();
+    mockProcessAsaasEvent.mockReset();
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('receives a JSON POST over TCP, authenticates, persists and processes one Asaas event', async () => {
+    const { client, operations } = createWebhookDatabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+    mockProcessAsaasEvent.mockResolvedValue(undefined);
+
+    const server = createServer(async (request, response) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of request) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const raw = Buffer.concat(chunks).toString('utf8');
+      (request as any).body = raw ? JSON.parse(raw) : {};
+      const adapter: any = {
+        statusCode: 200,
+        setHeader(name: string, value: unknown) { response.setHeader(name, String(value)); },
+        status(code: number) { this.statusCode = code; return this; },
+        json(payload: unknown) {
+          response.statusCode = this.statusCode;
+          response.setHeader('content-type', 'application/json');
+          response.end(JSON.stringify(payload));
+          return this;
+        },
+      };
+      await handler(request as any, adapter);
+    });
+
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('HTTP test server did not bind a TCP port');
+      const response = await fetch('http://127.0.0.1:' + address.port + '/api/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'asaas-access-token': '0123456789abcdef0123456789abcdef',
+        },
+        body: JSON.stringify({
+          id: 'evt-real-http-socket',
+          event: 'PAYMENT_CREATED',
+          dateCreated: '2026-12-17T14:00:00.000Z',
+          payment: { id: 'pay-http-socket' },
+        }),
+      });
+      const body = await response.json();
+      expect(response.status).toBe(200);
+      expect(body).toMatchObject({
+        ok: true, received: true, duplicate: false, persisted: true,
+        processed: true, id: 'evt-real-http-socket',
+      });
+      expect(mockProcessAsaasEvent).toHaveBeenCalledOnce();
+      expect(mockProcessAsaasEvent).toHaveBeenCalledWith(expect.objectContaining({ id: 'evt-real-http-socket' }));
+      expect(operations.filter(item => item.operation === 'insert')).toHaveLength(1);
+      expect(operations.filter(item => item.operation === 'update')).toHaveLength(2);
+    } finally {
+      await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    }
+  });
 });
 
 describe('POST /api/webhook duplicate idempotency', () => {
