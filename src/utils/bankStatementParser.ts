@@ -43,15 +43,22 @@ function parseDate(value: string): string {
 function parseMoney(value: string): { amount:number; direction:BankStatementDirection } {
   let raw=value.trim().replace(/\s/g,'').replace(/R\$/gi,'').replace(/BRL/gi,'');
   if(!raw)throw new Error('Valor bancário ausente.');
-  // Reject scientific notation, alphabetic garbage and misplaced/repeated signs;
-  // stripping unsupported characters could turn `1e6` into the false amount 16.
-  if(/[^0-9.,+-]/.test(raw))throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
-  const signs=raw.match(/[+-]/g)||[];
-  if(signs.length>1||(signs.length===1&&!/^[+-]/.test(raw)))throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
+  // Accept accounting parentheses as a debit, but never strip arbitrary
+  // letters or scientific notation into a different monetary value.
   let negative=false;
-  if(/^\(.*\)$/.test(raw)){negative=true;raw=raw.slice(1,-1);}
-  if(raw.startsWith('-'))negative=!negative;
-  raw=raw.replace(/[+-]/g,'').replace(/[^0-9.,]/g,'');
+  const parenthesized=/^\(.*\)$/.test(raw);
+  if(/[()]/.test(raw)&&!parenthesized)throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
+  if(parenthesized){
+    negative=true;
+    raw=raw.slice(1,-1);
+    if(/^[+-]/.test(raw))throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
+  }else if(raw.startsWith('-')){
+    negative=true;
+    raw=raw.slice(1);
+  }else if(raw.startsWith('+')){
+    raw=raw.slice(1);
+  }
+  if(/[+-]/.test(raw)||/[^0-9.,]/.test(raw))throw new Error(`Valor bancário inválido: ${value.slice(0,30)}`);
   const comma=raw.lastIndexOf(','),dot=raw.lastIndexOf('.');
   if(comma>=0&&dot>=0){
     const decimal=comma>dot?',':'.';
