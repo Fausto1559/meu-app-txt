@@ -394,7 +394,17 @@ describe('App.tsx - 100% Cobertura Total', () => {
         return { ok: false, json: async () => ({ ok: false, error: 'validação temporariamente indisponível' }) };
       }
       if (url === '/api/billing/status') {
-        return { ok: false, json: async () => ({ ok: false, error: 'serviço de cobrança indisponível' }) };
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: {
+              accessStatus: 'trial',
+              trialStartedAt: new Date().toISOString(),
+              planName: null,
+            },
+          }),
+        };
       }
       return { ok: false, json: async () => ({ ok: false }) };
     }));
