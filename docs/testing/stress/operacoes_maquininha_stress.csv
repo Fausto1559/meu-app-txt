@@ -1,0 +1,5 @@
+Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido;Descrição
+01/12/2026;Stone;CARD-001;Débito;1;1.000,00;14,90;985,10;"Venda balcão; lote A"
+02/12/2026;PagSeguro;CARD-002;Crédito à vista;1;1.500.00;43.35;1,456.65;"Venda ""cliente B"""
+03/12/2026;Cielo;CARD-003;Crédito parcelado;3;2.000,00;67,80;1.932,20;Venda parcelada
+04/12/2026;Stone;CARD-004;Crédito parcelado;12;999,99;39,00;960,99;Parcelamento longo
