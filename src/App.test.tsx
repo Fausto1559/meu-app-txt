@@ -325,6 +325,58 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByRole('button', { name: /Auditar cliente, assinatura e cobranças \(somente leitura\)/i })).toBeInTheDocument();
   });
 
+  it('não exibe nem libera Conexões e Conciliação para usuário comum durante o teste grátis de 30 dias', async () => {
+    const customerId = '4b2a7c10-9d35-4f61-ae27-2e80a15c0001';
+    window.history.replaceState({}, '', '/?app=1');
+    localStorage.setItem(
+      `copiloto_lgpd_consent_v1:${customerId}`,
+      'TEST_ENV_AUTO_CONSENT',
+    );
+    mockSupabaseAuth.getSession.mockResolvedValueOnce({
+      data: {
+        session: {
+          access_token: 'customer-access-token',
+          user: { id: customerId, email: 'cliente@example.com' },
+        },
+      },
+      error: null,
+    });
+
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: false, json: async () => ({ ok: false, error: 'perfil sem privilégio administrativo' }) };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: {
+              accessStatus: 'trial',
+              trialStartedAt: new Date().toISOString(),
+              planName: null,
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+    expect(await screen.findByText('Vendas Hoje')).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.queryByRole('button', { name: /Conexões & Conciliação/i })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('open-webhooks-reconciliation')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', {
+        name: /Acesso rápido às conexões e conciliação Asaas/i,
+      })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', {
+        name: /Conexões e Conciliação Asaas · Homologação/i,
+      })).not.toBeInTheDocument();
+    });
+  });
+
   it('preserva o link direto para Conexões e Conciliação durante a validação do owner', async () => {
     window.history.replaceState({}, '', '/?tab=webhooks');
     render(<App />);
@@ -335,7 +387,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
   });
 
-  it('mantém os controles visíveis na rota direta mesmo quando billing e validação admin falham', async () => {
+  it('bloqueia a rota direta de Conexões e Conciliação quando a validação administrativa falha', async () => {
     window.history.replaceState({}, '', '/?tab=webhooks');
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       if (url === '/api/admin/me') {
@@ -349,14 +401,17 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    expect(await screen.findByRole('heading', {
-      name: /Conexões e Conciliação Asaas · Homologação/i,
-    })).toBeInTheDocument();
-    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeDisabled();
-    expect(await screen.findByRole('button', { name: /CONCILIAR COM ASAAS/i })).toBeDisabled();
-    expect(screen.queryByRole('button', {
-      name: /Auditar cliente, assinatura e cobranças \\(somente leitura\\)/i,
-    })).not.toBeInTheDocument();
+    expect(await screen.findByText('Vendas Hoje')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByRole('heading', {
+        name: /Conexões e Conciliação Asaas · Homologação/i,
+      })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Conexões & Conciliação/i })).not.toBeInTheDocument();
+      expect(screen.queryByTestId('open-webhooks-reconciliation')).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', {
+        name: /Acesso rápido às conexões e conciliação Asaas/i,
+      })).not.toBeInTheDocument();
+    });
   });
 
   beforeEach(() => {
