@@ -21,11 +21,12 @@ const {
   const machineUpsertError = { current: false };
   const holdCloudLoad = { current: false };
   const cloudLoadResolvers = { current: [] as Array<() => void> };
+  const session = {
+    access_token: 'test-access-token',
+    user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
+  };
   const initialSession = {
-    current: {
-      access_token: 'test-access-token',
-      user: { id: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', email: 'faustoefiscal@gmail.com' },
-    } as { access_token: string; user: { id: string; email: string } } | null,
+    current: session as { access_token: string; user: { id: string; email: string } } | null,
   };
   let authListener: ((event: string, session: { user: { id: string; email: string } } | null) => void) | null = null;
   const auth = {
