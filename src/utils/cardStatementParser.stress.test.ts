@@ -26,7 +26,7 @@ describe('EXTREME card-acquirer parser stress suite', () => {
     expect(() => parse(noReference)).toThrow(/NSU\/referência são obrigatórios/);
     const noMachine = fixture.replace('Stone;CARD-001;', ';CARD-001;');
     expect(() => parse(noMachine)).toThrow(/Maquininha e NSU\/referência são obrigatórios/);
-    const unknown = fixture.replace('Débito;1;1000,00','Voucher;1;1000,00');
+    const unknown = fixture.replace('Débito;1;1.000,00','Voucher;1;1000,00');
     expect(() => parse(unknown)).toThrow(/Forma de pagamento não reconhecida/);
   });
 
