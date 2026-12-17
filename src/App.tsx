@@ -232,10 +232,6 @@ export default function App() {
     );
   });
   // A URL jamais abre ou concede acesso a ferramentas administrativas.
-  const [isAdminPanelOpen, setIsAdminPanelOpen] = useState<boolean>(false);
-
-  // The Perfil → ADM WEBHOOK panel opens only on an explicit user click.
-  // This avoids an auto-open effect racing the toggle button and closing it.
 
   useEffect(() => {
     let mounted = true;
@@ -290,7 +286,6 @@ export default function App() {
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
       setAdminRole(null);
-      setIsAdminPanelOpen(false);
       setAdminValidationVersion((version) => version + 1);
 
       if (!session) {
@@ -360,7 +355,6 @@ export default function App() {
     let cancelled = false;
 
     const resetAdminNavigation = (includeWebhookTab = true) => {
-      setIsAdminPanelOpen(false);
       setActiveNav((current) => {
         const protectedTabs = includeWebhookTab
           ? ['escala', 'relatorios-saas', 'webhooks']
@@ -376,9 +370,7 @@ export default function App() {
 
       if (!authUserId) {
         const requestedWebhookView = new URLSearchParams(window.location.search).get('tab') === 'webhooks';
-        if (requestedWebhookView) {
-          setIsAdminPanelOpen(false);
-        } else {
+        if (!requestedWebhookView) {
           resetAdminNavigation();
         }
         return;
@@ -902,7 +894,6 @@ export default function App() {
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
       setAdminRole(null);
-      setIsAdminPanelOpen(false);
       setCloudReadyUserId(null);
 
       // Logout sempre retorna à entrada pública, removendo a intenção ?app=1
@@ -3852,37 +3843,7 @@ export default function App() {
                 </>
               )}
               {/* v8 ignore stop */}
-              {authUserId && (
-                <button
-                  type="button"
-                  aria-label="Acessar Versão Administrador (Webhooks SaaS)"
-                  aria-expanded={isAdminPanelOpen}
-                  title="Perfil · ADM WEBHOOK"
-                  onClick={() => setIsAdminPanelOpen((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-extrabold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 rounded-lg border border-amber-500/40 cursor-pointer"
-                >
-                  <ShieldCheck className="w-4 h-4" />
-                  {isAdminPanelOpen ? 'OCULTAR ADM WEBHOOK' : 'ADM WEBHOOK'}
-                </button>
-              )}
             </div>
-
-            {/* v8 ignore start */}
-            {isAdminPanelOpen &&
-              authUserId && (
-                <div className="pt-4 border-t border-[#1e2d4a]">
-                  <React.Suspense fallback={<div role="status" className="p-3 text-xs text-slate-400">Carregando painel de webhooks…</div>}>
-                    <WebhookSaasPanel
-                      adminRole={adminRole}
-                      showBillingControls
-                      todayISO={todayISO}
-                      onAddRecord={handleAddRecord}
-                      onNotify={showNotification}
-                    />
-                  </React.Suspense>
-                </div>
-              )}
-            {/* v8 ignore stop */}
           </div>
         )}
 
