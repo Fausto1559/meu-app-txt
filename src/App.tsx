@@ -415,7 +415,8 @@ export default function App() {
           setAdminRole(validAdmin ? payload.admin.role : null);
 
           if (!validAdmin) {
-            resetAdminNavigation(false);
+            // Fail closed: a regular account cannot retain a direct ?tab=webhooks route.
+            resetAdminNavigation();
           } else if (!validOwner) {
             // Preserve the requested diagnostic screen; every action is still authorized server-side.
             resetAdminNavigation(false);
@@ -426,7 +427,7 @@ export default function App() {
           setIsAdminAuthorized(false);
           setIsAdminOwner(false);
           setAdminRole(null);
-          resetAdminNavigation(false);
+          resetAdminNavigation();
         }
       }
     };
@@ -2692,10 +2693,14 @@ export default function App() {
               { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
               { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
               { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
-              ...(authUserId
+              ...(isAdminAuthorized
                 ? [
                     ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
-                    { id: 'webhooks', label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação', icon: Webhook },
+                    {
+                      id: 'webhooks',
+                      label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação (Equipe)',
+                      icon: Webhook,
+                    },
                   ]
                 : []),
               { id: 'perfil', label: 'Perfil', icon: User },
@@ -2741,7 +2746,7 @@ export default function App() {
           </div>
         </header>
 
-        {authUserId && activeNav !== 'webhooks' && (
+        {isAdminAuthorized && activeNav !== 'webhooks' && (
           <section
             aria-label="Acesso rápido às conexões e conciliação Asaas"
             className="no-print flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl border-2 border-amber-400/70 bg-amber-500/10 px-5 py-4 shadow-lg shadow-amber-950/20"
@@ -3587,7 +3592,7 @@ export default function App() {
         )}
         {/* v8 ignore stop */}
 
-        {activeNav === 'webhooks' && authUserId && (
+        {activeNav === 'webhooks' && authUserId && isAdminAuthorized && (
           <div className="space-y-4">
             <section className="rounded-xl border border-amber-500/30 bg-[#111a2e] px-4 py-3">
               <h2 className="text-sm font-extrabold text-white">Conexões e Conciliação Asaas · Homologação</h2>
@@ -3597,14 +3602,14 @@ export default function App() {
               </p>
               {!isAdminOwner && (
                 <p role="status" className="mt-2 text-xs text-amber-200">
-                  A validação administrativa ainda não foi confirmada pelo servidor. Os controles permanecem visíveis; cada operação será autorizada novamente pelo backend.
+                  Seu perfil tem acesso administrativo de equipe. Operações exclusivas do owner permanecem bloqueadas.
                 </p>
               )}
             </section>
             <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando conexões e conciliação…</div>}>
               <WebhookSaasPanel
                 adminRole={adminRole}
-                showBillingControls
+                showBillingControls={isAdminOwner}
                 todayISO={todayISO}
                 onAddRecord={handleAddRecord}
                 onNotify={showNotification}
