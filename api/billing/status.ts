@@ -190,6 +190,33 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 503, 'A solicitação foi registrada, mas a exclusão não foi concluída. Procure o suporte oficial.');
         }
 
+        // Admin audit rows are retained, but their resource_id can contain the
+        // deleted user's Auth UUID. Null only exact direct matches; keep the event
+        // itself so the security audit trail is preserved without this link.
+        let anonymizedAdminAuditRows = 0;
+        let adminAuditScrubError: string | null = null;
+        try {
+          const { data: scrubbedRows, error: scrubError } = await supabase
+            .from('admin_audit_logs')
+            .update({ resource_id: null })
+            .eq('resource_id', user.id)
+            .select('id');
+          if (scrubError) {
+            adminAuditScrubError = scrubError.message || 'Falha ao remover referências diretas dos logs administrativos.';
+          } else {
+            anonymizedAdminAuditRows = Array.isArray(scrubbedRows) ? scrubbedRows.length : 0;
+            const { data: remainingReferences, error: verifyError } = await supabase
+              .from('admin_audit_logs')
+              .select('id')
+              .eq('resource_id', user.id);
+            if (verifyError || !Array.isArray(remainingReferences) || remainingReferences.length > 0) {
+              adminAuditScrubError = verifyError?.message || 'Ainda existem referências diretas nos logs administrativos.';
+            }
+          }
+        } catch (error) {
+          adminAuditScrubError = error instanceof Error ? error.message : 'Falha ao anonimizar referências de auditoria.';
+        }
+
         // Deleting Auth removes evidence metadata by cascade, but not Storage objects.
         // Merge the pre-delete inventory with a post-delete scan, remove all paths,
         // and verify that the account folder is empty.
@@ -215,12 +242,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.error('Falha ao remover ou verificar comprovantes após exclusão:', error instanceof Error ? error.message : 'erro desconhecido');
           return res.status(202).json({
             ok: true,
+            accountDeleted: true,
             completed: false,
             cleanupPending: true,
             deletedEvidenceFiles,
             message: 'A conta de acesso foi excluída, mas a limpeza dos arquivos privados precisa de revisão operacional.',
           });
         }
+
+        if (anonymizedAdminAuditRows > 0) retainedCategories.push('admin_audit_history_anonymized');
+        if (adminAuditScrubError) retainedCategories.push('admin_audit_log_references_pending');
 
         const completedAt = new Date().toISOString();
         const deletionCompleted = retainedCategories.length === 0;
@@ -232,11 +263,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             reviewed_at: completedAt,
             retained_categories: retainedCategories,
             retention_reason: deletionCompleted
-              ? 'Dados operacionais da conta e arquivos privados removidos; nenhuma categoria de cobrança/contrato foi encontrada para retenção neste registro.'
-              : 'Registros de cobrança e/ou evidência contratual foram preservados sem vínculo user_id. A necessidade, base legal específica e prazo de retenção de cada campo ainda exigem aprovação formal; não declarar anonimização completa.',
+              ? 'Dados operacionais da conta e arquivos privados removidos; nenhuma categoria de cobrança, contrato ou auditoria foi encontrada para retenção neste registro.'
+              : 'Registros mínimos de cobrança, contrato e/ou trilha administrativa foram preservados. Referências diretas ao UUID do titular nos logs administrativos são removidas; ainda é necessária revisão formal da base legal, finalidade e prazo de cada categoria. Não declarar anonimização completa dos dados do provedor.',
             operator_note: deletionCompleted
               ? null
-              : 'Conta Auth e arquivos privados excluídos. Revisar necessidade, prazo e base legal dos registros preservados antes de marcar a solicitação como concluída.',
+              : adminAuditScrubError
+                ? 'A conta foi removida, mas a limpeza das referências diretas de auditoria não foi confirmada; revisar antes de encerrar a solicitação.'
+                : 'Conta Auth e arquivos privados excluídos. Revisar necessidade, prazo e base legal dos registros preservados antes de marcar a solicitação como concluída.',
           })
           .eq('id', request.id);
 
@@ -253,8 +286,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         return res.status(deletionCompleted ? 200 : 202).json({
           ok: true,
+          accountDeleted: true,
           completed: deletionCompleted,
           reviewRequired: !deletionCompleted,
+          adminAuditReferencesAnonymized: anonymizedAdminAuditRows,
           deletedEvidenceFiles,
           retainedCategories,
           message: deletionCompleted
