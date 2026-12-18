@@ -350,6 +350,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           completed: deletionCompleted,
           reviewRequired: !deletionCompleted,
           adminAuditReferencesAnonymized: anonymizedAdminAuditRows,
+          subscriptionMetadataReferencesAnonymized: anonymizedSubscriptionMetadataRows,
           deletedEvidenceFiles,
           retainedCategories,
           message: deletionCompleted
