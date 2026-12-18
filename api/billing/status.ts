@@ -116,7 +116,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           'canceled',
           'refunded',
           'partially_refunded',
-          'chargeback',
           'failed',
         ]);
         const openPayment = (paymentsResult.data || []).find((item: {status?: string}) =>
