@@ -80,20 +80,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 400, 'Para confirmar, informe exatamente EXCLUIR MINHA CONTA.');
         }
 
-        const { data: subscriptions, error: subscriptionError } = await supabase
-          .from('subscriptions')
-          .select('id,status,provider_subscription_id')
-          .eq('user_id', user.id);
-        if (subscriptionError) {
-          console.error('Falha ao verificar assinaturas antes da exclusão:', subscriptionError.message);
-          return jsonError(res, 503, 'Não foi possível verificar cobranças recorrentes.');
+        const [subscriptionsResult, paymentsResult] = await Promise.all([
+          supabase
+            .from('subscriptions')
+            .select('id,status,provider_subscription_id')
+            .eq('user_id', user.id),
+          supabase
+            .from('payments')
+            .select('id,status,provider_payment_id,subscription_id')
+            .eq('user_id', user.id),
+        ]);
+        if (subscriptionsResult.error || paymentsResult.error) {
+          console.error('Falha ao verificar pendências financeiras antes da exclusão:', {
+            subscriptions: subscriptionsResult.error?.message || null,
+            payments: paymentsResult.error?.message || null,
+          });
+          return jsonError(res, 503, 'Não foi possível verificar todas as cobranças vinculadas. Nenhum dado foi apagado.');
         }
-        const openSubscription = (subscriptions || []).find((item: {status?: string; provider_subscription_id?: string | null}) =>
-          Boolean(item.provider_subscription_id) &&
+
+        // Also block unresolved reservations without a provider ID: a previous
+        // checkout may have reached Asaas even when local reconciliation is pending.
+        const openSubscription = (subscriptionsResult.data || []).find((item: {status?: string}) =>
           ['active','pending','past_due','overdue','awaiting_payment'].includes(String(item.status || '').toLowerCase())
         );
         if (openSubscription) {
-          return jsonError(res, 409, 'Existe uma assinatura ou cobrança recorrente vinculada. Cancele-a primeiro em Perfil > Minha assinatura e aguarde a confirmação do provedor. Nenhuma informação foi apagada.');
+          return jsonError(res, 409, 'Existe uma assinatura recorrente ativa ou em processamento, inclusive uma contratação ainda sem conciliação com o Asaas. Cancele ou concilie em Perfil > Minha assinatura antes de excluir a conta. Nenhuma informação foi apagada.');
+        }
+
+        // One-off Pix and boleto charges can remain payable after account access
+        // is removed. Keep the account intact until these invoices are settled
+        // or their cancellation has been confirmed by the provider.
+        const openPayment = (paymentsResult.data || []).find((item: {status?: string}) =>
+          ['pending','overdue'].includes(String(item.status || '').toLowerCase())
+        );
+        if (openPayment) {
+          return jsonError(res, 409, 'Existe uma cobrança avulsa pendente ou vencida vinculada a esta conta. Regularize-a ou solicite seu cancelamento ao suporte antes de excluir a conta. Nenhuma informação foi apagada.');
         }
 
         const { data: request, error: requestError } = await supabase
