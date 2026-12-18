@@ -28,6 +28,8 @@ type DeletionTestOptions = {
 function createSupabaseMock(options: DeletionTestOptions = {}) {
   const operations: Array<Record<string, unknown>> = [];
   let requestCounter = 0;
+  let evidenceRows = [...(options.evidenceFiles ?? [])];
+  const storageFiles = [...(options.storageFiles ?? [])];
 
   const supabase = {
     auth: {
