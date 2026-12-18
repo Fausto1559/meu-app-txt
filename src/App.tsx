@@ -3862,7 +3862,7 @@ export default function App() {
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => setIsDeletionConfirmOpen(false)} disabled={isSubmittingDeletionRequest} className="rounded-lg border border-[#2b3b59] px-4 py-2 text-xs font-semibold text-slate-200">Cancelar</button>
                     <input aria-label="Confirmação de exclusão" value={deletionConfirmationText} onChange={(event) => setDeletionConfirmationText(event.target.value)} placeholder="Digite EXCLUIR MINHA CONTA" className="min-w-[240px] rounded-lg border border-rose-500/40 bg-[#111a2e] px-3 py-2 text-xs text-white" />
-                    <button type="button" onClick={() => { void handleRequestAccountDeletion(); }} disabled={isSubmittingDeletionRequest || deletionConfirmationText !== 'EXCLUIR MINHA CONTA'} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isSubmittingDeletionRequest ? 'Registrando…' : 'Confirmar solicitação'}</button>
+                    <button type="button" onClick={() => { void handleRequestAccountDeletion(); }} disabled={isSubmittingDeletionRequest || deletionConfirmationText !== 'EXCLUIR MINHA CONTA'} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isSubmittingDeletionRequest ? 'Excluindo…' : 'Confirmar exclusão da conta'}</button>
                   </div>
                 </div>
               )}
