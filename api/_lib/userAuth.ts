@@ -58,5 +58,7 @@ export async function getAuthenticatedUser(req: Pick<VercelRequest, 'headers'>) 
 
   if (!result.data.user?.id) return null;
   await enforceUserApiRateLimit(supabase, result.data.user.id);
-  return { supabase, user: result.data.user };
+  // Keep the verified bearer JWT available for high-sensitivity operations
+  // that must revoke every refresh-token session before changing Auth state.
+  return { supabase, user: result.data.user, accessToken: match[1] };
 }
