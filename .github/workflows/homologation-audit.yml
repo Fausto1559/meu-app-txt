@@ -650,5 +650,15 @@ jobs:
       - name: Run complete automated test suite
         run: npm test -- --run
 
+      - name: Install isolated Playwright browser for homologation audit
+        run: |
+          npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps chromium
+
+      - name: Run public landing, login and webhook browser audit
+        env:
+          HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
+        run: node tests/e2e/homologation-browser-audit.mjs
+
       - name: Build application
         run: npm run build
