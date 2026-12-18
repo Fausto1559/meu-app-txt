@@ -234,7 +234,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .update({
               status: 'under_review',
               reviewed_at: new Date().toISOString(),
-              retained_categories: ['private_storage_evidence'],
+              retained_categories: [...new Set([
+                ...retainedCategories,
+                ...(anonymizedAdminAuditRows > 0 ? ['admin_audit_history_anonymized'] : []),
+                ...(adminAuditScrubError ? ['admin_audit_log_references_pending'] : []),
+                'private_storage_evidence',
+              ])],
               operator_note: 'A conta Auth foi excluída, mas a remoção/verificação dos objetos privados falhou. Remediação operacional é necessária.',
               retention_reason: 'Limpeza técnica de comprovantes privados incompleta; não é retenção autorizada.',
             })
@@ -277,6 +282,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           console.error('Conta excluída, mas atualização do registro da solicitação falhou:', completionError.message);
           return res.status(202).json({
             ok: true,
+            accountDeleted: true,
             completed: false,
             cleanupPending: true,
             deletedEvidenceFiles,
