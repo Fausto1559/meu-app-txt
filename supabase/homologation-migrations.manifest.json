@@ -213,6 +213,11 @@
       "version": "20261218165806",
       "name": "deny_client_access_to_privacy_deletion_requests",
       "filename": "20261218165806_deny_client_access_to_privacy_deletion_requests.sql"
+    },
+    {
+      "version": "20261218200719",
+      "name": "restrict_service_role_privileges_on_privacy_deletion_requests",
+      "filename": "20261218200719_restrict_service_role_privileges_on_privacy_deletion_requests.sql"
     }
   ]
 }
