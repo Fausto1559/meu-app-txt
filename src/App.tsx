@@ -914,14 +914,14 @@ export default function App() {
       if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || 'Não foi possível registrar a solicitação.');
       setIsDeletionConfirmOpen(false);
       setDeletionConfirmationText('');
-      if (payload.completed === true) {
+      if (payload.accountDeleted === true || payload.completed === true) {
         const localKeys = [STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_TRIAL_START, STORAGE_KEY_ACTIVE_PLAN, LEGACY_LGPD_CONSENT_STORAGE_KEY, LGPD_FORCE_REVIEW_STORAGE_KEY];
         for (const key of localKeys) { try { window.localStorage.removeItem(key); } catch { /* storage may be disabled */ } }
         if (authUserId) { try { window.localStorage.removeItem(getUserLgpdConsentStorageKey(authUserId)); } catch { /* storage may be disabled */ } }
         try { window.sessionStorage.clear(); } catch { /* storage may be disabled */ }
-        // The server has already revoked all refresh-token sessions globally.
-        // Clear this browser's local session even if the cleanup request fails.
-        try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* server-side global revocation already completed */ }
+        // The server has already deleted the Auth user and attempted global refresh-session revocation.
+        // Always clear this browser locally even when financial retention or Storage cleanup needs review.
+        try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* server-side deletion already completed */ }
         setUserEmail(null);
         setAuthUserId(null);
         setCloudReadyUserId(null);
@@ -930,9 +930,16 @@ export default function App() {
         setShowPublicLandingPage(true);
         setForceLoginScreen(false);
         window.history.replaceState(window.history.state, '', '/');
-        setDeletionRequestMessage('Conta excluída. Registros mínimos legalmente necessários podem permanecer sem vínculo pessoal.');
+
+        if (payload.cleanupPending === true) {
+          setDeletionRequestMessage('Conta excluída. A remoção dos arquivos privados ou o registro da solicitação ainda exige revisão operacional.');
+        } else if (payload.reviewRequired === true) {
+          setDeletionRequestMessage('Conta excluída e arquivos privados removidos. Registros mínimos de cobrança, contrato ou auditoria permanecem em revisão de base legal e prazo de retenção.');
+        } else {
+          setDeletionRequestMessage('Conta excluída e arquivos privados removidos. Eventuais evidências financeiras preservadas permanecem sem vínculo direto e sujeitas às regras de retenção aplicáveis.');
+        }
       } else {
-        setDeletionRequestMessage('Solicitação registrada. Nenhum dado foi apagado nesta etapa.');
+        setDeletionRequestMessage('Solicitação registrada, mas a conta ainda não foi excluída. Nenhum dado foi apagado.');
       }
     } catch (error) {
       setDeletionRequestError(error instanceof Error ? error.message : 'Falha ao concluir a exclusão da conta.');
