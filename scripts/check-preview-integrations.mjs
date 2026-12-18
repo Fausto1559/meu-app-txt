@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { isValidSupabasePublicKey } from './supabasePublicKey.mjs';
 
 const TARGET_BRANCH = 'homologacao/p127-per-experiencia-2026-12-15';
 const EXPECTED_SUPABASE_REF = 'eerqeimqzkgdpvutjfhm';
