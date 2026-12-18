@@ -293,7 +293,7 @@ describe('POST /api/billing/status — account deletion', () => {
       operation: 'update',
       payload: expect.objectContaining({
         status: 'completed',
-        retention_reason: expect.stringContaining('Registros mínimos'),
+        retention_reason: expect.stringContaining('Identificadores do provedor'),
       }),
     }));
   });
