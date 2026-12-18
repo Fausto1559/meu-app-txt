@@ -210,9 +210,9 @@
       "filename": "20261218164824_account_deletion_requests_and_preserve_minimal_billing_evidence.sql"
     },
     {
-      "version": "20261218170210",
+      "version": "20261218165806",
       "name": "deny_client_access_to_privacy_deletion_requests",
-      "filename": "20261218170210_deny_client_access_to_privacy_deletion_requests.sql"
+      "filename": "20261218165806_deny_client_access_to_privacy_deletion_requests.sql"
     }
   ]
 }
