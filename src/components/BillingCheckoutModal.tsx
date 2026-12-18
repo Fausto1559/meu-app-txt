@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabaseClient';
 import { PRIVACY_VERSION, TERMS_VERSION, type LegalSupplierProfile } from '../legal/contract';
 
@@ -27,6 +27,9 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
   const [cpfCnpj, setCpfCnpj] = useState('');
   const [billingType, setBillingType] = useState<'PIX' | 'BOLETO'>('PIX');
   const [contractAccepted, setContractAccepted] = useState(false);
+  const [firstChargeDate, setFirstChargeDate] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(true);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{
@@ -36,11 +39,41 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
     message: string;
   } | null>(null);
 
+  useEffect(() => {
+    let cancelled = false;
+    const loadPreview = async () => {
+      setPreviewLoading(true);
+      setPreviewError(null);
+      setFirstChargeDate(null);
+      try {
+        const { data, error: sessionError } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (sessionError || !token) throw new Error('Sua sessão expirou. Entre novamente.');
+        const response = await fetch('/api/billing/checkout-preview', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.ok !== true || typeof payload.firstChargeDate !== 'string') {
+          throw new Error(payload?.error || 'Não foi possível calcular a primeira data de cobrança.');
+        }
+        if (!cancelled) setFirstChargeDate(payload.firstChargeDate);
+      } catch (err) {
+        if (!cancelled) setPreviewError(err instanceof Error ? err.message : 'Falha ao calcular a primeira cobrança.');
+      } finally {
+        if (!cancelled) setPreviewLoading(false);
+      }
+    };
+    if (planKey) void loadPreview();
+    return () => { cancelled = true; };
+  }, [planKey]);
+
   if (!planKey) return null;
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!legalSupplierProfile || !contractAccepted) return;
+    if (!legalSupplierProfile || !contractAccepted || !firstChargeDate || previewLoading || previewError) return;
     setLoading(true);
     setError(null);
 
@@ -55,7 +88,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ planKey, customerName, cpfCnpj, billingType, acceptedContract: contractAccepted, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
+        body: JSON.stringify({ planKey, customerName, cpfCnpj, billingType, acceptedContract: contractAccepted, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, expectedFirstChargeDate: firstChargeDate }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) {
@@ -121,6 +154,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
             </fieldset>
             <section className="rounded-lg border border-[#2b3b59] bg-[#0b1120] p-3 space-y-2">
               <h3 className="text-xs font-bold text-white">Resumo da contratação</h3>
+              {previewLoading ? <p role="status" className="text-[11px] text-slate-300">Calculando a primeira data de cobrança…</p> : previewError ? <p role="alert" className="text-[11px] text-rose-300">{previewError}</p> : firstChargeDate ? <p className="text-[11px] font-semibold text-amber-200">Primeira cobrança prevista: {new Date(firstChargeDate + 'T12:00:00').toLocaleDateString('pt-BR')}. Confira esta data antes de aceitar.</p> : null}
               <p className="text-[11px] leading-relaxed text-slate-300">Plano: {PLAN_LABELS[planKey]}. A assinatura tem renovação mensal pela forma de pagamento selecionada. O período gratuito é de até 30 dias contados da criação da conta; a primeira cobrança é programada após esse período, se ainda vigente. O acesso pago depende da confirmação do pagamento pelo Asaas.</p>
               <p className="text-[11px] leading-relaxed text-slate-300">Você poderá solicitar o cancelamento da recorrência na área Perfil. O pedido será enviado ao Asaas para interromper cobranças futuras; seus lançamentos financeiros não serão apagados.</p>
             </section>
@@ -131,7 +165,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
             {error && <p role="alert" className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">{error}</p>}
             <div className="flex gap-2">
               <button type="button" onClick={onClose} disabled={loading} className="flex-1 rounded-xl bg-[#24334a] py-3 text-sm font-semibold text-slate-200">Voltar</button>
-              <button type="submit" disabled={loading || !contractAccepted || !legalSupplierProfile} className="flex-1 rounded-xl bg-amber-500 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60">{loading ? 'Enviando…' : 'Criar assinatura'}</button>
+              <button type="submit" disabled={loading || !contractAccepted || !legalSupplierProfile || !firstChargeDate || previewLoading || Boolean(previewError)} className="flex-1 rounded-xl bg-amber-500 py-3 text-sm font-extrabold text-slate-950 disabled:opacity-60">{loading ? 'Enviando…' : 'Criar assinatura'}</button>
             </div>
           </form>
         )}
