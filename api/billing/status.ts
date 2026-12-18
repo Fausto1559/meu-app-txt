@@ -100,8 +100,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // Also block unresolved reservations without a provider ID: a previous
         // checkout may have reached Asaas even when local reconciliation is pending.
+        const terminalSubscriptionStatuses = new Set(['canceled', 'expired']);
         const openSubscription = (subscriptionsResult.data || []).find((item: {status?: string}) =>
-          ['active','pending','past_due','overdue','awaiting_payment'].includes(String(item.status || '').toLowerCase())
+          !terminalSubscriptionStatuses.has(String(item.status || '').trim().toLowerCase())
         );
         if (openSubscription) {
           return jsonError(res, 409, 'Existe uma assinatura recorrente ativa ou em processamento, inclusive uma contratação ainda sem conciliação com o Asaas. Cancele ou concilie em Perfil > Minha assinatura antes de excluir a conta. Nenhuma informação foi apagada.');
@@ -110,8 +111,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // One-off Pix and boleto charges can remain payable after account access
         // is removed. Keep the account intact until these invoices are settled
         // or their cancellation has been confirmed by the provider.
+        const terminalPaymentStatuses = new Set([
+          'received',
+          'canceled',
+          'refunded',
+          'partially_refunded',
+          'chargeback',
+          'failed',
+        ]);
         const openPayment = (paymentsResult.data || []).find((item: {status?: string}) =>
-          ['pending','overdue'].includes(String(item.status || '').toLowerCase())
+          !terminalPaymentStatuses.has(String(item.status || '').trim().toLowerCase())
         );
         if (openPayment) {
           return jsonError(res, 409, 'Existe uma cobrança avulsa pendente ou vencida vinculada a esta conta. Regularize-a ou solicite seu cancelamento ao suporte antes de excluir a conta. Nenhuma informação foi apagada.');
