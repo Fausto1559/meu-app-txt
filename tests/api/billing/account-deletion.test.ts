@@ -26,6 +26,7 @@ type DeletionTestOptions = {
   adminAuditRows?: Array<{ id: string; resource_id: string | null }>;
   adminAuditScrubError?: unknown;
   adminAuditVerifyError?: unknown;
+  subscriptionMetadataScrubError?: unknown;
 };
 
 function createSupabaseMock(options: DeletionTestOptions = {}) {
@@ -34,6 +35,10 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
   let evidenceRows = [...(options.evidenceFiles ?? [])];
   const storageFiles = [...(options.storageFiles ?? [])];
   const adminAuditRows = (options.adminAuditRows ?? []).map((row) => ({ ...row }));
+  const subscriptionRows = (options.subscriptions ?? []).map((row) => ({
+    ...row,
+    metadata: row.metadata && typeof row.metadata === 'object' ? { ...(row.metadata as Record<string, unknown>) } : row.metadata,
+  }));
 
   const supabase = {
     auth: {
@@ -116,7 +121,27 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
           operations.push({ table, operation, payload, filters: [...filters] });
           let result: unknown;
           if (table === 'subscriptions' && operation === 'select') {
-            result = { data: options.subscriptions ?? [], error: options.subscriptionError ?? null };
+            const externalReferenceFilter = filters.find(([column]) => column === 'metadata->>externalReference')?.[1];
+            const rows = externalReferenceFilter === undefined
+              ? subscriptionRows
+              : subscriptionRows.filter((row) =>
+                  (row.metadata as Record<string, unknown> | undefined)?.externalReference === externalReferenceFilter
+                );
+            result = {
+              data: rows,
+              error: externalReferenceFilter === undefined
+                ? options.subscriptionError ?? null
+                : null,
+            };
+          } else if (table === 'subscriptions' && operation === 'update') {
+            if (options.subscriptionMetadataScrubError) {
+              result = { data: null, error: options.subscriptionMetadataScrubError };
+            } else {
+              const idFilter = filters.find(([column]) => column === 'id')?.[1];
+              const matched = subscriptionRows.filter((row) => row.id === idFilter);
+              for (const row of matched) row.metadata = payload?.metadata;
+              result = { data: matched.map(({ id }) => ({ id })), error: null };
+            }
           } else if (table === 'payments' && operation === 'select') {
             result = { data: options.payments ?? [], error: options.paymentError ?? null };
           } else if (table === 'contract_acceptances' && operation === 'select') {
@@ -154,7 +179,7 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
     },
   };
 
-  return { supabase, operations };
+  return { supabase, operations, subscriptionRows };
 }
 
 function createRequest(confirmation = 'EXCLUIR MINHA CONTA') {
@@ -547,6 +572,85 @@ describe('POST /api/billing/status — account deletion', () => {
       table: 'privacy_deletion_requests',
       operation: 'update',
       payload: expect.objectContaining({ status: 'under_review', retained_categories: ['admin_audit_log_references_pending'] }),
+    }));
+  });
+
+  it('removes only the exact Auth UUID from subscription externalReference and preserves reconciliation metadata', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const { supabase, operations, subscriptionRows } = createSupabaseMock({
+      subscriptions: [{
+        id: 'sub-canceled-1',
+        status: 'canceled',
+        metadata: {
+          externalReference: userId,
+          asaasEventId: 'evt-preserve-1',
+          checkoutResult: 'reconciled',
+        },
+      }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: userId },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.body).toMatchObject({
+      ok: true,
+      accountDeleted: true,
+      completed: false,
+      subscriptionMetadataReferencesAnonymized: 1,
+      retainedCategories: ['billing_subscriptions', 'subscription_external_reference_anonymized'],
+    });
+    expect(subscriptionRows[0].metadata).toEqual({
+      asaasEventId: 'evt-preserve-1',
+      checkoutResult: 'reconciled',
+    });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'subscriptions',
+      operation: 'update',
+      payload: { metadata: { asaasEventId: 'evt-preserve-1', checkoutResult: 'reconciled' } },
+      filters: [['id', 'sub-canceled-1']],
+    }));
+  });
+
+  it('keeps subscription metadata references under review when the targeted update fails', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const { supabase, operations } = createSupabaseMock({
+      subscriptions: [{
+        id: 'sub-canceled-2',
+        status: 'canceled',
+        metadata: { externalReference: userId, asaasEventId: 'evt-preserve-2' },
+      }],
+      subscriptionMetadataScrubError: { message: 'metadata update denied' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: userId },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.body).toMatchObject({
+      ok: true,
+      accountDeleted: true,
+      completed: false,
+      reviewRequired: true,
+      retainedCategories: ['billing_subscriptions', 'subscription_metadata_references_pending'],
+    });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({
+        status: 'under_review',
+        retained_categories: ['billing_subscriptions', 'subscription_metadata_references_pending'],
+      }),
     }));
   });
 
