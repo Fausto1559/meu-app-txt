@@ -1,8 +1,8 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-17",
-  "note": "CI allowlist for the isolated P127 homologation project only. It verifies the checked-in migrations and does not execute SQL. Production remains outside this runner.",
+  "verifiedAgainstDatabaseOn": "2026-12-18",
+  "note": "CI allowlist for isolated P127 homologation project only. Includes the account-deletion and privacy-request migrations applied to Supabase project eerqeimqzkgdpvutjfhm. Does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -203,6 +203,16 @@
       "version": "20261216184050",
       "name": "harden_financial_record_sync_boundary",
       "filename": "20261216184050_harden_financial_record_sync_boundary.sql"
+    },
+    {
+      "version": "20261218164824",
+      "name": "account_deletion_requests_and_preserve_minimal_billing_evidence",
+      "filename": "20261218164824_account_deletion_requests_and_preserve_minimal_billing_evidence.sql"
+    },
+    {
+      "version": "20261218170210",
+      "name": "deny_client_access_to_privacy_deletion_requests",
+      "filename": "20261218170210_deny_client_access_to_privacy_deletion_requests.sql"
     }
   ]
 }
