@@ -189,6 +189,10 @@ export default function App() {
   const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState<boolean>(false);
   const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
   const [subscriptionCancellationError, setSubscriptionCancellationError] = useState<string | null>(null);
+  const [isDeletionConfirmOpen, setIsDeletionConfirmOpen] = useState(false);
+  const [isSubmittingDeletionRequest, setIsSubmittingDeletionRequest] = useState(false);
+  const [deletionRequestMessage, setDeletionRequestMessage] = useState<string | null>(null);
+  const [deletionRequestError, setDeletionRequestError] = useState<string | null>(null);
   const activeAuthUserIdRef = useRef<string | null>(null);
   const authCooldownActive =
     authCooldownEmail === loginEmail.trim().toLowerCase() && authCooldownSeconds > 0;
@@ -889,6 +893,32 @@ export default function App() {
       setAuthError(error instanceof Error ? error.message : 'Não foi possível enviar o link de acesso.');
     } finally {
       setIsAuthBusy(false);
+    }
+  };
+
+  const handleRequestAccountDeletion = async () => {
+    setIsSubmittingDeletionRequest(true);
+    setDeletionRequestError(null);
+    setDeletionRequestMessage(null);
+    try {
+      const { data, error: sessionError } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (sessionError || !token) throw new Error('Sua sessão expirou. Entre novamente.');
+      const response = await fetch('/api/billing/status', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ action: 'privacy_request_deletion', confirmation: 'SOLICITAR EXCLUSAO' }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || 'Não foi possível registrar a solicitação.');
+      setDeletionRequestMessage(payload.alreadyRequested
+        ? 'Já existe uma solicitação de exclusão em análise.'
+        : 'Solicitação registrada. A equipe verificará obrigações legais e contratuais antes de concluir a exclusão. Seus dados não foram apagados nesta etapa.');
+      setIsDeletionConfirmOpen(false);
+    } catch (error) {
+      setDeletionRequestError(error instanceof Error ? error.message : 'Falha ao registrar solicitação.');
+    } finally {
+      setIsSubmittingDeletionRequest(false);
     }
   };
 
@@ -3797,6 +3827,26 @@ export default function App() {
                 </div>
               </div>
             )}
+
+            <section aria-label="Privacidade e exclusão da conta" className="rounded-xl border border-rose-500/30 bg-[#0b1120] p-4 space-y-3">
+              <h3 className="font-bold text-white">Privacidade e exclusão da conta</h3>
+              <p className="text-xs text-slate-300">Você pode solicitar o encerramento da conta e a exclusão dos dados pessoais. Registros financeiros, fiscais, contratuais e de auditoria poderão ser preservados ou anonimizados quando houver obrigação legal ou necessidade de exercício regular de direitos. A solicitação não apaga os dados imediatamente.</p>
+              {deletionRequestMessage && <p role="status" className="text-xs text-emerald-300">{deletionRequestMessage}</p>}
+              {deletionRequestError && <p role="alert" className="text-xs text-rose-300">{deletionRequestError}</p>}
+              <button type="button" onClick={() => { setDeletionRequestError(null); setIsDeletionConfirmOpen(true); }} className="rounded-lg border border-rose-500/50 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20">
+                Solicitar exclusão da conta
+              </button>
+              {isDeletionConfirmOpen && (
+                <div role="dialog" aria-modal="true" aria-labelledby="deletion-confirm-title" className="rounded-lg border border-rose-500/40 p-4 space-y-3">
+                  <h4 id="deletion-confirm-title" className="font-bold text-white">Confirmar solicitação de exclusão?</h4>
+                  <p className="text-xs text-slate-300">A solicitação será registrada para análise. Se houver assinatura, pagamento pendente ou obrigação de retenção, a conclusão dependerá da regularização e da análise aplicável. Nenhum dado será apagado por este botão.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => setIsDeletionConfirmOpen(false)} disabled={isSubmittingDeletionRequest} className="rounded-lg border border-[#2b3b59] px-4 py-2 text-xs font-semibold text-slate-200">Cancelar</button>
+                    <button type="button" onClick={() => { void handleRequestAccountDeletion(); }} disabled={isSubmittingDeletionRequest} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isSubmittingDeletionRequest ? 'Registrando…' : 'Confirmar solicitação'}</button>
+                  </div>
+                </div>
+              )}
+            </section>
 
             <div className="flex flex-wrap gap-3 pt-2">
               <a
