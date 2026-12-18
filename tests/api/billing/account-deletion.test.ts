@@ -199,6 +199,57 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(false);
   });
 
+  it('blocks deletion while an Asaas payment is confirmed but not received', async () => {
+    const { supabase } = createSupabaseMock({
+      payments: [{ id: 'payment-confirmed', status: 'confirmed', provider_payment_id: 'asaas-pay-confirmed' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: 'user-test-001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(409);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('fails closed for an unrecognized payment status', async () => {
+    const { supabase } = createSupabaseMock({
+      payments: [{ id: 'payment-unknown', status: 'provider_processing', provider_payment_id: 'asaas-pay-unknown' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: 'user-test-001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(409);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('blocks deletion while a subscription is suspended', async () => {
+    const { supabase } = createSupabaseMock({
+      subscriptions: [{ id: 'sub-suspended', status: 'suspended', provider_subscription_id: 'asaas-sub-suspended' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: 'user-test-001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(409);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
   it('fails closed when payment status cannot be verified', async () => {
     const { supabase } = createSupabaseMock({
       paymentError: { message: 'database unavailable' },
