@@ -5,6 +5,7 @@ import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
 import { getFirstChargeDate } from '../_lib/billingDate.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
 import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
+import { deleteUserEvidenceStorage } from '../_lib/privacyStorage.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -135,6 +136,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 503, 'Não foi possível registrar a solicitação. Nenhum dado foi apagado.');
         }
 
+        // Remove every private evidence object under this account's UUID folder.
+        // The helper verifies registered files and orphaned Storage objects, and
+        // fails closed if listing or deletion cannot be confirmed.
+        let deletedEvidenceFiles = 0;
+        try {
+          deletedEvidenceFiles = await deleteUserEvidenceStorage(supabase, user.id);
+        } catch (error) {
+          await supabase.from('privacy_deletion_requests')
+            .update({
+              status: 'under_review',
+              reviewed_at: new Date().toISOString(),
+              operator_note: 'Limpeza de arquivos privados não confirmada; conta preservada e requer análise operacional.',
+            })
+            .eq('id', request.id);
+          console.error('Falha ao limpar comprovantes antes da exclusão:', error instanceof Error ? error.message : 'erro desconhecido');
+          return jsonError(res, 503, 'Não foi possível remover todos os comprovantes da conta. A conta não foi excluída.');
+        }
+
         // Revoke refresh-token sessions globally before deleting the Auth user.
         // Supabase access-token JWTs already issued may remain cryptographically valid
         // until their exp time; deleted Auth users can no longer refresh their sessions.
@@ -183,7 +202,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({
           ok: true,
           completed: true,
-          message: 'Conta excluída e vínculo interno removido. Dados mínimos de cobrança podem permanecer para conciliação; identificadores do provedor e metadados não são anonimizados automaticamente e exigem revisão da base legal de retenção.',
+          deletedEvidenceFiles,
+          message: 'Conta excluída e arquivos privados removidos. Dados mínimos de cobrança podem permanecer para conciliação; identificadores do provedor e metadados não são anonimizados automaticamente e exigem revisão da base legal de retenção.',
         });
       }
       if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
