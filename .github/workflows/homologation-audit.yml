@@ -838,7 +838,8 @@ jobs:
           # A still-valid Access JWT must lose access to private evidence immediately after Auth deletion.
           cat > "$RUNNER_TEMP/copiloto-private-evidence-tests.sql" <<'SQL'
           insert into storage.buckets (id, name, "public")
-          values ('copiloto-evidencias', 'copiloto-evidencias', false);
+          values ('copiloto-evidencias', 'copiloto-evidencias', false)
+          on conflict (id) do update set "public" = false;
 
           insert into storage.objects (bucket_id, name)
           values (
