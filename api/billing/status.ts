@@ -76,48 +76,64 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       const financeBody = body as Record<string, any>;
       if (financeBody.action === 'privacy_request_deletion') {
-        const confirmation = financeBody.confirmation;
-        if (confirmation !== 'SOLICITAR EXCLUSAO') {
-          return jsonError(res, 400, 'Confirmação de solicitação inválida.');
+        if (financeBody.confirmation !== 'EXCLUIR MINHA CONTA') {
+          return jsonError(res, 400, 'Para confirmar, informe exatamente EXCLUIR MINHA CONTA.');
         }
 
-        const { data: activeSubscriptions, error: subscriptionError } = await supabase
+        const { data: subscriptions, error: subscriptionError } = await supabase
           .from('subscriptions')
-          .select('id,status')
-          .eq('user_id', user.id)
-          .in('status', ['active','pending','past_due','awaiting_payment']);
+          .select('id,status,provider_subscription_id')
+          .eq('user_id', user.id);
         if (subscriptionError) {
-          console.error('Falha ao verificar contratos antes da solicitação de exclusão:', subscriptionError.message);
-          return jsonError(res, 503, 'Não foi possível verificar a situação contratual.');
+          console.error('Falha ao verificar assinaturas antes da exclusão:', subscriptionError.message);
+          return jsonError(res, 503, 'Não foi possível verificar cobranças recorrentes.');
         }
-        if (Array.isArray(activeSubscriptions) && activeSubscriptions.length > 0) {
-          return jsonError(res, 409, 'Há uma contratação ou cobrança pendente vinculada à conta. Regularize ou solicite o cancelamento antes de prosseguir.');
-        }
-
-        const { data: existingRequest, error: existingError } = await supabase
-          .from('privacy_deletion_requests')
-          .select('id,status,requested_at')
-          .eq('user_id', user.id)
-          .in('status', ['received','under_review','scheduled'])
-          .maybeSingle();
-        if (existingError) {
-          console.error('Falha ao consultar solicitação de exclusão existente:', existingError.message);
-          return jsonError(res, 503, 'Não foi possível consultar sua solicitação.');
-        }
-        if (existingRequest) {
-          return res.status(200).json({ ok: true, request: existingRequest, alreadyRequested: true });
+        const openSubscription = (subscriptions || []).find((item: {status?: string; provider_subscription_id?: string | null}) =>
+          Boolean(item.provider_subscription_id) &&
+          ['active','pending','past_due','overdue','awaiting_payment'].includes(String(item.status || '').toLowerCase())
+        );
+        if (openSubscription) {
+          return jsonError(res, 409, 'Existe uma assinatura ou cobrança recorrente vinculada. Cancele-a primeiro em Perfil > Minha assinatura e aguarde a confirmação do provedor. Nenhuma informação foi apagada.');
         }
 
-        const { data: deletionRequest, error: insertError } = await supabase
+        const { data: request, error: requestError } = await supabase
           .from('privacy_deletion_requests')
-          .insert({ user_id: user.id, status: 'received' })
-          .select('id,status,requested_at')
+          .insert({ user_id: user.id, status: 'scheduled' })
+          .select('id')
           .single();
-        if (insertError || !deletionRequest) {
-          console.error('Falha ao registrar solicitação de exclusão:', insertError?.message);
-          return jsonError(res, 503, 'Não foi possível registrar sua solicitação.');
+        if (requestError || !request?.id) {
+          console.error('Falha ao registrar solicitação de exclusão:', requestError?.message || 'sem identificador');
+          return jsonError(res, 503, 'Não foi possível registrar a solicitação. Nenhum dado foi apagado.');
         }
-        return res.status(201).json({ ok: true, request: deletionRequest, alreadyRequested: false });
+
+        const { error: deleteError } = await supabase.auth.admin.deleteUser(user.id);
+        if (deleteError) {
+          await supabase.from('privacy_deletion_requests')
+            .update({ status: 'under_review', reviewed_at: new Date().toISOString(), operator_note: 'Exclusão automática não concluída; requer análise operacional.' })
+            .eq('id', request.id);
+          console.error('Falha ao excluir conta autenticada:', deleteError.message);
+          return jsonError(res, 503, 'A solicitação foi registrada, mas a exclusão não foi concluída. Procure o suporte oficial.');
+        }
+
+        const completedAt = new Date().toISOString();
+        const { error: completionError } = await supabase
+          .from('privacy_deletion_requests')
+          .update({
+            status: 'completed',
+            completed_at: completedAt,
+            reviewed_at: completedAt,
+            retention_reason: 'Registros mínimos de pagamentos e aceites contratuais preservados sem vínculo ao usuário, sujeitos a obrigação legal e exercício regular de direitos.',
+          })
+          .eq('id', request.id);
+        if (completionError) {
+          console.error('Conta excluída, mas atualização do registro da solicitação falhou:', completionError.message);
+        }
+
+        return res.status(200).json({
+          ok: true,
+          completed: true,
+          message: 'Conta excluída. Dados operacionais vinculados foram removidos. Registros mínimos de pagamentos e aceites podem ser preservados sem vínculo pessoal quando exigidos por lei.',
+        });
       }
       if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
       return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
