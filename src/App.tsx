@@ -190,6 +190,7 @@ export default function App() {
   const [isCancelingSubscription, setIsCancelingSubscription] = useState<boolean>(false);
   const [subscriptionCancellationError, setSubscriptionCancellationError] = useState<string | null>(null);
   const [isDeletionConfirmOpen, setIsDeletionConfirmOpen] = useState(false);
+  const [deletionConfirmationText, setDeletionConfirmationText] = useState('');
   const [isSubmittingDeletionRequest, setIsSubmittingDeletionRequest] = useState(false);
   const [deletionRequestMessage, setDeletionRequestMessage] = useState<string | null>(null);
   const [deletionRequestError, setDeletionRequestError] = useState<string | null>(null);
@@ -907,7 +908,7 @@ export default function App() {
       const response = await fetch('/api/billing/status', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ action: 'privacy_request_deletion', confirmation: 'SOLICITAR EXCLUSAO' }),
+        body: JSON.stringify({ action: 'privacy_request_deletion', confirmation: 'EXCLUIR MINHA CONTA' }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || 'Não foi possível registrar a solicitação.');
@@ -3842,7 +3843,8 @@ export default function App() {
                   <p className="text-xs text-slate-300">A solicitação será registrada para análise. Se houver assinatura, pagamento pendente ou obrigação de retenção, a conclusão dependerá da regularização e da análise aplicável. Nenhum dado será apagado por este botão.</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => setIsDeletionConfirmOpen(false)} disabled={isSubmittingDeletionRequest} className="rounded-lg border border-[#2b3b59] px-4 py-2 text-xs font-semibold text-slate-200">Cancelar</button>
-                    <button type="button" onClick={() => { void handleRequestAccountDeletion(); }} disabled={isSubmittingDeletionRequest} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isSubmittingDeletionRequest ? 'Registrando…' : 'Confirmar solicitação'}</button>
+                    <input aria-label="Confirmação de exclusão" value={deletionConfirmationText} onChange={(event) => setDeletionConfirmationText(event.target.value)} placeholder="Digite EXCLUIR MINHA CONTA" className="min-w-[240px] rounded-lg border border-rose-500/40 bg-[#111a2e] px-3 py-2 text-xs text-white" />
+                    <button type="button" onClick={() => { void handleRequestAccountDeletion(); }} disabled={isSubmittingDeletionRequest || deletionConfirmationText !== 'EXCLUIR MINHA CONTA'} className="rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isSubmittingDeletionRequest ? 'Registrando…' : 'Confirmar solicitação'}</button>
                   </div>
                 </div>
               )}
