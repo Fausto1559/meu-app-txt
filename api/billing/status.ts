@@ -5,7 +5,7 @@ import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
 import { getFirstChargeDate } from '../_lib/billingDate.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
 import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
-import { deleteUserEvidenceStorage } from '../_lib/privacyStorage.js';
+import { collectUserEvidenceStoragePaths, removeUserEvidenceStoragePaths } from '../_lib/privacyStorage.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -81,7 +81,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 400, 'Para confirmar, informe exatamente EXCLUIR MINHA CONTA.');
         }
 
-        const [subscriptionsResult, paymentsResult] = await Promise.all([
+        const [subscriptionsResult, paymentsResult, acceptancesResult, auditResult] = await Promise.all([
           supabase
             .from('subscriptions')
             .select('id,status,provider_subscription_id')
@@ -90,14 +90,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .from('payments')
             .select('id,status,provider_payment_id,subscription_id')
             .eq('user_id', user.id),
+          supabase
+            .from('contract_acceptances')
+            .select('id')
+            .eq('user_id', user.id),
+          supabase
+            .from('financial_audit_events')
+            .select('id')
+            .eq('user_id', user.id),
         ]);
-        if (subscriptionsResult.error || paymentsResult.error) {
+        if (subscriptionsResult.error || paymentsResult.error || acceptancesResult.error || auditResult.error) {
           console.error('Falha ao verificar pendências financeiras antes da exclusão:', {
             subscriptions: subscriptionsResult.error?.message || null,
             payments: paymentsResult.error?.message || null,
+            contractAcceptances: acceptancesResult.error?.message || null,
+            audit: auditResult.error?.message || null,
           });
           return jsonError(res, 503, 'Não foi possível verificar todas as cobranças vinculadas. Nenhum dado foi apagado.');
         }
+
+        const retainedCategories: string[] = [];
+        if ((subscriptionsResult.data || []).length > 0) retainedCategories.push('billing_subscriptions');
+        if ((paymentsResult.data || []).length > 0) retainedCategories.push('billing_payments');
+        if ((acceptancesResult.data || []).length > 0) retainedCategories.push('contract_acceptance_evidence');
+        if ((auditResult.data || []).length > 0) retainedCategories.push('financial_audit_evidence');
 
         // Also block unresolved reservations without a provider ID: a previous
         // checkout may have reached Asaas even when local reconciliation is pending.
@@ -133,25 +149,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .single();
         if (requestError || !request?.id) {
           console.error('Falha ao registrar solicitação de exclusão:', requestError?.message || 'sem identificador');
-          return jsonError(res, 503, 'Não foi possível registrar a solicitação. Nenhum dado foi apagado.');
-        }
-
-        // Remove every private evidence object under this account's UUID folder.
-        // The helper verifies registered files and orphaned Storage objects, and
-        // fails closed if listing or deletion cannot be confirmed.
-        let deletedEvidenceFiles = 0;
+          return jsonError(res, 503, 'Não foi possível registrar a solicitação. N        // Capture the account's private evidence paths before destroying Auth.
+        // This includes orphaned uploads, not only rows in evidence_files.
+        let evidencePaths: string[] = [];
         try {
-          deletedEvidenceFiles = await deleteUserEvidenceStorage(supabase, user.id);
+          evidencePaths = await collectUserEvidenceStoragePaths(supabase, user.id);
         } catch (error) {
           await supabase.from('privacy_deletion_requests')
             .update({
               status: 'under_review',
               reviewed_at: new Date().toISOString(),
-              operator_note: 'Limpeza de arquivos privados não confirmada; conta preservada e requer análise operacional.',
+              operator_note: 'Inventário completo do Storage não confirmado; conta preservada para evitar exclusão parcial.',
             })
             .eq('id', request.id);
-          console.error('Falha ao limpar comprovantes antes da exclusão:', error instanceof Error ? error.message : 'erro desconhecido');
-          return jsonError(res, 503, 'Não foi possível remover todos os comprovantes da conta. A conta não foi excluída.');
+          console.error('Falha ao inventariar comprovantes antes da exclusão:', error instanceof Error ? error.message : 'erro desconhecido');
+          return jsonError(res, 503, 'Não foi possível verificar todos os comprovantes. A conta não foi excluída.');
         }
 
         // Revoke refresh-token sessions globally before deleting the Auth user.
@@ -185,25 +197,74 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 503, 'A solicitação foi registrada, mas a exclusão não foi concluída. Procure o suporte oficial.');
         }
 
+        // Auth deletion cascades the user's evidence metadata. Remove the actual
+        // private Storage objects next, then list again to verify there are none.
+        let deletedEvidenceFiles = 0;
+        try {
+          const remainingPaths = await collectUserEvidenceStoragePaths(supabase, user.id);
+          const allPaths = [...new Set([...evidencePaths, ...remainingPaths])];
+          deletedEvidenceFiles = await removeUserEvidenceStoragePaths(supabase, user.id, allPaths);
+          const leftovers = await collectUserEvidenceStoragePaths(supabase, user.id);
+          if (leftovers.length > 0) {
+            throw new Error('Ainda existem objetos privados no Storage depois da limpeza.');
+          }
+        } catch (error) {
+          await supabase.from('privacy_deletion_requests')
+            .update({
+              status: 'under_review',
+              reviewed_at: new Date().toISOString(),
+              retained_categories: ['private_storage_evidence'],
+              operator_note: 'A conta Auth foi excluída, mas a limpeza do Storage não foi confirmada. Remoção manual dos objetos sob a pasta UUID é necessária.',
+              retention_reason: 'Limpeza técnica de comprovantes privados incompleta; não é retenção autorizada, exige remediação operacional imediata.',
+            })
+            .eq('id', request.id);
+          console.error('Falha ao remover ou verificar comprovantes após exclusão:', error instanceof Error ? error.message : 'erro desconhecido');
+          return res.status(202).json({
+            ok: true,
+            completed: false,
+            cleanupPending: true,
+            message: 'A conta de acesso foi excluída, mas a limpeza dos arquivos privados precisa de revisão operacional. Não há confirmação de exclusão integral dos arquivos.',
+          });
+        }
+
+cure o suporte oficial.');
+        }
+
         const completedAt = new Date().toISOString();
+        const deletionCompleted = retainedCategories.length === 0;
         const { error: completionError } = await supabase
           .from('privacy_deletion_requests')
           .update({
-            status: 'completed',
-            completed_at: completedAt,
+            status: deletionCompleted ? 'completed' : 'under_review',
+            completed_at: deletionCompleted ? completedAt : null,
             reviewed_at: completedAt,
-            retention_reason: 'Vínculo interno user_id removido. Identificadores do provedor, referência externa, URL de cobrança e metadados podem permanecer para conciliação; retenção depende de necessidade e base legal documentada.',
+            retained_categories: retainedCategories,
+            retention_reason: deletionCompleted
+              ? 'Dados operacionais da conta e arquivos privados removidos; nenhuma categoria de cobrança/contrato/auditoria foi encontrada para retenção neste registro.'
+              : 'Metadados financeiros/contratuais/auditoria foram preservados com user_id removido para avaliação de obrigação legal/regulatória ou exercício regular de direitos. A matriz de retenção e o fundamento específico ainda exigem validação formal; não declarar anonimização completa.',
+            operator_note: deletionCompleted ? null : 'Conta Auth e arquivos privados excluídos. Revisar necessidade, prazo e base legal das categorias retidas antes de marcar a solicitação como concluída.',
           })
           .eq('id', request.id);
         if (completionError) {
           console.error('Conta excluída, mas atualização do registro da solicitação falhou:', completionError.message);
+          return res.status(202).json({
+            ok: true,
+            completed: false,
+            cleanupPending: true,
+            deletedEvidenceFiles,
+            message: 'A conta e os arquivos privados foram removidos, mas o registro da solicitação exige revisão operacional.',
+          });
         }
 
-        return res.status(200).json({
+        return res.status(deletionCompleted ? 200 : 202).json({
           ok: true,
-          completed: true,
+          completed: deletionCompleted,
+          reviewRequired: !deletionCompleted,
           deletedEvidenceFiles,
-          message: 'Conta excluída e arquivos privados removidos. Dados mínimos de cobrança podem permanecer para conciliação; identificadores do provedor e metadados não são anonimizados automaticamente e exigem revisão da base legal de retenção.',
+          retainedCategories,
+          message: deletionCompleted
+            ? 'Conta e arquivos privados excluídos.'
+            : 'Conta e arquivos privados excluídos. Registros financeiros/contratuais mínimos foram preservados sem vínculo user_id e precisam de revisão de base legal e prazo de retenção; a solicitação permanece em análise.',
         });
       }
       if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
