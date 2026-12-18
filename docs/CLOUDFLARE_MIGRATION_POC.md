@@ -1,6 +1,6 @@
 # Cloudflare Workers — prova de compatibilidade paralela
 
-**Status: adaptador, configuração, testes e etapa CI de dry-run preparados; ainda não implantado.** O run 1133 foi cancelado antes de executar a etapa de dry-run, portanto o bundle Cloudflare ainda não foi aprovado por CI.
+**Status: adaptador, configuração, testes e empacotamento aprovados pelo CI 1146; ainda não implantado.** O comando wrangler@4.176.0 deploy --dry-run concluiu com sucesso; nenhum Worker foi publicado nem hostname/DNS alterado.
 
 ## Decisão
 
@@ -45,9 +45,15 @@ Isso não é ilimitado. O POC ainda precisa ser medido com carga real e payloads
 
 Definir por segredo no ambiente Cloudflare (não versionar valores): `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ASAAS_ENVIRONMENT=sandbox`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e os campos públicos do perfil do fornecedor. Variáveis `VITE_*` precisam estar disponíveis somente no build do frontend e devem apontar para o projeto de homologação. A chave pública Supabase pode ser pública; a chave secreta e credenciais Asaas não.
 
+## Resultado da validação CI 1146
+
+- 52 arquivos de teste e 392 testes passaram, junto com 27 verificações Playwright, TypeScript e build Vite.
+- wrangler@4.176.0 deploy --dry-run empacotou os handlers atuais sem publicar o Worker.
+- Isso prova compatibilidade do bundle e do adaptador testado; não prova autenticação real, callbacks Google/e-mail no domínio novo, webhook Asaas end-to-end, consumo de CPU ou comportamento com CSV real no Workers.
+
 ## Não executado
 
-- Nenhum `wrangler deploy`, conta, token ou domínio Cloudflare foi criado/alterado.
+- Nenhum deploy real do Worker, conta, token ou domínio Cloudflare foi criado/alterado.
 - Nenhum domínio ou DNS mudou.
 - Nenhuma variável de Production foi copiada.
 - Vercel Preview e Production permanecem fora de qualquer substituição.
