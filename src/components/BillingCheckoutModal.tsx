@@ -49,7 +49,7 @@ export const BillingCheckoutModal: React.FC<BillingCheckoutModalProps> = ({
         const { data, error: sessionError } = await supabase.auth.getSession();
         const token = data.session?.access_token;
         if (sessionError || !token) throw new Error('Sua sessão expirou. Entre novamente.');
-        const response = await fetch('/api/billing/checkout-preview', {
+        const response = await fetch('/api/billing/status?resource=checkout-preview', {
           method: 'GET',
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           cache: 'no-store',
