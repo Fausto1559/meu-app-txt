@@ -165,7 +165,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             status: 'completed',
             completed_at: completedAt,
             reviewed_at: completedAt,
-            retention_reason: 'Registros mínimos de pagamentos e aceites contratuais preservados sem vínculo ao usuário, sujeitos a obrigação legal e exercício regular de direitos.',
+            retention_reason: 'Vínculo interno user_id removido. Identificadores do provedor, referência externa, URL de cobrança e metadados podem permanecer para conciliação; retenção depende de necessidade e base legal documentada.',
           })
           .eq('id', request.id);
         if (completionError) {
@@ -175,7 +175,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(200).json({
           ok: true,
           completed: true,
-          message: 'Conta excluída. Dados operacionais vinculados foram removidos. Registros mínimos de pagamentos e aceites podem ser preservados sem vínculo pessoal quando exigidos por lei.',
+          message: 'Conta excluída e vínculo interno removido. Dados mínimos de cobrança podem permanecer para conciliação; identificadores do provedor e metadados não são anonimizados automaticamente e exigem revisão da base legal de retenção.',
         });
       }
       if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
