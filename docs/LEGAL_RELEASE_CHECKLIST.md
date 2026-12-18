@@ -13,8 +13,8 @@ Este checklist registra o estado técnico e documental comprovado. Não reabre t
 - O modal mostra a data prevista antes da confirmação e envia `expectedFirstChargeDate`.
 - O servidor recalcula e compara a data antes de criar a assinatura; se mudou, responde conflito e exige nova conferência.
 - Testes unitários da regra compartilhada adicionados.
-- CI `Homologation audit and build` do commit `ac70632ea8ba748bed89689120001ee33682ffa0`: **success**.
-- Deployment Vercel Preview `dpl_2RUweqBSprqDdqVV7unpZiMWjgNK`: **READY**, alias de homologação `sandbox-hook.copilotofinanc.app.br`.
+- CI `Homologation audit and build`, run **1123** (ID `50381806617`), commit `ae61f4c68994ad1057e776be0d2037c9c0844379`: **success**; 51 arquivos de teste e 380 testes aprovados, 27 verificações de navegador aprovadas e build concluído.
+- Deployment Vercel Preview `dpl_22Lszzf4132aLjJGGBF1xXJUgGQo`, associado ao mesmo commit: **READY**, alias de homologação `sandbox-hook.copilotofinanc.app.br`.
 - Não foi realizada compra real nem criada cobrança artificial.
 
 ## 2. Retenção — evidência encontrada e lacuna real
@@ -30,10 +30,18 @@ Este checklist registra o estado técnico e documental comprovado. Não reabre t
 - Três migrações de privacidade/exclusão estão registradas no histórico do projeto de homologação e versionadas no branch/manifesto de homologação. A migration guard do CI validou o conjunto isolado.
 - O endpoint verifica assinaturas recorrentes e pagamentos avulsos antes de excluir. Se a consulta falhar, houver assinatura ativa/em processamento, cobrança pendente/vencida ou a revogação global de sessões falhar, a operação é bloqueada sem excluir a conta.
 - Antes de excluir o usuário, o backend tenta revogar globalmente as sessões de atualização. Conforme a documentação do Supabase, JWTs de acesso já emitidos podem permanecer válidos até o vencimento; não declarar revogação instantânea de todos os access tokens.
-- Testes automatizados específicos de exclusão foram adicionados. A última execução disponível (run 1114) ainda estava processando a suíte completa; typecheck, validação PostgreSQL descartável, contagem de Functions e migration guard já haviam passado.
+- Testes automatizados específicos de exclusão foram adicionados: **14 cenários**. A execução final disponível, run **1123** (ID `50381806617`), terminou com `success` no commit `ae61f4c68994ad1057e776be0d2037c9c0844379`. A suíte integral (51 arquivos/380 testes), typecheck, validação PostgreSQL descartável, contagem de Functions, migration guard, auditoria Playwright (27 verificações) e build passaram. Isso comprova testes automatizados, mas não substitui um teste destrutivo real com conta descartável.
 - Não foi executado teste destrutivo real: os quatro usuários existentes foram preservados. A consulta agregada mostrou uma assinatura ativa e um pagamento pendente no projeto; não se criou cobrança nem se apagou conta. O inventário de `storage.objects` não retornou objetos.
 - A exclusão ainda não deve ser descrita como anonimização completa dos dados de cobrança: identificadores e metadados do Asaas permanecem no banco para conciliação até que a matriz de retenção, necessidade e base legal seja formalmente aprovada.
 - Não há rotina operacional implantada que garanta prazo de eliminação do banco principal, logs, backups ou dados mantidos em fornecedores externos. Por isso, não publicar prazo de 30/60/90 dias para esses dados como se já fosse cumprido.
+
+### E-mail de autenticação — Supabase Auth e Resend
+
+- O aplicativo aciona `supabase.auth.signInWithOtp`; ele não envia o magic link diretamente por uma biblioteca Resend. A integração esperada é Resend como SMTP personalizado em Supabase Authentication.
+- As credenciais SMTP são configuradas no painel do projeto Supabase, fora do código e do repositório. As ferramentas de gestão disponíveis não expõem esse segredo nem confirmam o servidor SMTP atualmente salvo. Portanto, Resend **não foi removido do código**, mas a configuração SMTP ativa no painel ainda precisa de conferência visual para ser declarada confirmada hoje.
+- A configuração Resend/Supabase usa host `smtp.resend.com`, porta 465 (ou 587 com TLS, conforme configuração suportada), usuário `resend` e a API key como senha SMTP. Não registrar nem compartilhar essa chave.
+- O plano gratuito Resend informa 3.000 mensagens/mês, limite de 100/dia e retenção de dados por 30 dias; não é ilimitado. O serviço armazena dados nos EUA e informa que não assina cláusulas contratuais padrão específicas do Brasil/ANPD. A entrega de e-mail e a adequação da transferência internacional são questões distintas.
+- Decisão operacional: manter Resend como provedor pretendido, sem migração ou contratação nova. Não substituir por SMTP próprio. A confirmação de SMTP efetivo e do mecanismo jurídico de transferência segue pendente.
 
 ### Retenção declarada pelos fornecedores (planos e documentos consultados em 18/12/2026)
 
@@ -66,7 +74,7 @@ Este checklist registra o estado técnico e documental comprovado. Não reabre t
 - Canais de contato e suporte: o responsável informou que já realizou esses testes.
 - Segunda conta real: o responsável informou que já realizou o teste independente. Não repetir por mera ausência de registro nesta checklist.
 - Webhook Asaas: há histórico de eventos processados; não criar cobrança artificial nem solicitar reentrega sem necessidade técnica demonstrada.
-- Enquadramento municipal: fora do escopo desta rodada, conforme decisão do responsável.
+- Enquadramento municipal: **pendente de resposta formal da prefeitura do município competente** sobre início como pessoa física/CPF, ISS, inscrição municipal, NFS-e, taxas e eventual enquadramento da atividade digital. A análise contábil/jurídica também está pendente; não declarar a operação liberada antes dessas confirmações.
 
 ## 6. Controles preservados
 
@@ -81,7 +89,7 @@ Este checklist registra o estado técnico e documental comprovado. Não reabre t
 ## Critério de encerramento
 
 1. Checkout: concluído por CI aprovada e deployment Preview READY.
-2. Retenção do banco principal: fluxo de exclusão/anonimização e critérios implementados, testados e comprovados.
+2. Retenção do banco principal: fluxo técnico de exclusão sob demanda e testes automatizados concluídos; ainda exige teste destrutivo controlado com conta descartável, matriz de retenção aprovada, regras para backups/logs/fornecedores e validação jurídica. Não chamar o resultado atual de anonimização completa.
 3. Transferências: mecanismos válidos da LGPD comprovados para Supabase, Vercel, Resend e Asaas, com contratos e suboperadores efetivos; hospedagem compatível com uso comercial.
 4. Documentos: versões públicas revisadas e publicadas sem notas internas, com novo aceite quando materialmente necessário.
 
