@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { getAuthenticatedUser } from '../_lib/userAuth.js';
 import { asaasRequest } from '../_lib/asaas.js';
 import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
+import { getFirstChargeDate } from '../_lib/billingDate.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
 import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 
@@ -38,6 +39,27 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { supabase, user } = context;
 
     const financeResource = query?.resource;
+    if (req.method === 'GET' && financeResource === 'checkout-preview') {
+      const { data: account, error } = await supabase
+        .from('billing_accounts')
+        .select('trial_ends_at')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error) {
+        console.error('Falha ao consultar período gratuito para prévia do checkout:', error.message);
+        return jsonError(res, 503, 'Não foi possível calcular a primeira data de cobrança.');
+      }
+      const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))
+        ? new Date(user.created_at)
+        : new Date();
+      const trialEndsAt = account?.trial_ends_at
+        || new Date(signupDate.getTime() + 30 * 86400000).toISOString();
+      return res.status(200).json({
+        ok: true,
+        trialEndsAt,
+        firstChargeDate: getFirstChargeDate(trialEndsAt),
+      });
+    }
     if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
       return await handleFinancialRadarRead(req, res, { supabase, user });
     }
