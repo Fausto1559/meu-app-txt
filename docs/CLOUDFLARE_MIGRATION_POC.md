@@ -1,6 +1,6 @@
 # Cloudflare Workers — prova de compatibilidade paralela
 
-**Status: adaptador e configuração preparados; ainda não implantado.**
+**Status: adaptador, configuração, testes e etapa CI de dry-run preparados; ainda não implantado.** O run 1133 foi cancelado antes de executar a etapa de dry-run, portanto o bundle Cloudflare ainda não foi aprovado por CI.
 
 ## Decisão
 
@@ -35,7 +35,7 @@ Isso não é ilimitado. O POC ainda precisa ser medido com carga real e payloads
 
 1. Criar/confirmar uma conta Cloudflare sob controle do titular e verificar termos comerciais e DPA aplicável.
 2. Definir e configurar separadamente todos os segredos de Preview. Nunca copiar segredos de Production para este Worker.
-3. Executar `npm run build` e `npx wrangler@4 deploy --dry-run`; resolver qualquer incompatibilidade de bundle.
+3. Executar `npm run build` e `npx wrangler@4 deploy --dry-run` (a etapa já está no CI, mas ainda aguarda execução completa sem cancelamento); resolver qualquer incompatibilidade de bundle.
 4. Implantar apenas num hostname de teste isolado, sem alterar `copilotofinanc.app.br` nem `sandbox-hook.copilotofinanc.app.br`.
 5. Executar a auditoria completa de navegador, Google/e-mail, billing preview, checkout Sandbox, webhook, administração, rate limits, upload e exclusão.
 6. Comparar CPU, subrequests, latência e erros com a Vercel Preview.
