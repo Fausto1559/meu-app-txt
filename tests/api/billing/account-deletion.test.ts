@@ -141,7 +141,7 @@ describe('POST /api/billing/status — account deletion', () => {
 
   it('requires the exact confirmation phrase before touching the database', async () => {
     const { supabase, operations } = createSupabaseMock();
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest('excluir minha conta'), response as any);
@@ -155,7 +155,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       subscriptions: [{ id: 'sub-1', status: 'active', provider_subscription_id: 'asaas-sub-1' }],
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -166,11 +166,29 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(false);
   });
 
+  it('fails closed when recurring subscription status cannot be verified', async () => {
+    const { supabase } = createSupabaseMock({
+      subscriptionError: { message: 'database unavailable' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: 'user-test-001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(503);
+    expect(supabase.auth.admin.signOut).not.toHaveBeenCalled();
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
   it('blocks deletion while a one-off Pix or boleto payment is pending or overdue', async () => {
     const { supabase, operations } = createSupabaseMock({
       payments: [{ id: 'payment-1', status: 'pending', provider_payment_id: 'asaas-pay-1' }],
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -185,7 +203,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase } = createSupabaseMock({
       paymentError: { message: 'database unavailable' },
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -198,7 +216,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       requestInsertError: { message: 'database unavailable' },
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -235,7 +253,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       deleteUserError: { message: 'Auth deletion failed' },
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
