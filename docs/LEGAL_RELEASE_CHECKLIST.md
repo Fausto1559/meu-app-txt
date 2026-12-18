@@ -1,6 +1,6 @@
 # Fechamento técnico e documental — Copiloto Financeiro
 
-**Atualização: 18/12/2026 — homologação P127**
+**Atualização: 18/12/2026 — homologação P127; complemento técnico após implementação da exclusão**
 
 Este checklist registra o estado técnico e documental comprovado. Não reabre testes que o responsável já confirmou e não transforma ausência de prova em falha presumida.
 
@@ -19,13 +19,19 @@ Este checklist registra o estado técnico e documental comprovado. Não reabre t
 
 ## 2. Retenção — evidência encontrada e lacuna real
 
-### Dados sob controle da aplicação
+### Dados sob controle da aplicação — atualização técnica de 18/12/2026
 
-- Supabase homologação: 44 tabelas públicas, todas com RLS habilitado.
-- Não há extensão `pg_cron` nem rotina de expurgo agendada identificada.
-- Não foi localizado fluxo de exclusão de conta no frontend/API.
-- A maioria das referências de dados por usuário usa `ON DELETE CASCADE` para `auth.users`, mas `financial_audit_events.actor_user_id` e `receivable_adjustments.approved_by` usam `NO ACTION`; essas referências precisam de regra explícita de preservação/anonimização antes de implementar exclusão.
-- Não há política operacional implantada que garanta prazo de exclusão dos dados próprios do app. Por isso, não publicar prazo de 30/60/90 dias para o banco principal como se já fosse cumprido.
+- Supabase homologação: 44 tabelas públicas, todas com RLS habilitado na auditoria anterior.
+- Não há extensão `pg_cron` nem rotina de expurgo agendada identificada. A exclusão de conta é iniciada pelo titular e executada sob demanda; isso não equivale a uma política de expurgo automático por categoria.
+- O fluxo de exclusão foi implementado em `POST /api/billing/status` e integrado à área Perfil.
+- As referências de auditoria/cobrança que precisam sobreviver à exclusão foram alteradas para `ON DELETE SET NULL`: `financial_audit_events.actor_user_id`, `receivable_adjustments.approved_by`, `subscriptions.user_id`, `payments.user_id` e `contract_acceptances.user_id`. Dados operacionais associados à conta continuam sujeitos às regras de cascata próprias.
+- A tabela `privacy_deletion_requests` existe com RLS ativo. A policy nega todas as operações para `anon` e `authenticated`; esses papéis não têm privilégios SQL. `service_role` ficou limitado a SELECT, INSERT e UPDATE, sem DELETE, TRUNCATE, REFERENCES ou TRIGGER.
+- Três migrações de privacidade/exclusão estão registradas no histórico do projeto de homologação e versionadas no branch/manifesto de homologação. A migration guard do CI validou o conjunto isolado.
+- O endpoint verifica assinaturas recorrentes e pagamentos avulsos antes de excluir. Se a consulta falhar, houver assinatura ativa/em processamento, cobrança pendente/vencida ou a revogação global de sessões falhar, a operação é bloqueada sem excluir a conta.
+- Antes de excluir o usuário, o backend tenta revogar globalmente as sessões de atualização. Conforme a documentação do Supabase, JWTs de acesso já emitidos podem permanecer válidos até o vencimento; não declarar revogação instantânea de todos os access tokens.
+- Testes automatizados específicos de exclusão foram adicionados. A última execução disponível (run 1114) ainda estava processando a suíte completa; typecheck, validação PostgreSQL descartável, contagem de Functions e migration guard já haviam passado.
+- Não foi executado teste destrutivo real: os quatro usuários existentes foram preservados. A consulta agregada mostrou uma assinatura ativa e um pagamento pendente no projeto; não se criou cobrança nem se apagou conta. O inventário de `storage.objects` não retornou objetos.
+- Não há rotina operacional implantada que garanta prazo de eliminação do banco principal, logs, backups ou dados mantidos em fornecedores externos. Por isso, não publicar prazo de 30/60/90 dias para esses dados como se já fosse cumprido.
 
 ### Retenção declarada pelos fornecedores (planos e documentos consultados em 18/12/2026)
 
@@ -34,7 +40,7 @@ Este checklist registra o estado técnico e documental comprovado. Não reabre t
 - **Resend Free:** e-mails e logs por 30 dias enquanto a conta está ativa; após término da conta, o DPA informa exclusão dos dados restantes em até 90 dias. Dados são armazenados nos EUA, incluindo conteúdo, metadados e logs.
 - **Asaas:** o acordo público de processamento prevê eliminação quando a finalidade termina, ressalvadas obrigações legais/regulatórias; não publica prazo numérico geral. A política informa que alguns dados podem ser transferidos e tratados fora do Brasil, sem identificar todos os países no texto consultado.
 
-**Conclusão:** os prazos de retenção de logs dos fornecedores estão identificados; a retenção e exclusão do banco principal do Copiloto ainda não estão operacionalizadas. Encerrar este item exige fluxo de solicitação, tratamento de referências de auditoria, política de retenção por categoria, testes e rotina comprovável. Uma migração/alteração de chaves estrangeiras no banco exige autorização explícita e deve ocorrer somente em homologação.
+**Conclusão atualizada:** o fluxo técnico de exclusão sob demanda, o registro restrito da solicitação e as regras de preservação/anonimização das referências indicadas estão implementados na homologação. Permanecem pendentes o teste destrutivo controlado com conta descartável, o inventário de retenção por categoria, o processo para dados de terceiros e backups, e a definição jurídica dos prazos. Uma exclusão no Supabase não apaga automaticamente dados no Asaas, Resend, Vercel ou cópias externas.
 
 ## 3. Operadores e transferências internacionais — evidência e incompatibilidades
 
