@@ -636,6 +636,205 @@ jobs:
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-card-fee-tests.sql"
 
+          # Exercise the live bank-statement RPCs against the disposable PostgreSQL database.
+          # All writes are enclosed in a transaction and rolled back after the assertions.
+          cat > "$RUNNER_TEMP/copiloto-bank-reconciliation-tests.sql" <<'SQL'
+          begin;
+          set local role service_role;
+          do $bank$
+          declare
+            v_user uuid := '10000000-0000-4000-8000-000000000001';
+            v_import jsonb;
+            v_replay jsonb;
+            v_line_id uuid;
+            v_debit_id uuid;
+            v_mismatch_id uuid;
+            v_reconciliation jsonb;
+            v_replay_reconciliation jsonb;
+            v_error_seen boolean;
+            v_count integer;
+          begin
+            -- Insert one receivable on the seeded account with a known open balance.
+            select id into strict v_line_id
+            from public.receivables
+            where id='a5000000-0000-4000-8000-000000000005'
+              and user_id=v_user;
+
+            v_import := public.finance_import_bank_statement(
+              v_user,
+              repeat('a',64),
+              'csv',
+              'extrato-bank-e2e-rollback.csv',
+              jsonb_build_array(
+                jsonb_build_object(
+                  'transactionDate','2026-12-18',
+                  'amount',100,
+                  'direction','credit',
+                  'description','Crédito de recebível — teste transacional',
+                  'externalReference','BANK-E2E-CREDIT-001',
+                  'fingerprint',repeat('1',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18',
+                  'amount',5,
+                  'direction','debit',
+                  'description','Despesa — teste transacional',
+                  'externalReference','BANK-E2E-DEBIT-001',
+                  'fingerprint',repeat('2',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18',
+                  'amount',90,
+                  'direction','credit',
+                  'description','Crédito divergente — teste transacional',
+                  'externalReference','BANK-E2E-MISMATCH-001',
+                  'fingerprint',repeat('3',64)
+                )
+              )
+            );
+            if (v_import->>'rows_received')::integer<>3
+               or (v_import->>'rows_inserted')::integer<>3
+               or (v_import->>'duplicates_count')::integer<>0 then
+              raise exception 'BANK_IMPORT_FIRST_PASS_FAILED: %',v_import;
+            end if;
+
+            -- Reimporting the same file must be idempotent and preserve rows.
+            v_replay := public.finance_import_bank_statement(
+              v_user,
+              repeat('a',64),
+              'csv',
+              'extrato-bank-e2e-rollback.csv',
+              jsonb_build_array(
+                jsonb_build_object(
+                  'transactionDate','2026-12-18','amount',100,'direction','credit',
+                  'description','Crédito de recebível — teste transacional',
+                  'externalReference','BANK-E2E-CREDIT-001','fingerprint',repeat('1',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18','amount',5,'direction','debit',
+                  'description','Despesa — teste transacional',
+                  'externalReference','BANK-E2E-DEBIT-001','fingerprint',repeat('2',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18','amount',90,'direction','credit',
+                  'description','Crédito divergente — teste transacional',
+                  'externalReference','BANK-E2E-MISMATCH-001','fingerprint',repeat('3',64)
+                )
+              )
+            );
+            if (v_replay->>'rows_inserted')::integer<>0
+               or (v_replay->>'duplicates_count')::integer<>3
+               or (v_replay->>'idempotent')::boolean is distinct from true then
+              raise exception 'BANK_IMPORT_REPLAY_NOT_IDEMPOTENT: %',v_replay;
+            end if;
+
+            select id into strict v_line_id
+            from public.bank_statement_lines
+            where user_id=v_user and external_reference='BANK-E2E-CREDIT-001';
+
+            select id into strict v_debit_id
+            from public.bank_statement_lines
+            where user_id=v_user and external_reference='BANK-E2E-DEBIT-001';
+
+            select id into strict v_mismatch_id
+            from public.bank_statement_lines
+            where user_id=v_user and external_reference='BANK-E2E-MISMATCH-001';
+
+            -- Credit line, gross=100, fee=0, net=100: one confirmed payment.
+            v_reconciliation := public.finance_reconcile_bank_statement_line(
+              v_user,v_line_id,'receivable',
+              'a5000000-0000-4000-8000-000000000005',
+              100,0
+            );
+            if (v_reconciliation->>'idempotent')::boolean is distinct from false then
+              raise exception 'BANK_RECONCILIATION_FIRST_PASS_FAILED: %',v_reconciliation;
+            end if;
+
+            -- Replaying the same reconciliation must return the existing payment.
+            v_replay_reconciliation := public.finance_reconcile_bank_statement_line(
+              v_user,v_line_id,'receivable',
+              'a5000000-0000-4000-8000-000000000005',
+              100,0
+            );
+            if (v_replay_reconciliation->>'idempotent')::boolean is distinct from true
+               or v_replay_reconciliation->>'payment_id' is distinct from v_reconciliation->>'payment_id' then
+              raise exception 'BANK_RECONCILIATION_REPLAY_FAILED: %',v_replay_reconciliation;
+            end if;
+
+            select count(*) into v_count
+            from public.bank_statement_lines
+            where id=v_line_id and user_id=v_user
+              and status='matched' and matched_entity_type='receivable'
+              and matched_entity_id='a5000000-0000-4000-8000-000000000005'
+              and matched_gross_amount=100 and matched_fee_withheld=0;
+            if v_count<>1 then raise exception 'BANK_CREDIT_LINE_NOT_MATCHED'; end if;
+
+            select count(*) into v_count
+            from public.receivable_payments
+            where user_id=v_user
+              and receivable_id='a5000000-0000-4000-8000-000000000005'
+              and status='confirmed' and gross_amount_received=100
+              and fee_withheld=0 and net_amount_received=100;
+            if v_count<>1 then raise exception 'BANK_RECONCILIATION_PAYMENT_NOT_CREATED_ONCE'; end if;
+
+            select count(*) into v_count
+            from public.receivable_balances
+            where user_id=v_user
+              and receivable_id='a5000000-0000-4000-8000-000000000005'
+              and open_balance=0;
+            if v_count<>1 then raise exception 'BANK_RECONCILIATION_RECEIVABLE_NOT_SETTLED'; end if;
+
+            -- A bank debit cannot be reconciled against a receivable.
+            v_error_seen:=false;
+            begin
+              perform public.finance_reconcile_bank_statement_line(
+                v_user,v_debit_id,'receivable',
+                'a5000000-0000-4000-8000-000000000005',
+                null,0
+              );
+            exception when others then
+              if sqlerrm='BANK_STATEMENT_DIRECTION_MISMATCH' then
+                v_error_seen:=true;
+              else
+                raise;
+              end if;
+            end;
+            if not v_error_seen then raise exception 'BANK_DEBIT_DIRECTION_GUARD_NOT_ENFORCED'; end if;
+
+            select count(*) into v_count from public.bank_statement_lines
+            where id=v_debit_id and user_id=v_user and status='pending';
+            if v_count<>1 then raise exception 'BANK_DEBIT_CHANGED_AFTER_REJECTED_MATCH'; end if;
+
+            -- A net value mismatch must be rejected without mutating the line.
+            v_error_seen:=false;
+            begin
+              perform public.finance_reconcile_bank_statement_line(
+                v_user,v_mismatch_id,'receivable',
+                'a5000000-0000-4000-8000-000000000005',
+                100,0
+              );
+            exception when others then
+              if sqlerrm='BANK_STATEMENT_NET_AMOUNT_MISMATCH' then
+                v_error_seen:=true;
+              else
+                raise;
+              end if;
+            end;
+            if not v_error_seen then raise exception 'BANK_NET_AMOUNT_MISMATCH_GUARD_NOT_ENFORCED'; end if;
+
+            select count(*) into v_count from public.bank_statement_lines
+            where id=v_mismatch_id and user_id=v_user and status='pending';
+            if v_count<>1 then raise exception 'BANK_MISMATCH_LINE_CHANGED_AFTER_REJECTED_MATCH'; end if;
+
+            raise notice 'BANK_RPC_TRANSACTIONAL_E2E_PASSED: import=3, replay_duplicates=3, credit_reconciled_once, replay_idempotent, receivable_settled, debit_guard=blocked, net_mismatch_guard=blocked';
+          end
+          $bank$;
+          rollback;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-bank-reconciliation-tests.sql"
+
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
 
       - name: Verify Vercel function count and API route hygiene
