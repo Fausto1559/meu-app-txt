@@ -11,7 +11,9 @@
     "typecheck": "tsc --noEmit",
     "check:vercel-functions": "node scripts/check-vercel-functions.mjs",
     "check:homologation-migrations": "node scripts/check-homologation-migrations.mjs",
-    "cloudflare:dry-run": "npx --yes wrangler@4 deploy --dry-run"
+    "cloudflare:dry-run": "npx --yes wrangler@4 deploy --dry-run",
+    "cloudrun:build-server": "tsc --project tsconfig.cloudrun.json",
+    "cloudrun:test": "node --test cloudrun/server.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",
