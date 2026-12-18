@@ -75,6 +75,50 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return jsonError(res, 400, 'Operação financeira não reconhecida.');
       }
       const financeBody = body as Record<string, any>;
+      if (financeBody.action === 'privacy_request_deletion') {
+        const confirmation = financeBody.confirmation;
+        if (confirmation !== 'SOLICITAR EXCLUSAO') {
+          return jsonError(res, 400, 'Confirmação de solicitação inválida.');
+        }
+
+        const { data: activeSubscriptions, error: subscriptionError } = await supabase
+          .from('subscriptions')
+          .select('id,status')
+          .eq('user_id', user.id)
+          .in('status', ['active','pending','past_due','awaiting_payment']);
+        if (subscriptionError) {
+          console.error('Falha ao verificar contratos antes da solicitação de exclusão:', subscriptionError.message);
+          return jsonError(res, 503, 'Não foi possível verificar a situação contratual.');
+        }
+        if (Array.isArray(activeSubscriptions) && activeSubscriptions.length > 0) {
+          return jsonError(res, 409, 'Há uma contratação ou cobrança pendente vinculada à conta. Regularize ou solicite o cancelamento antes de prosseguir.');
+        }
+
+        const { data: existingRequest, error: existingError } = await supabase
+          .from('privacy_deletion_requests')
+          .select('id,status,requested_at')
+          .eq('user_id', user.id)
+          .in('status', ['received','under_review','scheduled'])
+          .maybeSingle();
+        if (existingError) {
+          console.error('Falha ao consultar solicitação de exclusão existente:', existingError.message);
+          return jsonError(res, 503, 'Não foi possível consultar sua solicitação.');
+        }
+        if (existingRequest) {
+          return res.status(200).json({ ok: true, request: existingRequest, alreadyRequested: true });
+        }
+
+        const { data: deletionRequest, error: insertError } = await supabase
+          .from('privacy_deletion_requests')
+          .insert({ user_id: user.id, status: 'received' })
+          .select('id,status,requested_at')
+          .single();
+        if (insertError || !deletionRequest) {
+          console.error('Falha ao registrar solicitação de exclusão:', insertError?.message);
+          return jsonError(res, 503, 'Não foi possível registrar sua solicitação.');
+        }
+        return res.status(201).json({ ok: true, request: deletionRequest, alreadyRequested: false });
+      }
       if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
       return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
     }
