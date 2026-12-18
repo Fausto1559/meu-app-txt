@@ -4,6 +4,7 @@ import { AsaasApiError, asaasRequest, getAsaasEnvironment, isValidCpfCnpj } from
 import { resolveAsaasCustomerRecovery } from '../_lib/asaasCustomerRecovery.js';
 import { getLegalSupplierProfile } from '../_lib/legalProfile.js';
 import { isCurrentContractAcceptance } from '../_lib/contractAcceptance.js';
+import { getFirstChargeDate } from '../_lib/billingDate.js';
 
 const PLANS = {
   essencial: { name: 'Essencial Básico', value: 19.90 },
@@ -492,11 +493,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
 
-    const today = new Date();
-    const trialEnd = new Date(account.trial_ends_at);
-    const dueDate = trialEnd.getTime() > today.getTime()
-      ? trialEnd
-      : new Date(today.getTime() + 86400000);
+    const firstChargeDate = getFirstChargeDate(account.trial_ends_at);
+    if (typeof body.expectedFirstChargeDate !== 'string' || body.expectedFirstChargeDate !== firstChargeDate) {
+      return sendError(res, 409, 'A previsão da primeira cobrança foi atualizada. Confira a nova data antes de confirmar novamente.');
+    }
+    const dueDate = new Date(`${firstChargeDate}T00:00:00.000Z`);
 
     // Reserve the user's single open subscription slot before creating or
     // looking up a remote customer. This serializes concurrent checkouts per user.
