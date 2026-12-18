@@ -233,6 +233,23 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
   });
 
+  it('blocks deletion while a payment has an unresolved chargeback status', async () => {
+    const { supabase } = createSupabaseMock({
+      payments: [{ id: 'payment-dispute', status: 'chargeback', provider_payment_id: 'asaas-pay-dispute' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: 'user-test-001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(409);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
   it('blocks deletion while a subscription is suspended', async () => {
     const { supabase } = createSupabaseMock({
       subscriptions: [{ id: 'sub-suspended', status: 'suspended', provider_subscription_id: 'asaas-sub-suspended' }],
