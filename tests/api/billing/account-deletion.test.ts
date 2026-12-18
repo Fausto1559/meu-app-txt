@@ -23,6 +23,7 @@ type DeletionTestOptions = {
   storageFiles?: string[];
   storageListError?: unknown;
   storageRemoveError?: unknown;
+  lateStorageFileAfterDelete?: string;
   adminAuditRows?: Array<{ id: string; resource_id: string | null }>;
   adminAuditScrubError?: unknown;
   adminAuditVerifyError?: unknown;
@@ -49,7 +50,10 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
         }),
         deleteUser: vi.fn(async (userId: string) => {
           operations.push({ table: 'auth.users', operation: 'deleteUser', userId });
-          if (!options.deleteUserError) evidenceRows = [];
+          if (!options.deleteUserError) {
+            evidenceRows = [];
+            if (options.lateStorageFileAfterDelete) storageFiles.push(options.lateStorageFileAfterDelete);
+          }
           return { data: options.deleteUserError ? null : { user: { id: userId } }, error: options.deleteUserError ?? null };
         }),
       },
@@ -437,6 +441,42 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(response.statusCode).toBe(503);
     expect(supabase.auth.admin.signOut).not.toHaveBeenCalled();
     expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('removes an upload that finishes between the pre-delete inventory and Auth deletion', async () => {
+    const userId = '10000000-0000-4000-8000-000000000001';
+    const latePath = `${userId}/late-upload.pdf`;
+    const { supabase, operations } = createSupabaseMock({
+      lateStorageFileAfterDelete: latePath,
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: userId },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toMatchObject({
+      ok: true,
+      accountDeleted: true,
+      completed: true,
+      deletedEvidenceFiles: 1,
+    });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'storage.objects',
+      operation: 'remove',
+      paths: [latePath],
+    }));
+    const removeOperation = operations.findIndex((operation) =>
+      operation.table === 'storage.objects' &&
+      operation.operation === 'remove' &&
+      Array.isArray(operation.paths) &&
+      operation.paths.includes(latePath)
+    );
+    expect(removeOperation).toBeGreaterThan(-1);
   });
 
   it('removes private evidence objects and confirms the Storage folder is empty', async () => {
