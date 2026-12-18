@@ -919,7 +919,9 @@ export default function App() {
         for (const key of localKeys) { try { window.localStorage.removeItem(key); } catch { /* storage may be disabled */ } }
         if (authUserId) { try { window.localStorage.removeItem(getUserLgpdConsentStorageKey(authUserId)); } catch { /* storage may be disabled */ } }
         try { window.sessionStorage.clear(); } catch { /* storage may be disabled */ }
-        await supabase.auth.signOut();
+        // The server has already revoked all refresh-token sessions globally.
+        // Clear this browser's local session even if the cleanup request fails.
+        try { await supabase.auth.signOut({ scope: 'local' }); } catch { /* server-side global revocation already completed */ }
         setUserEmail(null);
         setAuthUserId(null);
         setCloudReadyUserId(null);
@@ -933,7 +935,7 @@ export default function App() {
         setDeletionRequestMessage('Solicitação registrada. Nenhum dado foi apagado nesta etapa.');
       }
     } catch (error) {
-      setDeletionRequestError(error instanceof Error ? error.message : 'Falha ao registrar solicitação.');
+      setDeletionRequestError(error instanceof Error ? error.message : 'Falha ao concluir a exclusão da conta.');
     } finally {
       setIsSubmittingDeletionRequest(false);
     }
@@ -3847,16 +3849,16 @@ export default function App() {
 
             <section aria-label="Privacidade e exclusão da conta" className="rounded-xl border border-rose-500/30 bg-[#0b1120] p-4 space-y-3">
               <h3 className="font-bold text-white">Privacidade e exclusão da conta</h3>
-              <p className="text-xs text-slate-300">Você pode solicitar o encerramento da conta e a exclusão dos dados pessoais. Registros financeiros, fiscais, contratuais e de auditoria poderão ser preservados ou anonimizados quando houver obrigação legal ou necessidade de exercício regular de direitos. A solicitação não apaga os dados imediatamente.</p>
+              <p className="text-xs text-slate-300">Ao confirmar, a conta e os dados operacionais vinculados são excluídos depois das verificações de segurança. A exclusão é bloqueada enquanto houver assinatura recorrente, cobrança avulsa pendente ou vencida, ou impossibilidade de verificar essas pendências. Registros mínimos financeiros, contratuais e de auditoria podem permanecer sem vínculo pessoal quando houver base legal para retenção. Dados mantidos no Asaas, Resend, Vercel e backups externos seguem processos próprios e não são apagados automaticamente por esta ação.</p>
               {deletionRequestMessage && <p role="status" className="text-xs text-emerald-300">{deletionRequestMessage}</p>}
               {deletionRequestError && <p role="alert" className="text-xs text-rose-300">{deletionRequestError}</p>}
               <button type="button" onClick={() => { setDeletionRequestError(null); setIsDeletionConfirmOpen(true); }} className="rounded-lg border border-rose-500/50 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20">
-                Solicitar exclusão da conta
+                Excluir minha conta
               </button>
               {isDeletionConfirmOpen && (
                 <div role="dialog" aria-modal="true" aria-labelledby="deletion-confirm-title" className="rounded-lg border border-rose-500/40 p-4 space-y-3">
                   <h4 id="deletion-confirm-title" className="font-bold text-white">Confirmar solicitação de exclusão?</h4>
-                  <p className="text-xs text-slate-300">A solicitação será registrada para análise. Se houver assinatura, pagamento pendente ou obrigação de retenção, a conclusão dependerá da regularização e da análise aplicável. Nenhum dado será apagado por este botão.</p>
+                  <p className="text-xs text-slate-300">A confirmação inicia a exclusão imediata da conta no Supabase e dos dados operacionais vinculados. Se houver assinatura recorrente, cobrança avulsa pendente ou vencida, ou se não for possível verificar as cobranças, a exclusão será bloqueada. Evidências mínimas que precisem ser retidas por obrigação legal ou exercício regular de direitos permanecerão sem vínculo pessoal. Registros mantidos em fornecedores externos e backups precisam ser tratados separadamente.</p>
                   <div className="flex flex-wrap gap-2">
                     <button type="button" onClick={() => setIsDeletionConfirmOpen(false)} disabled={isSubmittingDeletionRequest} className="rounded-lg border border-[#2b3b59] px-4 py-2 text-xs font-semibold text-slate-200">Cancelar</button>
                     <input aria-label="Confirmação de exclusão" value={deletionConfirmationText} onChange={(event) => setDeletionConfirmationText(event.target.value)} placeholder="Digite EXCLUIR MINHA CONTA" className="min-w-[240px] rounded-lg border border-rose-500/40 bg-[#111a2e] px-3 py-2 text-xs text-white" />
