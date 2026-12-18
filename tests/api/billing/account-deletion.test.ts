@@ -19,6 +19,10 @@ type DeletionTestOptions = {
   deleteUserError?: unknown;
   sessionRevocationError?: unknown;
   completionError?: unknown;
+  evidenceFiles?: Array<{ storage_path: string }>;
+  storageFiles?: string[];
+  storageListError?: unknown;
+  storageRemoveError?: unknown;
 };
 
 function createSupabaseMock(options: DeletionTestOptions = {}) {
@@ -34,8 +38,38 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
         }),
         deleteUser: vi.fn(async (userId: string) => {
           operations.push({ table: 'auth.users', operation: 'deleteUser', userId });
+          if (!options.deleteUserError) evidenceRows = [];
           return { data: options.deleteUserError ? null : { user: { id: userId } }, error: options.deleteUserError ?? null };
         }),
+      },
+    },
+    storage: {
+      from(bucket: string) {
+        return {
+          async list(folder: string, parameters: Record<string, unknown>) {
+            operations.push({ table: 'storage.objects', operation: 'list', bucket, folder, parameters });
+            if (options.storageListError) return { data: null, error: options.storageListError };
+            const prefix = `${folder}/`;
+            const children = new Map<string, { name: string; id: string | null }>();
+            for (const path of storageFiles) {
+              if (!path.startsWith(prefix)) continue;
+              const remainder = path.slice(prefix.length);
+              if (!remainder) continue;
+              const [name, ...rest] = remainder.split('/');
+              if (rest.length > 0) children.set(name, { name, id: null });
+              else children.set(name, { name, id: 'storage-object-id' });
+            }
+            return { data: [...children.values()], error: null };
+          },
+          async remove(paths: string[]) {
+            operations.push({ table: 'storage.objects', operation: 'remove', bucket, paths: [...paths] });
+            if (options.storageRemoveError) return { data: null, error: options.storageRemoveError };
+            for (let index = storageFiles.length - 1; index >= 0; index -= 1) {
+              if (paths.includes(storageFiles[index])) storageFiles.splice(index, 1);
+            }
+            return { data: [], error: null };
+          },
+        };
       },
     },
     from(table: string) {
@@ -79,6 +113,10 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
             result = { data: options.subscriptions ?? [], error: options.subscriptionError ?? null };
           } else if (table === 'payments' && operation === 'select') {
             result = { data: options.payments ?? [], error: options.paymentError ?? null };
+          } else if (table === 'contract_acceptances' && operation === 'select') {
+            result = { data: [], error: null };
+          } else if (table === 'evidence_files' && operation === 'select') {
+            result = { data: evidenceRows, error: null };
           } else if (table === 'privacy_deletion_requests' && operation === 'update') {
             result = {
               data: null,
@@ -141,7 +179,7 @@ describe('POST /api/billing/status — account deletion', () => {
 
   it('requires the exact confirmation phrase before touching the database', async () => {
     const { supabase, operations } = createSupabaseMock();
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest('excluir minha conta'), response as any);
@@ -155,7 +193,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       subscriptions: [{ id: 'sub-1', status: 'active', provider_subscription_id: 'asaas-sub-1' }],
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -172,7 +210,7 @@ describe('POST /api/billing/status — account deletion', () => {
     });
     mockGetAuthenticatedUser.mockResolvedValue({
       supabase,
-      user: { id: 'user-test-001' },
+      user: { id: '10000000-0000-4000-8000-000000000001' },
       accessToken: 'valid-test-token',
     });
     const response = createResponse();
@@ -188,7 +226,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       payments: [{ id: 'payment-1', status: 'pending', provider_payment_id: 'asaas-pay-1' }],
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -205,7 +243,7 @@ describe('POST /api/billing/status — account deletion', () => {
     });
     mockGetAuthenticatedUser.mockResolvedValue({
       supabase,
-      user: { id: 'user-test-001' },
+      user: { id: '10000000-0000-4000-8000-000000000001' },
       accessToken: 'valid-test-token',
     });
     const response = createResponse();
@@ -222,7 +260,7 @@ describe('POST /api/billing/status — account deletion', () => {
     });
     mockGetAuthenticatedUser.mockResolvedValue({
       supabase,
-      user: { id: 'user-test-001' },
+      user: { id: '10000000-0000-4000-8000-000000000001' },
       accessToken: 'valid-test-token',
     });
     const response = createResponse();
@@ -239,7 +277,7 @@ describe('POST /api/billing/status — account deletion', () => {
     });
     mockGetAuthenticatedUser.mockResolvedValue({
       supabase,
-      user: { id: 'user-test-001' },
+      user: { id: '10000000-0000-4000-8000-000000000001' },
       accessToken: 'valid-test-token',
     });
     const response = createResponse();
@@ -256,7 +294,7 @@ describe('POST /api/billing/status — account deletion', () => {
     });
     mockGetAuthenticatedUser.mockResolvedValue({
       supabase,
-      user: { id: 'user-test-001' },
+      user: { id: '10000000-0000-4000-8000-000000000001' },
       accessToken: 'valid-test-token',
     });
     const response = createResponse();
@@ -271,7 +309,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase } = createSupabaseMock({
       paymentError: { message: 'database unavailable' },
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -284,7 +322,7 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       requestInsertError: { message: 'database unavailable' },
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -300,7 +338,7 @@ describe('POST /api/billing/status — account deletion', () => {
     });
     mockGetAuthenticatedUser.mockResolvedValue({
       supabase,
-      user: { id: 'user-test-001' },
+      user: { id: '10000000-0000-4000-8000-000000000001' },
       accessToken: 'valid-test-token',
     });
     const response = createResponse();
@@ -321,13 +359,13 @@ describe('POST /api/billing/status — account deletion', () => {
     const { supabase, operations } = createSupabaseMock({
       deleteUserError: { message: 'Auth deletion failed' },
     });
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
 
     expect(response.statusCode).toBe(503);
-    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('user-test-001');
+    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('10000000-0000-4000-8000-000000000001');
     expect(operations).toContainEqual(expect.objectContaining({
       table: 'privacy_deletion_requests',
       operation: 'update',
@@ -336,9 +374,101 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(response.body).toMatchObject({ ok: false });
   });
 
+  it('preserves the account when the private Storage inventory cannot be completed', async () => {
+    const { supabase } = createSupabaseMock({
+      storageListError: { message: 'storage unavailable' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: '10000000-0000-4000-8000-000000000001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(503);
+    expect(supabase.auth.admin.signOut).not.toHaveBeenCalled();
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+  });
+
+  it('removes private evidence objects and confirms the Storage folder is empty', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      storageFiles: ['10000000-0000-4000-8000-000000000001/proof.pdf'],
+      evidenceFiles: [{ storage_path: '10000000-0000-4000-8000-000000000001/proof.pdf' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: '10000000-0000-4000-8000-000000000001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toMatchObject({ ok: true, completed: true, deletedEvidenceFiles: 1 });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'storage.objects',
+      operation: 'remove',
+      paths: ['10000000-0000-4000-8000-000000000001/proof.pdf'],
+    }));
+  });
+
+  it('marks the request for remediation when Storage removal fails after Auth deletion', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      storageFiles: ['10000000-0000-4000-8000-000000000001/proof.pdf'],
+      storageRemoveError: { message: 'storage delete failed' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: '10000000-0000-4000-8000-000000000001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.body).toMatchObject({ ok: true, completed: false, cleanupPending: true });
+    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledOnce();
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({ status: 'under_review', retained_categories: ['private_storage_evidence'] }),
+    }));
+  });
+
+  it('keeps retained billing evidence under review instead of claiming complete deletion', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      payments: [{ id: 'paid-1', status: 'received', provider_payment_id: 'asaas-paid-1' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: '10000000-0000-4000-8000-000000000001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.body).toMatchObject({
+      ok: true,
+      completed: false,
+      reviewRequired: true,
+      retainedCategories: ['billing_payments'],
+    });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({ status: 'under_review', retained_categories: ['billing_payments'] }),
+    }));
+  });
+
   it('deletes only the authenticated account and marks the request completed', async () => {
     const { supabase, operations } = createSupabaseMock();
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: '10000000-0000-4000-8000-000000000001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
@@ -350,18 +480,19 @@ describe('POST /api/billing/status — account deletion', () => {
       operations.findIndex((item) => item.operation === 'deleteUser'),
     );
     expect(supabase.auth.admin.deleteUser).toHaveBeenCalledOnce();
-    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('user-test-001');
+    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('10000000-0000-4000-8000-000000000001');
     expect(operations).toContainEqual(expect.objectContaining({
       table: 'privacy_deletion_requests',
       operation: 'insert',
-      payload: { user_id: 'user-test-001', status: 'scheduled' },
+      payload: { user_id: '10000000-0000-4000-8000-000000000001', status: 'scheduled' },
     }));
     expect(operations).toContainEqual(expect.objectContaining({
       table: 'privacy_deletion_requests',
       operation: 'update',
       payload: expect.objectContaining({
         status: 'completed',
-        retention_reason: expect.stringContaining('Identificadores do provedor'),
+        retained_categories: [],
+        retention_reason: expect.stringContaining('nenhuma categoria'),
       }),
     }));
   });
