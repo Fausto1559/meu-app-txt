@@ -17,6 +17,7 @@ type DeletionTestOptions = {
   paymentError?: unknown;
   requestInsertError?: unknown;
   deleteUserError?: unknown;
+  sessionRevocationError?: unknown;
   completionError?: unknown;
 };
 
@@ -27,6 +28,10 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
   const supabase = {
     auth: {
       admin: {
+        signOut: vi.fn(async (token: string, scope: string) => {
+          operations.push({ table: 'auth.sessions', operation: 'signOut', token, scope });
+          return { data: null, error: options.sessionRevocationError ?? null };
+        }),
         deleteUser: vi.fn(async (userId: string) => {
           operations.push({ table: 'auth.users', operation: 'deleteUser', userId });
           return { data: options.deleteUserError ? null : { user: { id: userId } }, error: options.deleteUserError ?? null };
@@ -203,6 +208,29 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(true);
   });
 
+  it('preserves the account when global session revocation cannot be confirmed', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      sessionRevocationError: { message: 'revocation unavailable' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: 'user-test-001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(503);
+    expect(supabase.auth.admin.signOut).toHaveBeenCalledWith('valid-test-token', 'global');
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({ status: 'under_review' }),
+    }));
+  });
+
   it('records the request for review and reports failure when Auth refuses deletion', async () => {
     const { supabase, operations } = createSupabaseMock({
       deleteUserError: { message: 'Auth deletion failed' },
@@ -224,13 +252,17 @@ describe('POST /api/billing/status — account deletion', () => {
 
   it('deletes only the authenticated account and marks the request completed', async () => {
     const { supabase, operations } = createSupabaseMock();
-    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' }, accessToken: 'valid-test-token' });
     const response = createResponse();
 
     await handler(createRequest(), response as any);
 
     expect(response.statusCode).toBe(200);
     expect(response.body).toMatchObject({ ok: true, completed: true });
+    expect(supabase.auth.admin.signOut).toHaveBeenCalledWith('valid-test-token', 'global');
+    expect(operations.findIndex((item) => item.operation === 'signOut')).toBeLessThan(
+      operations.findIndex((item) => item.operation === 'deleteUser'),
+    );
     expect(supabase.auth.admin.deleteUser).toHaveBeenCalledOnce();
     expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('user-test-001');
     expect(operations).toContainEqual(expect.objectContaining({
