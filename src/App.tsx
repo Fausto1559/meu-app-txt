@@ -912,10 +912,26 @@ export default function App() {
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || 'Não foi possível registrar a solicitação.');
-      setDeletionRequestMessage(payload.alreadyRequested
-        ? 'Já existe uma solicitação de exclusão em análise.'
-        : 'Solicitação registrada. A equipe verificará obrigações legais e contratuais antes de concluir a exclusão. Seus dados não foram apagados nesta etapa.');
       setIsDeletionConfirmOpen(false);
+      setDeletionConfirmationText('');
+      if (payload.completed === true) {
+        const localKeys = [STORAGE_KEY_RECORDS, STORAGE_KEY_MACHINES, STORAGE_KEY_TRIAL_START, STORAGE_KEY_ACTIVE_PLAN, LEGACY_LGPD_CONSENT_STORAGE_KEY, LGPD_FORCE_REVIEW_STORAGE_KEY];
+        for (const key of localKeys) { try { window.localStorage.removeItem(key); } catch { /* storage may be disabled */ } }
+        if (authUserId) { try { window.localStorage.removeItem(getUserLgpdConsentStorageKey(authUserId)); } catch { /* storage may be disabled */ } }
+        try { window.sessionStorage.clear(); } catch { /* storage may be disabled */ }
+        await supabase.auth.signOut();
+        setUserEmail(null);
+        setAuthUserId(null);
+        setCloudReadyUserId(null);
+        setRecords([]);
+        setMachines([]);
+        setShowPublicLandingPage(true);
+        setForceLoginScreen(false);
+        window.history.replaceState(window.history.state, '', '/');
+        setDeletionRequestMessage('Conta excluída. Registros mínimos legalmente necessários podem permanecer sem vínculo pessoal.');
+      } else {
+        setDeletionRequestMessage('Solicitação registrada. Nenhum dado foi apagado nesta etapa.');
+      }
     } catch (error) {
       setDeletionRequestError(error instanceof Error ? error.message : 'Falha ao registrar solicitação.');
     } finally {
