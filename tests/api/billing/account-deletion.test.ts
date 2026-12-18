@@ -12,7 +12,9 @@ import handler from '../../../api/billing/status';
 
 type DeletionTestOptions = {
   subscriptions?: Array<Record<string, unknown>>;
+  payments?: Array<Record<string, unknown>>;
   subscriptionError?: unknown;
+  paymentError?: unknown;
   requestInsertError?: unknown;
   deleteUserError?: unknown;
   completionError?: unknown;
@@ -70,6 +72,8 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
           let result: unknown;
           if (table === 'subscriptions' && operation === 'select') {
             result = { data: options.subscriptions ?? [], error: options.subscriptionError ?? null };
+          } else if (table === 'payments' && operation === 'select') {
+            result = { data: options.payments ?? [], error: options.paymentError ?? null };
           } else if (table === 'privacy_deletion_requests' && operation === 'update') {
             result = {
               data: null,
@@ -155,6 +159,34 @@ describe('POST /api/billing/status — account deletion', () => {
     expect(response.body).toMatchObject({ ok: false });
     expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
     expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(false);
+  });
+
+  it('blocks deletion while a one-off Pix or boleto payment is pending or overdue', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      payments: [{ id: 'payment-1', status: 'pending', provider_payment_id: 'asaas-pay-1' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toMatchObject({ ok: false });
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+    expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(false);
+  });
+
+  it('fails closed when payment status cannot be verified', async () => {
+    const { supabase } = createSupabaseMock({
+      paymentError: { message: 'database unavailable' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(503);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
   });
 
   it('does not delete the account when the deletion protocol cannot be recorded', async () => {
