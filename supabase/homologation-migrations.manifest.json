@@ -223,6 +223,11 @@
       "version": "20261218213035",
       "name": "grant_admin_audit_resource_id_scrub",
       "filename": "20261218213035_grant_admin_audit_resource_id_scrub.sql"
+    },
+    {
+      "version": "20261218214729",
+      "name": "require_active_auth_user_for_private_evidence_storage",
+      "filename": "20261218214729_require_active_auth_user_for_private_evidence_storage.sql"
     }
   ]
 }
