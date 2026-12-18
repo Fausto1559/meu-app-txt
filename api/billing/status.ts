@@ -71,7 +71,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (typeof body === 'string') {
         try { body = JSON.parse(body || '{}'); } catch { return jsonError(res, 400, 'Dados financeiros inválidos.'); }
       }
-      if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || !(body as {action: string}).action.startsWith('finance_')) {
+      if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || (!(body as {action: string}).action.startsWith('finance_') && (body as {action: string}).action !== 'privacy_request_deletion')) {
         return jsonError(res, 400, 'Operação financeira não reconhecida.');
       }
       const financeBody = body as Record<string, any>;
