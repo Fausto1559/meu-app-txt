@@ -22,6 +22,8 @@ describe('Cloud Run HTTP adapter', () => {
         return Response.json({
           ok: true,
           method: request.method,
+          pathname: url.pathname,
+          public: url.searchParams.get('public'),
           authorization: request.headers.get('authorization'),
           body,
           repeated: url.searchParams.getAll('tag'),
@@ -88,6 +90,8 @@ describe('Cloud Run HTTP adapter', () => {
     assert.deepEqual(await response.json(), {
       ok: true,
       method: 'POST',
+      pathname: '/api/test',
+      public: null,
       authorization: 'Bearer poc-session-token',
       body: { action: 'read_only_probe' },
       repeated: ['one', 'two'],
@@ -131,5 +135,19 @@ describe('Cloud Run HTTP adapter', () => {
     assert.match(script, /"supabaseUrl":""/);
     assert.match(script, /"supabaseAnonKey":""/);
     assert.doesNotMatch(script, /never-expose-this|server-role-secret/);
+
+  it('preserves the existing public legal-profile API rewrite', async () => {
+    const response = await fetch(baseUrl + '/api/legal/profile');
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      ok: true,
+      method: 'GET',
+      pathname: '/api/billing/status',
+      public: 'legal-profile',
+      authorization: null,
+      body: null,
+      repeated: [],
+    });
+  });
   });
 });

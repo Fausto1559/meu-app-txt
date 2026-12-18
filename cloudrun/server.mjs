@@ -325,6 +325,13 @@ export function createCloudRunServer(options = {}) {
 
       try {
         const worker = await getWorker();
+        // Preserve the Vercel rewrite used by the public legal-supplier endpoint.
+        const routeUrl = new URL(request.url);
+        if (routeUrl.pathname === '/api/legal/profile') {
+          routeUrl.pathname = '/api/billing/status';
+          routeUrl.searchParams.set('public', 'legal-profile');
+          request = new Request(routeUrl, request);
+        }
         const response = await worker.fetch(request, {
           ASSETS: { fetch: (assetRequest) => serveStaticAsset(assetRequest, distDir, env) },
         });
