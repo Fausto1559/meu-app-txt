@@ -81,42 +81,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 400, 'Para confirmar, informe exatamente EXCLUIR MINHA CONTA.');
         }
 
-        const [subscriptionsResult, paymentsResult, acceptancesResult, auditResult] = await Promise.all([
-          supabase
-            .from('subscriptions')
+        const [subscriptionsResult, paymentsResult, acceptancesResult] = await Promise.all([
+          supabase.from('subscriptions')
             .select('id,status,provider_subscription_id')
             .eq('user_id', user.id),
-          supabase
-            .from('payments')
+          supabase.from('payments')
             .select('id,status,provider_payment_id,subscription_id')
             .eq('user_id', user.id),
-          supabase
-            .from('contract_acceptances')
-            .select('id')
-            .eq('user_id', user.id),
-          supabase
-            .from('financial_audit_events')
+          supabase.from('contract_acceptances')
             .select('id')
             .eq('user_id', user.id),
         ]);
-        if (subscriptionsResult.error || paymentsResult.error || acceptancesResult.error || auditResult.error) {
-          console.error('Falha ao verificar pendências financeiras antes da exclusão:', {
+
+        if (subscriptionsResult.error || paymentsResult.error || acceptancesResult.error) {
+          console.error('Falha ao verificar registros de cobrança/contrato antes da exclusão:', {
             subscriptions: subscriptionsResult.error?.message || null,
             payments: paymentsResult.error?.message || null,
             contractAcceptances: acceptancesResult.error?.message || null,
-            audit: auditResult.error?.message || null,
           });
-          return jsonError(res, 503, 'Não foi possível verificar todas as cobranças vinculadas. Nenhum dado foi apagado.');
+          return jsonError(res, 503, 'Não foi possível verificar todos os registros vinculados. Nenhum dado foi apagado.');
         }
 
         const retainedCategories: string[] = [];
         if ((subscriptionsResult.data || []).length > 0) retainedCategories.push('billing_subscriptions');
         if ((paymentsResult.data || []).length > 0) retainedCategories.push('billing_payments');
         if ((acceptancesResult.data || []).length > 0) retainedCategories.push('contract_acceptance_evidence');
-        if ((auditResult.data || []).length > 0) retainedCategories.push('financial_audit_evidence');
 
-        // Also block unresolved reservations without a provider ID: a previous
-        // checkout may have reached Asaas even when local reconciliation is pending.
         const terminalSubscriptionStatuses = new Set(['canceled', 'expired']);
         const openSubscription = (subscriptionsResult.data || []).find((item: {status?: string}) =>
           !terminalSubscriptionStatuses.has(String(item.status || '').trim().toLowerCase())
@@ -125,9 +115,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 409, 'Existe uma assinatura recorrente ativa ou em processamento, inclusive uma contratação ainda sem conciliação com o Asaas. Cancele ou concilie em Perfil > Minha assinatura antes de excluir a conta. Nenhuma informação foi apagada.');
         }
 
-        // One-off Pix and boleto charges can remain payable after account access
-        // is removed. Keep the account intact until these invoices are settled
-        // or their cancellation has been confirmed by the provider.
         const terminalPaymentStatuses = new Set([
           'received',
           'canceled',
@@ -149,8 +136,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           .single();
         if (requestError || !request?.id) {
           console.error('Falha ao registrar solicitação de exclusão:', requestError?.message || 'sem identificador');
-          return jsonError(res, 503, 'Não foi possível registrar a solicitação. N        // Capture the account's private evidence paths before destroying Auth.
-        // This includes orphaned uploads, not only rows in evidence_files.
+          return jsonError(res, 503, 'Não foi possível registrar a solicitação. Nenhum dado foi apagado.');
+        }
+
+        // Capture all objects under this UUID folder, including orphaned uploads.
+        // If listing is incomplete, preserve the Auth account and stop.
         let evidencePaths: string[] = [];
         try {
           evidencePaths = await collectUserEvidenceStoragePaths(supabase, user.id);
@@ -166,9 +156,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 503, 'Não foi possível verificar todos os comprovantes. A conta não foi excluída.');
         }
 
-        // Revoke refresh-token sessions globally before deleting the Auth user.
-        // Supabase access-token JWTs already issued may remain cryptographically valid
-        // until their exp time; deleted Auth users can no longer refresh their sessions.
+        // Revoke refresh-token sessions before deleting the Auth user.
+        // Previously issued access-token JWTs may remain valid until expiration.
         let sessionRevocationError: unknown = null;
         try {
           const result = await supabase.auth.admin.signOut(accessToken, 'global');
@@ -191,19 +180,24 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const { error: deleteError } = await supabase.auth.admin.deleteUser(user.id);
         if (deleteError) {
           await supabase.from('privacy_deletion_requests')
-            .update({ status: 'under_review', reviewed_at: new Date().toISOString(), operator_note: 'Exclusão automática não concluída; requer análise operacional.' })
+            .update({
+              status: 'under_review',
+              reviewed_at: new Date().toISOString(),
+              operator_note: 'Exclusão automática não concluída; requer análise operacional.',
+            })
             .eq('id', request.id);
           console.error('Falha ao excluir conta autenticada:', deleteError.message);
           return jsonError(res, 503, 'A solicitação foi registrada, mas a exclusão não foi concluída. Procure o suporte oficial.');
         }
 
-        // Auth deletion cascades the user's evidence metadata. Remove the actual
-        // private Storage objects next, then list again to verify there are none.
+        // Deleting Auth removes evidence metadata by cascade, but not Storage objects.
+        // Merge the pre-delete inventory with a post-delete scan, remove all paths,
+        // and verify that the account folder is empty.
         let deletedEvidenceFiles = 0;
         try {
-          const remainingPaths = await collectUserEvidenceStoragePaths(supabase, user.id);
-          const allPaths = [...new Set([...evidencePaths, ...remainingPaths])];
-          deletedEvidenceFiles = await removeUserEvidenceStoragePaths(supabase, user.id, allPaths);
+          const postDeletePaths = await collectUserEvidenceStoragePaths(supabase, user.id);
+          const pathsToRemove = [...new Set([...evidencePaths, ...postDeletePaths])];
+          deletedEvidenceFiles = await removeUserEvidenceStoragePaths(supabase, user.id, pathsToRemove);
           const leftovers = await collectUserEvidenceStoragePaths(supabase, user.id);
           if (leftovers.length > 0) {
             throw new Error('Ainda existem objetos privados no Storage depois da limpeza.');
@@ -214,8 +208,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               status: 'under_review',
               reviewed_at: new Date().toISOString(),
               retained_categories: ['private_storage_evidence'],
-              operator_note: 'A conta Auth foi excluída, mas a limpeza do Storage não foi confirmada. Remoção manual dos objetos sob a pasta UUID é necessária.',
-              retention_reason: 'Limpeza técnica de comprovantes privados incompleta; não é retenção autorizada, exige remediação operacional imediata.',
+              operator_note: 'A conta Auth foi excluída, mas a remoção/verificação dos objetos privados falhou. Remediação operacional é necessária.',
+              retention_reason: 'Limpeza técnica de comprovantes privados incompleta; não é retenção autorizada.',
             })
             .eq('id', request.id);
           console.error('Falha ao remover ou verificar comprovantes após exclusão:', error instanceof Error ? error.message : 'erro desconhecido');
@@ -223,11 +217,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ok: true,
             completed: false,
             cleanupPending: true,
-            message: 'A conta de acesso foi excluída, mas a limpeza dos arquivos privados precisa de revisão operacional. Não há confirmação de exclusão integral dos arquivos.',
+            deletedEvidenceFiles,
+            message: 'A conta de acesso foi excluída, mas a limpeza dos arquivos privados precisa de revisão operacional.',
           });
-        }
-
-cure o suporte oficial.');
         }
 
         const completedAt = new Date().toISOString();
@@ -240,11 +232,14 @@ cure o suporte oficial.');
             reviewed_at: completedAt,
             retained_categories: retainedCategories,
             retention_reason: deletionCompleted
-              ? 'Dados operacionais da conta e arquivos privados removidos; nenhuma categoria de cobrança/contrato/auditoria foi encontrada para retenção neste registro.'
-              : 'Metadados financeiros/contratuais/auditoria foram preservados com user_id removido para avaliação de obrigação legal/regulatória ou exercício regular de direitos. A matriz de retenção e o fundamento específico ainda exigem validação formal; não declarar anonimização completa.',
-            operator_note: deletionCompleted ? null : 'Conta Auth e arquivos privados excluídos. Revisar necessidade, prazo e base legal das categorias retidas antes de marcar a solicitação como concluída.',
+              ? 'Dados operacionais da conta e arquivos privados removidos; nenhuma categoria de cobrança/contrato foi encontrada para retenção neste registro.'
+              : 'Registros de cobrança e/ou evidência contratual foram preservados sem vínculo user_id. A necessidade, base legal específica e prazo de retenção de cada campo ainda exigem aprovação formal; não declarar anonimização completa.',
+            operator_note: deletionCompleted
+              ? null
+              : 'Conta Auth e arquivos privados excluídos. Revisar necessidade, prazo e base legal dos registros preservados antes de marcar a solicitação como concluída.',
           })
           .eq('id', request.id);
+
         if (completionError) {
           console.error('Conta excluída, mas atualização do registro da solicitação falhou:', completionError.message);
           return res.status(202).json({
@@ -264,7 +259,7 @@ cure o suporte oficial.');
           retainedCategories,
           message: deletionCompleted
             ? 'Conta e arquivos privados excluídos.'
-            : 'Conta e arquivos privados excluídos. Registros financeiros/contratuais mínimos foram preservados sem vínculo user_id e precisam de revisão de base legal e prazo de retenção; a solicitação permanece em análise.',
+            : 'Conta e arquivos privados excluídos. Registros mínimos de cobrança/contrato foram preservados sem vínculo user_id e precisam de revisão da base legal e do prazo de retenção; a solicitação permanece em análise.',
         });
       }
       if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
