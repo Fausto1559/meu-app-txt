@@ -23,6 +23,9 @@ type DeletionTestOptions = {
   storageFiles?: string[];
   storageListError?: unknown;
   storageRemoveError?: unknown;
+  adminAuditRows?: Array<{ id: string; resource_id: string | null }>;
+  adminAuditScrubError?: unknown;
+  adminAuditVerifyError?: unknown;
 };
 
 function createSupabaseMock(options: DeletionTestOptions = {}) {
@@ -30,6 +33,7 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
   let requestCounter = 0;
   let evidenceRows = [...(options.evidenceFiles ?? [])];
   const storageFiles = [...(options.storageFiles ?? [])];
+  const adminAuditRows = (options.adminAuditRows ?? []).map((row) => ({ ...row }));
 
   const supabase = {
     auth: {
@@ -80,7 +84,7 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
       const filters: Array<[string, unknown]> = [];
       const query: any = {
         select(columns?: string) {
-          if (operation !== 'insert') operation = 'select';
+          if (operation !== 'insert' && operation !== 'update') operation = 'select';
           query.columns = columns;
           return query;
         },
@@ -119,6 +123,22 @@ function createSupabaseMock(options: DeletionTestOptions = {}) {
             result = { data: [], error: null };
           } else if (table === 'evidence_files' && operation === 'select') {
             result = { data: evidenceRows, error: null };
+          } else if (table === 'admin_audit_logs' && operation === 'update') {
+            if (options.adminAuditScrubError) {
+              result = { data: null, error: options.adminAuditScrubError };
+            } else {
+              const resourceFilter = filters.find(([column]) => column === 'resource_id')?.[1];
+              const matched = adminAuditRows.filter((row) => row.resource_id === resourceFilter);
+              for (const row of matched) row.resource_id = null;
+              result = { data: matched.map(({ id }) => ({ id })), error: null };
+            }
+          } else if (table === 'admin_audit_logs' && operation === 'select') {
+            if (options.adminAuditVerifyError) {
+              result = { data: null, error: options.adminAuditVerifyError };
+            } else {
+              const resourceFilter = filters.find(([column]) => column === 'resource_id')?.[1];
+              result = { data: adminAuditRows.filter((row) => row.resource_id === resourceFilter).map(({ id }) => ({ id })), error: null };
+            }
           } else if (table === 'privacy_deletion_requests' && operation === 'update') {
             result = {
               data: null,
@@ -465,6 +485,68 @@ describe('POST /api/billing/status — account deletion', () => {
       table: 'privacy_deletion_requests',
       operation: 'update',
       payload: expect.objectContaining({ status: 'under_review', retained_categories: ['billing_payments'] }),
+    }));
+  });
+
+  it('anonymizes only direct admin audit resource references and keeps the audit events', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      adminAuditRows: [
+        { id: 'audit-1', resource_id: '10000000-0000-4000-8000-000000000001' },
+        { id: 'audit-2', resource_id: '10000000-0000-4000-8000-000000000001' },
+        { id: 'audit-other', resource_id: '20000000-0000-4000-8000-000000000002' },
+      ],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: '10000000-0000-4000-8000-000000000001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.body).toMatchObject({
+      ok: true,
+      accountDeleted: true,
+      completed: false,
+      adminAuditReferencesAnonymized: 2,
+      retainedCategories: ['admin_audit_history_anonymized'],
+    });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'admin_audit_logs',
+      operation: 'update',
+      payload: { resource_id: null },
+      filters: [['resource_id', '10000000-0000-4000-8000-000000000001']],
+    }));
+  });
+
+  it('records admin audit scrubbing as pending when the restricted column update fails', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      adminAuditRows: [{ id: 'audit-1', resource_id: '10000000-0000-4000-8000-000000000001' }],
+      adminAuditScrubError: { message: 'column update denied' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({
+      supabase,
+      user: { id: '10000000-0000-4000-8000-000000000001' },
+      accessToken: 'valid-test-token',
+    });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(202);
+    expect(response.body).toMatchObject({
+      ok: true,
+      accountDeleted: true,
+      completed: false,
+      reviewRequired: true,
+      retainedCategories: ['admin_audit_log_references_pending'],
+    });
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({ status: 'under_review', retained_categories: ['admin_audit_log_references_pending'] }),
     }));
   });
 
