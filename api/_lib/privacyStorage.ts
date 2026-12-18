@@ -8,20 +8,23 @@ function assertSafeUserPath(path: unknown, userId: string): asserts path is stri
   }
 
   const segments = path.split('/');
-  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('\\\\'))) {
+  if (segments.some((segment) => !segment || segment === '.' || segment === '..' || segment.includes('\\'))) {
     throw new Error('Caminho de evidência inválido.');
   }
 }
 
-/**
- * Remove only objects owned by the authenticated user's UUID folder.
- * It checks both registered evidence rows and the bucket itself so orphaned
- * uploads are included. Every listing/removal failure aborts account deletion.
- */
-export async function deleteUserEvidenceStorage(supabase: any, userId: string): Promise<number> {
+function assertUserId(userId: string) {
   if (typeof userId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
     throw new Error('Identificador da conta inválido para limpeza do armazenamento.');
   }
+}
+
+/**
+ * Read-only inventory of registered and orphaned objects under one account folder.
+ * No object is deleted here; callers can complete authorization/session checks first.
+ */
+export async function collectUserEvidenceStoragePaths(supabase: any, userId: string): Promise<string[]> {
+  assertUserId(userId);
 
   const { data: evidenceRows, error: evidenceError } = await supabase
     .from('evidence_files')
@@ -64,7 +67,7 @@ export async function deleteUserEvidenceStorage(supabase: any, userId: string): 
 
       for (const entry of entries) {
         const name = entry?.name;
-        if (typeof name !== 'string' || !name || name.includes('/') || name === '.' || name === '..' || name.includes('\\\\')) {
+        if (typeof name !== 'string' || !name || name.includes('/') || name === '.' || name === '..' || name.includes('\\')) {
           throw new Error('O armazenamento retornou um nome de arquivo inválido.');
         }
 
@@ -92,14 +95,28 @@ export async function deleteUserEvidenceStorage(supabase: any, userId: string): 
     }
   }
 
-  const paths = [...objectPaths];
-  for (let start = 0; start < paths.length; start += LIST_PAGE_SIZE) {
-    const chunk = paths.slice(start, start + LIST_PAGE_SIZE);
+  return [...objectPaths];
+}
+
+/**
+ * Deletes only previously inventoried UUID-folder paths, in Storage batches.
+ * Any batch error aborts the account deletion.
+ */
+export async function removeUserEvidenceStoragePaths(supabase: any, userId: string, paths: string[]): Promise<number> {
+  assertUserId(userId);
+  if (!Array.isArray(paths)) throw new Error('Lista de evidências inválida.');
+
+  const unique = [...new Set(paths)];
+  for (const path of unique) assertSafeUserPath(path, userId);
+
+  const bucket = supabase.storage.from(EVIDENCE_BUCKET);
+  for (let start = 0; start < unique.length; start += LIST_PAGE_SIZE) {
+    const chunk = unique.slice(start, start + LIST_PAGE_SIZE);
     const { error: removeError } = await bucket.remove(chunk);
     if (removeError) {
       throw new Error('Não foi possível remover todos os comprovantes do armazenamento.');
     }
   }
 
-  return paths.length;
+  return unique.length;
 }
