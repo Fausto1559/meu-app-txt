@@ -835,6 +835,86 @@ jobs:
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-bank-reconciliation-tests.sql"
 
+          # A still-valid Access JWT must lose access to private evidence immediately after Auth deletion.
+          cat > "$RUNNER_TEMP/copiloto-private-evidence-tests.sql" <<'SQL'
+          insert into storage.buckets (id, name, "public")
+          values ('copiloto-evidencias', 'copiloto-evidencias', false);
+
+          insert into storage.objects (bucket_id, name)
+          values (
+            'copiloto-evidencias',
+            '10000000-0000-4000-8000-000000000001/proof.pdf'
+          );
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-private-evidence-tests.sql"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261218214729_require_active_auth_user_for_private_evidence_storage.sql
+
+          cat > "$RUNNER_TEMP/copiloto-private-evidence-rls-tests.sql" <<'SQL'
+          -- User exists: the token can read its own private file.
+          set role authenticated;
+          set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+          do $evidence$
+          begin
+            if (select count(*) from storage.objects
+                where bucket_id='copiloto-evidencias') <> 1 then
+              raise exception 'active Auth user could not read its own private evidence';
+            end if;
+          end;
+          $evidence$;
+          reset role;
+
+          -- Simulate Auth deletion; the JWT claim remains unchanged and unexpired.
+          delete from auth.users
+          where id='10000000-0000-4000-8000-000000000001';
+
+          set role authenticated;
+          set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+          do $evidence$
+          declare
+            v_insert_blocked boolean := false;
+          begin
+            if (select count(*) from storage.objects
+                where bucket_id='copiloto-evidencias') <> 0 then
+              raise exception 'deleted Auth user can still read private evidence with an old JWT';
+            end if;
+
+            begin
+              insert into storage.objects (bucket_id, name)
+              values (
+                'copiloto-evidencias',
+                '10000000-0000-4000-8000-000000000001/late-upload.pdf'
+              );
+            exception when insufficient_privilege then
+              v_insert_blocked := true;
+            end;
+
+            if not v_insert_blocked then
+              raise exception 'deleted Auth user can still upload private evidence with an old JWT';
+            end if;
+          end;
+          $evidence$;
+          reset role;
+
+          do $evidence$
+          begin
+            if has_function_privilege('anon','public.is_active_auth_user()','EXECUTE') then
+              raise exception 'anon unexpectedly can execute active Auth-user helper';
+            end if;
+            if not has_function_privilege('authenticated','public.is_active_auth_user()','EXECUTE') then
+              raise exception 'authenticated cannot execute active Auth-user helper';
+            end if;
+          end;
+          $evidence$;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-private-evidence-rls-tests.sql"
+
+          echo "Private evidence RLS migration passed PostgreSQL 17: active token can access own file; deleted Auth user with same JWT is denied read and upload."
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
 
       - name: Verify Vercel function count and API route hygiene
