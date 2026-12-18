@@ -2,47 +2,79 @@
 
 **Atualização: 18/12/2026 — homologação P127**
 
-Este checklist separa fatos técnicos observados, testes informados pelo responsável e itens que ainda exigem decisão baseada em evidência. Não usar pendência documental como justificativa para repetir testes já executados.
+Este checklist registra o estado técnico e documental comprovado. Não reabre testes que o responsável já confirmou e não transforma ausência de prova em falha presumida.
 
-## Estado técnico registrado no repositório
+## 1. Checkout — primeira cobrança antes do aceite
 
-- Aceite explícito e versionado de Termos de Uso e Política de Privacidade.
-- Registro do aceite no servidor antes de qualquer operação de checkout Asaas.
-- O checkout recusa a contratação se faltar aceite, versão vigente ou perfil legal válido.
-- A tabela de aceites permanece protegida por RLS: clientes anon/authenticated não podem inserir; a escrita é reservada ao backend com chave privilegiada.
-- O endpoint de perfil legal do Preview respondeu HTTP 200 em 18/12/2026; os cinco campos obrigatórios passaram pela validação de presença/formato. Isso não atesta a veracidade documental dos dados.
-- A tela de checkout apresenta a identificação pública do fornecedor e exige aceite dos documentos vigentes.
-- Versões encontradas nos documentos e no código: Termos de Uso e Política de Privacidade `2026-12-13`.
-- O checklist anterior registrava CI concluída no commit `8d4036e1536d91bc09849d2afde8967b1408bbc2`: 49 arquivos de teste / 363 testes aprovados, 27 verificações de navegador aprovadas e build concluído. Esse registro é histórico e não substitui a verificação do commit atualmente implantado.
-- O responsável informou que já concluiu repetidamente os testes de recebimento de e-mail, suporte e acesso independente por segunda conta. Não solicitar repetição desses testes sem evidência nova e específica de falha.
-- O histórico do webhook contém eventos processados. Não há neste checklist evidência de falha atual que justifique gerar cobrança ou evento artificial. Não criar cobranças artificiais.
+**Implementado e validado por CI/deploy.**
 
-## Achados documentais/técnicos que permanecem abertos
+- Regra compartilhada: `api/_lib/billingDate.ts`.
+- Prévia autenticada e somente de leitura em `GET /api/billing/status?resource=checkout-preview`.
+- O modal mostra a data prevista antes da confirmação e envia `expectedFirstChargeDate`.
+- O servidor recalcula e compara a data antes de criar a assinatura; se mudou, responde conflito e exige nova conferência.
+- Testes unitários da regra compartilhada adicionados.
+- CI `Homologation audit and build` do commit `ac70632ea8ba748bed89689120001ee33682ffa0`: **success**.
+- Deployment Vercel Preview `dpl_2RUweqBSprqDdqVV7unpZiMWjgNK`: **READY**, alias de homologação `sandbox-hook.copilotofinanc.app.br`.
+- Não foi realizada compra real nem criada cobrança artificial.
 
-1. **Data da primeira cobrança antes do aceite — correção implementada, aguardando CI:** criada regra única `api/_lib/billingDate.ts`; a prévia autenticada e somente leitura foi incorporada a `GET /api/billing/status?resource=checkout-preview`, sem criar rota adicional; o modal mostra a data antes do aceite e envia `expectedFirstChargeDate`; o checkout compara a data com o valor recalculado no servidor e rejeita a confirmação se estiver desatualizada. Testes unitários da regra foram adicionados. O CI do commit atual ainda precisa concluir typecheck, suíte e build.
-2. **Retenção — inventário técnico parcial, política operacional ainda não implementada:** no Supabase de homologação foram observadas 44 tabelas públicas, todas com RLS habilitado; não há extensão `pg_cron` nem catálogo `cron.job`, portanto não há evidência de rotina de expurgo agendado no banco. Não foi encontrado endpoint de autoexclusão de conta no frontend/API. A maioria dos dados por usuário usa `ON DELETE CASCADE` ligado a `auth.users`, mas `financial_audit_events.actor_user_id` e `receivable_adjustments.approved_by` usam `NO ACTION`, o que pode impedir a exclusão de contas referenciadas. Logs/backups e retenção do provedor exigem configuração/contrato. Não prometer prazo nem exclusão automática até implementar e testar fluxo de solicitação, exceções legais e eliminação/anonimização.
-3. **Operadores e transferências internacionais — região parcial confirmada:** o projeto Supabase de homologação está na região `sa-east-1` (São Paulo); o deployment Vercel consultado executa Functions em `iad1` (Ashburn, Virgínia/EUA). Resend e Asaas não tiveram região/suboperadores/contrato de tratamento verificados nesta auditoria. A política não pode afirmar que todos os dados ficam no Brasil nem declarar mecanismo contratual de transferência internacional sem examinar os DPAs/termos e suboperadores vigentes. Fechamento exige confirmar esses documentos e os fluxos reais.
-4. **Ressalvas internas nos documentos públicos:** Termos e Política ainda contêm frases de homologação/revisão final. Remover essas notas somente depois de resolver os itens 2 e 3 e concluir a revisão de conteúdo; não transformar uma ressalva em declaração falsa de conformidade.
+## 2. Retenção — evidência encontrada e lacuna real
 
-## Itens não reabrir sem evidência nova
+### Dados sob controle da aplicação
+
+- Supabase homologação: 44 tabelas públicas, todas com RLS habilitado.
+- Não há extensão `pg_cron` nem rotina de expurgo agendada identificada.
+- Não foi localizado fluxo de exclusão de conta no frontend/API.
+- A maioria das referências de dados por usuário usa `ON DELETE CASCADE` para `auth.users`, mas `financial_audit_events.actor_user_id` e `receivable_adjustments.approved_by` usam `NO ACTION`; essas referências precisam de regra explícita de preservação/anonimização antes de implementar exclusão.
+- Não há política operacional implantada que garanta prazo de exclusão dos dados próprios do app. Por isso, não publicar prazo de 30/60/90 dias para o banco principal como se já fosse cumprido.
+
+### Retenção declarada pelos fornecedores (planos e documentos consultados em 18/12/2026)
+
+- **Supabase Free:** não oferece backups automáticos diários; a documentação orienta exportação manual. O Auth Audit Log do Free tem retenção de 24 horas. A região primária do projeto homologação é `sa-east-1` (São Paulo). O DPA informa que banco e backups da região selecionada ficam nessa região, mas logs, telemetria, suporte e dados operacionais podem ser processados em outros locais.
+- **Vercel Hobby:** runtime logs retidos por 1 hora; build logs são retidos por deployment. Isso não é prazo de retenção dos registros financeiros no banco.
+- **Resend Free:** e-mails e logs por 30 dias enquanto a conta está ativa; após término da conta, o DPA informa exclusão dos dados restantes em até 90 dias. Dados são armazenados nos EUA, incluindo conteúdo, metadados e logs.
+- **Asaas:** o acordo público de processamento prevê eliminação quando a finalidade termina, ressalvadas obrigações legais/regulatórias; não publica prazo numérico geral. A política informa que alguns dados podem ser transferidos e tratados fora do Brasil, sem identificar todos os países no texto consultado.
+
+**Conclusão:** os prazos de retenção de logs dos fornecedores estão identificados; a retenção e exclusão do banco principal do Copiloto ainda não estão operacionalizadas. Encerrar este item exige fluxo de solicitação, tratamento de referências de auditoria, política de retenção por categoria, testes e rotina comprovável. Uma migração/alteração de chaves estrangeiras no banco exige autorização explícita e deve ocorrer somente em homologação.
+
+## 3. Operadores e transferências internacionais — evidência e incompatibilidades
+
+- **Supabase:** região primária `sa-east-1` (São Paulo); DPA informa que logs de sistema, telemetria, suporte e suboperadores podem ser tratados em outros locais. Supabase Pte. Ltd. (Singapura) é indicado como principal processador contratual e Supabase, Inc. (EUA) presta suporte/operações quando necessário.
+- **Vercel:** Functions do deployment consultado executam em `iad1` (Ashburn, EUA). O projeto está no plano Hobby. Os Termos do Hobby limitam o uso a fins pessoais/não comerciais; o DPA de processamento de dados da Vercel declara aplicação a clientes Pro e Enterprise, não ao Hobby. Como o Copiloto é um produto de assinatura comercial, este é um impedimento de contratação/uso a resolver antes do lançamento comercial: mudar para plano com contrato aplicável ou migrar a hospedagem. Nenhuma alteração de plano foi feita.
+- **Resend:** dados armazenados nos EUA; inclui endereço de e-mail, conteúdo da mensagem e logs. DPA público tem cláusulas-padrão europeias, mas Resend informa que não assina cláusulas-padrão brasileiras da ANPD nem aditivos específicos do Brasil. Não presumir que cláusulas europeias, por si sós, resolvem o mecanismo exigido pela LGPD brasileira.
+- **Asaas:** acordo público de processamento prevê que eventual transferência internacional deve observar a LGPD e regras vinculantes da ANPD; política admite tratamento fora do Brasil. O texto público consultado não informa a lista completa de países/suboperadores nem comprova, isoladamente, o mecanismo aplicável ao contrato específico da conta do Copiloto.
+- **ANPD:** Resolução CD/ANPD nº 19/2024 aprovou cláusulas-padrão brasileiras e determinou prazo de 12 meses para incorporação quando esse mecanismo é usado. A ANPD informa que, até o material oficial consultado, não reconheceu cláusulas-padrão equivalentes de outros países.
+
+**Conclusão:** destinos e retenções parciais estão documentados, mas não está comprovado mecanismo válido de transferência internacional para cada fluxo e cada contrato efetivamente aceito. Não declarar conformidade integral. Para encerrar: verificar/obter os DPAs efetivamente aceitos nas contas, identificar suboperadores/regiões atuais e assegurar mecanismo do art. 33 LGPD aplicável a cada fluxo; resolver a incompatibilidade do Vercel Hobby com uso comercial.
+
+## 4. Documentos públicos
+
+- Termos e Política ainda contêm avisos internos de homologação/revisão.
+- Não retirar esses avisos nem declarar documentos finais enquanto a retenção do banco principal, o mecanismo de transferência e a adequação contratual da hospedagem não estiverem resolvidos.
+- Depois de resolvidos os itens 2 e 3, publicar nova versão dos Termos/Política com inventário, bases legais, destinatários, países, mecanismos de transferência e critérios de retenção reais; registrar nova versão e solicitar novo aceite quando houver alteração material.
+
+## 5. Itens não reabrir sem evidência nova
 
 - Recebimento de e-mail mágico e acesso por e-mail/Google: o responsável informou que já realizou e confirmou esses testes.
 - Canais de contato e suporte: o responsável informou que já realizou esses testes.
-- Segunda conta real: o responsável informou que já realizou o teste independente. Não repetir por mera ausência de um registro nesta checklist.
+- Segunda conta real: o responsável informou que já realizou o teste independente. Não repetir por mera ausência de registro nesta checklist.
 - Webhook Asaas: há histórico de eventos processados; não criar cobrança artificial nem solicitar reentrega sem necessidade técnica demonstrada.
 - Enquadramento municipal: fora do escopo desta rodada, conforme decisão do responsável.
 
-## Controles preservados
+## 6. Controles preservados
 
 - Produção permanece fora do escopo desta homologação.
 - Não criar cobranças ou pagamentos artificiais.
-- Não implementar provedor externo de cobrança para os clientes do empreendedor nem envio automático de mensagens.
+- Não implementar provedor externo de cobrança para clientes dos empreendedores nem envio automático de mensagens.
 - Não habilitar Open Finance sem integração real autorizada.
-- A homologação não habilita Open Finance nem envio automático de mensagens de cobrança.
 - Não alterar variáveis, migrações, domínios ou configurações de Production.
-- O alerta nativo do Supabase para proteção contra senhas vazadas não autoriza, por si só, upgrade de plano. O projeto mantém verificação própria via Have I Been Pwned com k-anonymity; validar sua cobertura por testes antes de alterar a arquitetura.
-- Avisos de índices não utilizados não justificam remoção sem análise de carga e planos de consulta.
+- Não fazer upgrade pago nem trocar fornecedor sem autorização.
+- O alerta nativo do Supabase para proteção contra senhas vazadas não autoriza, por si só, upgrade de plano; o projeto mantém verificação própria via Have I Been Pwned com k-anonymity. Não confundir esse controle com retenção de dados.
 
 ## Critério de encerramento
 
-O fechamento técnico-documental exige: (a) CI aprovada da correção da prévia da primeira cobrança; (b) implementação e teste de um fluxo de exclusão/anonimização compatível com obrigações e registros que devam ser preservados, com critérios de retenção reais; (c) DPAs, suboperadores, regiões e salvaguardas de transferência confirmados para Supabase, Vercel, Resend e Asaas; e (d) revisão/versionamento dos documentos públicos e novo aceite quando materialmente necessário. Os testes que o responsável já confirmou e o enquadramento municipal não são pendências desta rodada. Production permanece intocada. Os testes que o responsável já confirmou e o enquadramento municipal não são pendências desta rodada. Production permanece intocada.
+1. Checkout: concluído por CI aprovada e deployment Preview READY.
+2. Retenção do banco principal: fluxo de exclusão/anonimização e critérios implementados, testados e comprovados.
+3. Transferências: mecanismos válidos da LGPD comprovados para Supabase, Vercel, Resend e Asaas, com contratos e suboperadores efetivos; hospedagem compatível com uso comercial.
+4. Documentos: versões públicas revisadas e publicadas sem notas internas, com novo aceite quando materialmente necessário.
+
+Não declarar o projeto legal/documentalmente encerrado antes de cumprir os itens 2 e 3. Production permanece intocada.
