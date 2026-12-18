@@ -36,7 +36,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const context = await getAuthenticatedUser(req);
     if (!context) return jsonError(res, 401, 'Sessão inválida ou expirada.');
 
-    const { supabase, user } = context;
+    const { supabase, user, accessToken } = context;
 
     const financeResource = query?.resource;
     if (req.method === 'GET' && financeResource === 'checkout-preview') {
@@ -125,6 +125,28 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         if (requestError || !request?.id) {
           console.error('Falha ao registrar solicitação de exclusão:', requestError?.message || 'sem identificador');
           return jsonError(res, 503, 'Não foi possível registrar a solicitação. Nenhum dado foi apagado.');
+        }
+
+        // Revoke refresh-token sessions globally before deleting the Auth user.
+        // Supabase access-token JWTs already issued may remain cryptographically valid
+        // until their exp time; deleted Auth users can no longer refresh their sessions.
+        let sessionRevocationError: unknown = null;
+        try {
+          const result = await supabase.auth.admin.signOut(accessToken, 'global');
+          sessionRevocationError = result.error;
+        } catch (error) {
+          sessionRevocationError = error;
+        }
+        if (sessionRevocationError) {
+          await supabase.from('privacy_deletion_requests')
+            .update({
+              status: 'under_review',
+              reviewed_at: new Date().toISOString(),
+              operator_note: 'Revogação global das sessões não confirmada; conta preservada e requer análise operacional.',
+            })
+            .eq('id', request.id);
+          console.error('Falha ao revogar sessões antes da exclusão:', sessionRevocationError instanceof Error ? sessionRevocationError.message : 'erro desconhecido');
+          return jsonError(res, 503, 'Não foi possível encerrar todas as sessões com segurança. A conta não foi excluída.');
         }
 
         const { error: deleteError } = await supabase.auth.admin.deleteUser(user.id);
