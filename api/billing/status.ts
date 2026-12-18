@@ -190,6 +190,56 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return jsonError(res, 503, 'A solicitação foi registrada, mas a exclusão não foi concluída. Procure o suporte oficial.');
         }
 
+        // Some historical subscription rows duplicate the Auth UUID in
+        // metadata.externalReference. Remove only this exact value; preserve
+        // provider IDs, event/reconciliation metadata and all other fields.
+        let anonymizedSubscriptionMetadataRows = 0;
+        let subscriptionMetadataScrubError: string | null = null;
+        try {
+          const { data: linkedSubscriptions, error: lookupError } = await supabase
+            .from('subscriptions')
+            .select('id,metadata')
+            .eq('metadata->>externalReference', user.id);
+
+          if (lookupError || !Array.isArray(linkedSubscriptions)) {
+            throw new Error(lookupError?.message || 'Não foi possível verificar metadados de assinatura.');
+          }
+
+          for (const subscription of linkedSubscriptions) {
+            if (!subscription?.id || !subscription.metadata || typeof subscription.metadata !== 'object' || Array.isArray(subscription.metadata)) {
+              throw new Error('Metadado de assinatura inválido durante a limpeza de referência direta.');
+            }
+            if (subscription.metadata.externalReference !== user.id) continue;
+
+            const metadata = { ...subscription.metadata };
+            delete metadata.externalReference;
+
+            const { data: updatedRows, error: updateError } = await supabase
+              .from('subscriptions')
+              .update({ metadata })
+              .eq('id', subscription.id)
+              .select('id');
+
+            if (updateError || !Array.isArray(updatedRows) || updatedRows.length !== 1) {
+              throw new Error(updateError?.message || 'Não foi possível remover referência direta dos metadados de assinatura.');
+            }
+            anonymizedSubscriptionMetadataRows += 1;
+          }
+
+          const { data: remainingMetadataReferences, error: verifyMetadataError } = await supabase
+            .from('subscriptions')
+            .select('id')
+            .eq('metadata->>externalReference', user.id);
+
+          if (verifyMetadataError || !Array.isArray(remainingMetadataReferences) || remainingMetadataReferences.length > 0) {
+            throw new Error(verifyMetadataError?.message || 'Ainda existem referências diretas nos metadados de assinatura.');
+          }
+        } catch (error) {
+          subscriptionMetadataScrubError = error instanceof Error
+            ? error.message
+            : 'Falha ao anonimizar referência direta dos metadados de assinatura.';
+        }
+
         // Admin audit rows are retained, but their resource_id can contain the
         // deleted user's Auth UUID. Null only exact direct matches; keep the event
         // itself so the security audit trail is preserved without this link.
@@ -238,6 +288,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 ...retainedCategories,
                 ...(anonymizedAdminAuditRows > 0 ? ['admin_audit_history_anonymized'] : []),
                 ...(adminAuditScrubError ? ['admin_audit_log_references_pending'] : []),
+                ...(anonymizedSubscriptionMetadataRows > 0 ? ['subscription_external_reference_anonymized'] : []),
+                ...(subscriptionMetadataScrubError ? ['subscription_metadata_references_pending'] : []),
                 'private_storage_evidence',
               ])],
               operator_note: 'A conta Auth foi excluída, mas a remoção/verificação dos objetos privados falhou. Remediação operacional é necessária.',
@@ -257,6 +309,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         if (anonymizedAdminAuditRows > 0) retainedCategories.push('admin_audit_history_anonymized');
         if (adminAuditScrubError) retainedCategories.push('admin_audit_log_references_pending');
+        if (anonymizedSubscriptionMetadataRows > 0) retainedCategories.push('subscription_external_reference_anonymized');
+        if (subscriptionMetadataScrubError) retainedCategories.push('subscription_metadata_references_pending');
 
         const completedAt = new Date().toISOString();
         const deletionCompleted = retainedCategories.length === 0;
