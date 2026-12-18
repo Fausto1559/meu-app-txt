@@ -47,7 +47,7 @@ describe('getAuthenticatedUser — server and user credential handling', () => {
       headers: { authorization: 'Bearer valid-user-access-token' },
     });
 
-    expect(result).toEqual({ supabase, user });
+    expect(result).toEqual({ supabase, user, accessToken: 'valid-user-access-token' });
     expect(supabase.auth.getUser).toHaveBeenCalledWith('valid-user-access-token');
     expect(supabase.rpc).toHaveBeenCalledWith('consume_user_api_rate_limit', { p_user_id: user.id });
   });
