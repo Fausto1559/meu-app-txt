@@ -1,0 +1,218 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const { mockGetAuthenticatedUser } = vi.hoisted(() => ({
+  mockGetAuthenticatedUser: vi.fn(),
+}));
+
+vi.mock('../../../api/_lib/userAuth.js', () => ({
+  getAuthenticatedUser: mockGetAuthenticatedUser,
+}));
+
+import handler from '../../../api/billing/status';
+
+type DeletionTestOptions = {
+  subscriptions?: Array<Record<string, unknown>>;
+  subscriptionError?: unknown;
+  requestInsertError?: unknown;
+  deleteUserError?: unknown;
+  completionError?: unknown;
+};
+
+function createSupabaseMock(options: DeletionTestOptions = {}) {
+  const operations: Array<Record<string, unknown>> = [];
+  let requestCounter = 0;
+
+  const supabase = {
+    auth: {
+      admin: {
+        deleteUser: vi.fn(async (userId: string) => {
+          operations.push({ table: 'auth.users', operation: 'deleteUser', userId });
+          return { data: options.deleteUserError ? null : { user: { id: userId } }, error: options.deleteUserError ?? null };
+        }),
+      },
+    },
+    from(table: string) {
+      let operation = 'select';
+      let payload: Record<string, unknown> | null = null;
+      const filters: Array<[string, unknown]> = [];
+      const query: any = {
+        select(columns?: string) {
+          if (operation !== 'insert') operation = 'select';
+          query.columns = columns;
+          return query;
+        },
+        insert(value: Record<string, unknown>) {
+          operation = 'insert';
+          payload = value;
+          return query;
+        },
+        update(value: Record<string, unknown>) {
+          operation = 'update';
+          payload = value;
+          return query;
+        },
+        eq(column: string, value: unknown) {
+          filters.push([column, value]);
+          return query;
+        },
+        async single() {
+          operations.push({ table, operation, payload, filters: [...filters] });
+          if (table === 'privacy_deletion_requests' && operation === 'insert') {
+            requestCounter += 1;
+            return options.requestInsertError
+              ? { data: null, error: options.requestInsertError }
+              : { data: { id: `request-${requestCounter}` }, error: null };
+          }
+          return { data: null, error: null };
+        },
+        then(resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) {
+          operations.push({ table, operation, payload, filters: [...filters] });
+          let result: unknown;
+          if (table === 'subscriptions' && operation === 'select') {
+            result = { data: options.subscriptions ?? [], error: options.subscriptionError ?? null };
+          } else if (table === 'privacy_deletion_requests' && operation === 'update') {
+            result = {
+              data: null,
+              error: payload?.status === 'completed' ? options.completionError ?? null : null,
+            };
+          } else {
+            result = { data: null, error: null };
+          }
+          return Promise.resolve(result).then(resolve, reject);
+        },
+      };
+      return query;
+    },
+  };
+
+  return { supabase, operations };
+}
+
+function createRequest(confirmation = 'EXCLUIR MINHA CONTA') {
+  return {
+    method: 'POST',
+    headers: { authorization: 'Bearer valid-test-token' },
+    body: { action: 'privacy_request_deletion', confirmation },
+  } as any;
+}
+
+function createResponse() {
+  return {
+    statusCode: 0,
+    body: null as unknown,
+    headers: {} as Record<string, string>,
+    setHeader(name: string, value: string) {
+      this.headers[name] = value;
+    },
+    status(code: number) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload: unknown) {
+      this.body = payload;
+      return this;
+    },
+  };
+}
+
+afterEach(() => {
+  mockGetAuthenticatedUser.mockReset();
+});
+
+describe('POST /api/billing/status — account deletion', () => {
+  it('requires an authenticated session', async () => {
+    mockGetAuthenticatedUser.mockResolvedValue(null);
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(401);
+    expect(response.body).toEqual({ ok: false, error: 'Sessão inválida ou expirada.' });
+  });
+
+  it('requires the exact confirmation phrase before touching the database', async () => {
+    const { supabase, operations } = createSupabaseMock();
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest('excluir minha conta'), response as any);
+
+    expect(response.statusCode).toBe(400);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+    expect(operations).toHaveLength(0);
+  });
+
+  it('blocks deletion while an Asaas recurring subscription is open', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      subscriptions: [{ id: 'sub-1', status: 'active', provider_subscription_id: 'asaas-sub-1' }],
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.body).toMatchObject({ ok: false });
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+    expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(false);
+  });
+
+  it('does not delete the account when the deletion protocol cannot be recorded', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      requestInsertError: { message: 'database unavailable' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(503);
+    expect(supabase.auth.admin.deleteUser).not.toHaveBeenCalled();
+    expect(operations.some((item) => item.table === 'privacy_deletion_requests' && item.operation === 'insert')).toBe(true);
+  });
+
+  it('records the request for review and reports failure when Auth refuses deletion', async () => {
+    const { supabase, operations } = createSupabaseMock({
+      deleteUserError: { message: 'Auth deletion failed' },
+    });
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(503);
+    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('user-test-001');
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({ status: 'under_review' }),
+    }));
+    expect(response.body).toMatchObject({ ok: false });
+  });
+
+  it('deletes only the authenticated account and marks the request completed', async () => {
+    const { supabase, operations } = createSupabaseMock();
+    mockGetAuthenticatedUser.mockResolvedValue({ supabase, user: { id: 'user-test-001' } });
+    const response = createResponse();
+
+    await handler(createRequest(), response as any);
+
+    expect(response.statusCode).toBe(200);
+    expect(response.body).toMatchObject({ ok: true, completed: true });
+    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledOnce();
+    expect(supabase.auth.admin.deleteUser).toHaveBeenCalledWith('user-test-001');
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'insert',
+      payload: { user_id: 'user-test-001', status: 'scheduled' },
+    }));
+    expect(operations).toContainEqual(expect.objectContaining({
+      table: 'privacy_deletion_requests',
+      operation: 'update',
+      payload: expect.objectContaining({
+        status: 'completed',
+        retention_reason: expect.stringContaining('Registros mínimos'),
+      }),
+    }));
+  });
+});
