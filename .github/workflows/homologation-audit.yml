@@ -861,3 +861,6 @@ jobs:
 
       - name: Build application
         run: npm run build
+
+      - name: Validate Cloudflare Workers bundle without deploying
+        run: npm run cloudflare:dry-run
