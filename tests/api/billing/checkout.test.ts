@@ -429,6 +429,7 @@ describe('POST /api/billing/checkout', () => {
         acceptedContract: true,
         termsVersion: '2026-12-13',
         privacyVersion: '2026-12-13',
+        expectedFirstChargeDate: '2026-12-24',
       },
     } as any;
     const res = createResponse();
@@ -472,6 +473,7 @@ describe('POST /api/billing/checkout', () => {
         acceptedContract: true,
         termsVersion: '2026-12-13',
         privacyVersion: '2026-12-13',
+        expectedFirstChargeDate: '2026-12-24',
       },
     } as any);
 
@@ -529,6 +531,7 @@ describe('POST /api/billing/checkout', () => {
         acceptedContract: true,
         termsVersion: '2026-12-13',
         privacyVersion: '2026-12-13',
+        expectedFirstChargeDate: '2026-12-24',
       },
     } as any;
     const res = createResponse();
