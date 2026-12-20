@@ -238,6 +238,11 @@
       "version": "20261220123000",
       "name": "enforce_legal_entitlement_on_financial_snapshot_rpc",
       "filename": "20261220123000_enforce_legal_entitlement_on_financial_snapshot_rpc.sql"
+    },
+    {
+      "version": "20261220130000",
+      "name": "require_legal_acceptance_for_owner_financial_access",
+      "filename": "20261220130000_require_legal_acceptance_for_owner_financial_access.sql"
     }
   ]
 }
