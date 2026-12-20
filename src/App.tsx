@@ -2248,7 +2248,7 @@ export default function App() {
               <strong className="text-emerald-400 block">
                 1. Finalidade e Minimização de Dados (Art. 6º, I e III da LGPD)
               </strong>
-              Os dados tratados incluem e-mail e identificador da conta, lançamentos financeiros, configurações de simulação, informações necessárias à cobrança e, somente quando você autorizar, eventos técnicos mínimos de uso. Não solicitamos senhas bancárias e não vendemos dados pessoais. Para operar o serviço, dados estritamente necessários podem ser tratados por fornecedores de infraestrutura, autenticação, envio de e-mails e cobrança, incluindo Supabase, Vercel, Resend e Asaas.
+              Os dados tratados incluem e-mail e identificador da conta, lançamentos financeiros, configurações de simulação, informações necessárias à cobrança e, somente quando você autorizar, eventos técnicos mínimos de uso. Não solicitamos senhas bancárias e não vendemos dados pessoais. Para operar o serviço, dados estritamente necessários podem ser tratados por fornecedores de infraestrutura, autenticação, envio de e-mails e cobrança, incluindo Supabase, Vercel, Brevo e Asaas.
             </div>
             <div>
               <strong className="text-amber-400 block">
@@ -3943,7 +3943,7 @@ export default function App() {
 
             <section aria-label="Privacidade e exclusão da conta" className="rounded-xl border border-rose-500/30 bg-[#0b1120] p-4 space-y-3">
               <h3 className="font-bold text-white">Privacidade e exclusão da conta</h3>
-              <p className="text-xs text-slate-300">Ao confirmar, a conta e os dados operacionais vinculados são excluídos depois das verificações de segurança. A exclusão é bloqueada enquanto houver assinatura recorrente, cobrança avulsa pendente ou vencida, ou impossibilidade de verificar essas pendências. Em pagamentos e contratos, o vínculo interno da conta é removido, mas identificadores do Asaas, referências externas, URLs de cobrança e metadados podem permanecer para conciliação: isso não equivale a anonimização completa. A retenção desses campos ainda exige minimização e base legal documentada. Dados mantidos no Asaas, Resend, Vercel e backups externos seguem processos próprios e não são apagados automaticamente.</p>
+              <p className="text-xs text-slate-300">Ao confirmar, a conta e os dados operacionais vinculados são excluídos depois das verificações de segurança. A exclusão é bloqueada enquanto houver assinatura recorrente, cobrança avulsa pendente ou vencida, ou impossibilidade de verificar essas pendências. Em pagamentos e contratos, o vínculo interno da conta é removido, mas identificadores do Asaas, referências externas, URLs de cobrança e metadados podem permanecer para conciliação: isso não equivale a anonimização completa. A retenção desses campos ainda exige minimização e base legal documentada. Dados mantidos no Asaas, Brevo, Vercel e backups externos seguem processos próprios e não são apagados automaticamente.</p>
               {deletionRequestMessage && <p role="status" className="text-xs text-emerald-300">{deletionRequestMessage}</p>}
               {deletionRequestError && <p role="alert" className="text-xs text-rose-300">{deletionRequestError}</p>}
               <button type="button" onClick={() => { setDeletionRequestError(null); setIsDeletionConfirmOpen(true); }} className="rounded-lg border border-rose-500/50 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/20">
