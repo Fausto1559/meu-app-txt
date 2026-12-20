@@ -1,5 +1,5 @@
-import { getAdminSupabase } from './_lib/adminSupabase.js';
-import { processAsaasEvent } from './_lib/processAsaasEvent.js';
+import { getAdminSupabase } from '../server/adminSupabase.js';
+import { processAsaasEvent } from '../server/processAsaasEvent.js';
 import { timingSafeEqual } from 'node:crypto';
 
 const WEBHOOK_PROCESSING_LEASE_TTL_MS = 15 * 60 * 1000;
