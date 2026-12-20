@@ -40,21 +40,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { supabase, user, accessToken } = context;
 
     const financeResource = query?.resource;
+    const acceptance = await getCurrentInitialLegalAcceptance(supabase, user.id);
+
     if (req.method === 'GET' && financeResource === 'checkout-preview') {
+      if (!acceptance) return jsonError(res, 428, 'Confirme os documentos legais antes de contratar um plano.');
       const { data: account, error } = await supabase
         .from('billing_accounts')
         .select('trial_ends_at')
         .eq('user_id', user.id)
         .maybeSingle();
-      if (error) {
-        console.error('Falha ao consultar período gratuito para prévia do checkout:', error.message);
+      if (error || !account?.trial_ends_at) {
+        console.error('Falha ao consultar período gratuito para prévia do checkout:', error?.message || 'trial ausente');
         return jsonError(res, 503, 'Não foi possível calcular a primeira data de cobrança.');
       }
-      const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))
-        ? new Date(user.created_at)
-        : new Date();
-      const trialEndsAt = account?.trial_ends_at
-        || new Date(signupDate.getTime() + 30 * 86400000).toISOString();
+      const trialEndsAt = account.trial_ends_at;
       return res.status(200).json({
         ok: true,
         trialEndsAt,
@@ -67,6 +66,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
       return await handleFinanceRecoveryRead(req, res, { supabase, user });
     }
+    if (!acceptance && !(req.method === 'POST')) {
+      return jsonError(res, 428, 'Confirme os documentos legais antes de acessar os recursos financeiros.');
+    }
+
     if (req.method === 'POST') {
       let body: unknown = req.body;
       if (typeof body === 'string') {
@@ -76,6 +79,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return jsonError(res, 400, 'Operação financeira não reconhecida.');
       }
       const financeBody = body as Record<string, any>;
+      if (financeBody.action !== 'privacy_request_deletion' && !acceptance) {
+        return jsonError(res, 428, 'Confirme os documentos legais antes de executar operações financeiras.');
+      }
       if (financeBody.action === 'privacy_request_deletion') {
         if (financeBody.confirmation !== 'EXCLUIR MINHA CONTA') {
           return jsonError(res, 400, 'Para confirmar, informe exatamente EXCLUIR MINHA CONTA.');
@@ -362,24 +368,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
     }
 
-    // The first authenticated request creates the authoritative trial window.
-    const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))
-      ? new Date(user.created_at)
-      : new Date();
-    const trialStartedAt = signupDate.toISOString();
-    const trialEndsAtIso = new Date(signupDate.getTime() + 30 * 86400000).toISOString();
-
-    const { error: createError } = await supabase
-      .from('billing_accounts')
-      .upsert({
-        user_id: user.id,
-        trial_started_at: trialStartedAt,
-        trial_ends_at: trialEndsAtIso,
-      }, { onConflict: 'user_id', ignoreDuplicates: true });
-
-    if (createError) {
-      console.error('Falha ao inicializar conta de cobrança:', createError.message);
-      return jsonError(res, 503, 'Não foi possível inicializar o período de avaliação.');
+    // A billing account is created atomically by the legal-acceptance RPC only.
+    if (!acceptance) {
+      return res.status(200).json({
+        ok: true,
+        legalAcceptanceRequired: true,
+        account: null,
+      });
     }
 
     const { data: account, error: accountError } = await supabase
