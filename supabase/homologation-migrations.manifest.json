@@ -228,6 +228,16 @@
       "version": "20261218214729",
       "name": "require_active_auth_user_for_private_evidence_storage",
       "filename": "20261218214729_require_active_auth_user_for_private_evidence_storage.sql"
+    },
+    {
+      "version": "20261220100000",
+      "name": "start_trial_after_initial_legal_acceptance",
+      "filename": "20261220100000_start_trial_after_initial_legal_acceptance.sql"
+    },
+    {
+      "version": "20261220123000",
+      "name": "enforce_legal_entitlement_on_financial_snapshot_rpc",
+      "filename": "20261220123000_enforce_legal_entitlement_on_financial_snapshot_rpc.sql"
     }
   ]
 }
