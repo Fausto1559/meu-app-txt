@@ -248,6 +248,11 @@
       "version": "20261220140000",
       "name": "require_legal_acceptance_for_financial_reads",
       "filename": "20261220140000_require_legal_acceptance_for_financial_reads.sql"
+    },
+    {
+      "version": "20261220150000",
+      "name": "move_active_auth_check_to_private_schema",
+      "filename": "20261220150000_move_active_auth_check_to_private_schema.sql"
     }
   ]
 }
