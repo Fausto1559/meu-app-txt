@@ -11,78 +11,15 @@ function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
-  res.setHeader('Cache-Control', 'no-store, max-age=0');
-  res.setHeader('Pragma', 'no-cache');
-  res.setHeader('X-Content-Type-Options', 'nosniff');
+async function handlePrivacyDeletionRequest(
+  req: VercelRequest,
+  res: VercelResponse,
+  supabase: any,
+  user: any,
+  accessToken: string,
+  financeBody: Record<string, any>,
+) {
 
-  const query = (req as VercelRequest & {
-    query?: Record<string, string | string[] | undefined>;
-  }).query;
-  const publicRoute = query?.public;
-  if (req.method === 'GET' && (publicRoute === 'legal-profile' || (Array.isArray(publicRoute) && publicRoute.includes('legal-profile')))) {
-    const supplier = getLegalSupplierProfile();
-    if (!supplier.ready || !supplier.profile) {
-      return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
-    }
-    return res.status(200).json({ ok: true, supplier: supplier.profile });
-  }
-
-  if (req.method !== 'GET' && req.method !== 'POST') {
-    res.setHeader('Allow', 'GET, POST');
-    return jsonError(res, 405, 'Method Not Allowed');
-  }
-
-  try {
-    const context = await getAuthenticatedUser(req);
-    if (!context) return jsonError(res, 401, 'Sessão inválida ou expirada.');
-
-    const { supabase, user, accessToken } = context;
-
-    const financeResource = query?.resource;
-    const acceptance = await getCurrentInitialLegalAcceptance(supabase, user.id);
-
-    if (req.method === 'GET' && financeResource === 'checkout-preview') {
-      if (!acceptance) return jsonError(res, 428, 'Confirme os documentos legais antes de contratar um plano.');
-      const { data: account, error } = await supabase
-        .from('billing_accounts')
-        .select('trial_ends_at')
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (error || !account?.trial_ends_at) {
-        console.error('Falha ao consultar período gratuito para prévia do checkout:', error?.message || 'trial ausente');
-        return jsonError(res, 503, 'Não foi possível calcular a primeira data de cobrança.');
-      }
-      const trialEndsAt = account.trial_ends_at;
-      return res.status(200).json({
-        ok: true,
-        trialEndsAt,
-        firstChargeDate: getFirstChargeDate(trialEndsAt),
-      });
-    }
-    if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
-      return await handleFinancialRadarRead(req, res, { supabase, user });
-    }
-    if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
-      return await handleFinanceRecoveryRead(req, res, { supabase, user });
-    }
-    if (!acceptance && !(req.method === 'POST')) {
-      return jsonError(res, 428, 'Confirme os documentos legais antes de acessar os recursos financeiros.');
-    }
-
-    if (req.method === 'POST') {
-      let body: unknown = req.body;
-      if (typeof body === 'string') {
-        try { body = JSON.parse(body || '{}'); } catch { return jsonError(res, 400, 'Dados financeiros inválidos.'); }
-      }
-      if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || (!(body as {action: string}).action.startsWith('finance_') && (body as {action: string}).action !== 'privacy_request_deletion')) {
-        return jsonError(res, 400, 'Operação financeira não reconhecida.');
-      }
-      const financeBody = body as Record<string, any>;
-      if (financeBody.action !== 'privacy_request_deletion' && !acceptance) {
-        return jsonError(res, 428, 'Confirme os documentos legais antes de executar operações financeiras.');
-      }
-      if (financeBody.action === 'privacy_request_deletion') {
         if (financeBody.confirmation !== 'EXCLUIR MINHA CONTA') {
           return jsonError(res, 400, 'Para confirmar, informe exatamente EXCLUIR MINHA CONTA.');
         }
@@ -363,8 +300,94 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             ? 'Conta e arquivos privados excluídos.'
             : 'Conta e arquivos privados excluídos. Registros mínimos de cobrança/contrato foram preservados sem vínculo user_id e precisam de revisão da base legal e do prazo de retenção; a solicitação permanece em análise.',
         });
+      
+}
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  res.setHeader('Cache-Control', 'no-store, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+
+  const query = (req as VercelRequest & {
+    query?: Record<string, string | string[] | undefined>;
+  }).query;
+  const publicRoute = query?.public;
+  if (req.method === 'GET' && (publicRoute === 'legal-profile' || (Array.isArray(publicRoute) && publicRoute.includes('legal-profile')))) {
+    const supplier = getLegalSupplierProfile();
+    if (!supplier.ready || !supplier.profile) {
+      return jsonError(res, 503, 'Identificação pública do fornecedor ainda não está configurada.');
+    }
+    return res.status(200).json({ ok: true, supplier: supplier.profile });
+  }
+
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    res.setHeader('Allow', 'GET, POST');
+    return jsonError(res, 405, 'Method Not Allowed');
+  }
+
+  try {
+    const context = await getAuthenticatedUser(req);
+    if (!context) return jsonError(res, 401, 'Sessão inválida ou expirada.');
+
+    const { supabase, user, accessToken } = context;
+
+    const financeResource = query?.resource;
+    if (req.method === 'POST') {
+      let parsedBody: unknown = req.body;
+      if (typeof parsedBody === 'string') {
+        try { parsedBody = JSON.parse(parsedBody || '{}'); } catch { return jsonError(res, 400, 'Dados financeiros inválidos.'); }
       }
-      if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
+      const action = typeof parsedBody === 'object' && parsedBody !== null && !Array.isArray(parsedBody)
+        ? (parsedBody as Record<string, unknown>).action
+        : null;
+      if (action === 'privacy_request_deletion') {
+        // Privacy rights remain available even when no legal acknowledgement is recorded.
+        return await handlePrivacyDeletionRequest(req, res, supabase, user, accessToken, parsedBody as Record<string, any>);
+      }
+    }
+    const acceptance = await getCurrentInitialLegalAcceptance(supabase, user.id);
+
+    if (req.method === 'GET' && financeResource === 'checkout-preview') {
+      if (!acceptance) return jsonError(res, 428, 'Confirme os documentos legais antes de contratar um plano.');
+      const { data: account, error } = await supabase
+        .from('billing_accounts')
+        .select('trial_ends_at')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      if (error || !account?.trial_ends_at) {
+        console.error('Falha ao consultar período gratuito para prévia do checkout:', error?.message || 'trial ausente');
+        return jsonError(res, 503, 'Não foi possível calcular a primeira data de cobrança.');
+      }
+      const trialEndsAt = account.trial_ends_at;
+      return res.status(200).json({
+        ok: true,
+        trialEndsAt,
+        firstChargeDate: getFirstChargeDate(trialEndsAt),
+      });
+    }
+    if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
+      return await handleFinancialRadarRead(req, res, { supabase, user });
+    }
+    if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
+      return await handleFinanceRecoveryRead(req, res, { supabase, user });
+    }
+    if (!acceptance && !(req.method === 'POST')) {
+      return jsonError(res, 428, 'Confirme os documentos legais antes de acessar os recursos financeiros.');
+    }
+
+    if (req.method === 'POST') {
+      let body: unknown = req.body;
+      if (typeof body === 'string') {
+        try { body = JSON.parse(body || '{}'); } catch { return jsonError(res, 400, 'Dados financeiros inválidos.'); }
+      }
+      if (typeof body !== 'object' || body === null || Array.isArray(body) || !('action' in body) || typeof (body as {action?: unknown}).action !== 'string' || (!(body as {action: string}).action.startsWith('finance_') && (body as {action: string}).action !== 'privacy_request_deletion')) {
+        return jsonError(res, 400, 'Operação financeira não reconhecida.');
+      }
+      const financeBody = body as Record<string, any>;
+      if (financeBody.action !== 'privacy_request_deletion' && !acceptance) {
+        return jsonError(res, 428, 'Confirme os documentos legais antes de executar operações financeiras.');
+      }
+            if (await handleFinancialRadarAction(req, res, supabase, user.id, financeBody)) return;
       return await handleFinanceRecoveryAction(req, res, { supabase, user }, financeBody);
     }
 
