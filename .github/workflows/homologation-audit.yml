@@ -980,6 +980,7 @@ jobs:
           headers="$(mktemp)"
           body="$(mktemp)"
           status="$(curl --silent --show-error --max-time 25 \
+            --header "x-region: sa-east-1" \
             --dump-header "$headers" --output "$body" --write-out '%{http_code}' \
             "$endpoint")"
           if [ "$status" != "200" ]; then
@@ -991,10 +992,11 @@ jobs:
           const fs = require("node:fs");
           const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
           const headers = fs.readFileSync(process.argv[3], "utf8").toLowerCase();
+          const edgeRegion = headers.match(/^x-sb-edge-region:\\s*([^\\r\\n]+)/im)?.[1]?.trim();
           const checks = {
             ok: payload.ok === true,
             service: payload.service === "copiloto-api",
-            regionReported: typeof payload.region === "string" && payload.region.trim().length > 0,
+            functionRegionPinnedToBrazil: payload.region === "sa-east-1" && edgeRegion === "sa-east-1",
             supabaseAdminConfigured: payload.supabaseAdminConfigured === true,
             runtimeHeader: headers.includes("x-copiloto-api-runtime: supabase-edge-sa-east-1")
           };
