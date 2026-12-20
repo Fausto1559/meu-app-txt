@@ -1,0 +1,86 @@
+name: Cloud Run POC build and contract checks
+
+on:
+  push:
+    branches:
+      - 'homologacao/cloud-run-poc-*'
+  pull_request:
+    branches:
+      - 'homologacao/cloud-run-poc-*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudrun-poc-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Build frontend
+        run: npm run build
+
+      - name: Compile existing API handlers for Node
+        run: npm run cloudrun:build-server
+
+      - name: Run Cloud Run HTTP contract tests
+        run: npm run cloudrun:test
+
+      - name: Build production container
+        run: docker build --pull --tag copiloto-financeiro-poc:${{ github.sha }} .
+
+      - name: Smoke test container without real credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          container="copiloto-cloudrun-poc-${GITHUB_RUN_ID}"
+          docker run --detach --name "$container" \
+            --publish 127.0.0.1:8080:8080 \
+            --env SUPABASE_URL=https://eerqeimqzkgdpvutjfhm.supabase.co \
+            --env SUPABASE_ANON_KEY=sb_publishable_poc_public_test_key_1234567890 \
+            --env SUPABASE_SECRET_KEY=poc-server-secret-must-never-be-public \
+            --env ASAAS_API_KEY=poc-asaas-secret-must-never-be-public \
+            --env ASAAS_WEBHOOK_TOKEN=poc-webhook-secret-must-never-be-public \
+            "copiloto-financeiro-poc:${GITHUB_SHA}"
+          trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
+
+          ready=false
+          for attempt in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:8080/healthz >/dev/null; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" != true ]; then
+            docker logs "$container"
+            echo "Cloud Run container did not become healthy." >&2
+            exit 1
+          fi
+
+          curl --fail --silent http://127.0.0.1:8080/healthz | grep -q '"ok":true'
+          curl --fail --silent http://127.0.0.1:8080/ | grep -q 'id="root"'
+          runtime_config="$(curl --fail --silent http://127.0.0.1:8080/runtime-config.js)"
+          echo "$runtime_config" | grep -q 'sb_publishable_poc_public_test_key'
+          if echo "$runtime_config" | grep -Eq 'poc-server-secret|poc-asaas-secret|poc-webhook-secret|SUPABASE_SECRET_KEY|ASAAS_API_KEY'; then
+            echo "A server-only secret was exposed by runtime-config.js." >&2
+            exit 1
+          fi
