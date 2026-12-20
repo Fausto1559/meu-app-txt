@@ -4,11 +4,11 @@ const { mockGetAdminSupabase } = vi.hoisted(() => ({
   mockGetAdminSupabase: vi.fn(),
 }));
 
-vi.mock('./adminSupabase.js', () => ({
+vi.mock('../../server/adminSupabase.js', () => ({
   getAdminSupabase: mockGetAdminSupabase,
 }));
 
-import { processAsaasEvent } from './processAsaasEvent';
+import { processAsaasEvent } from '../../server/processAsaasEvent';
 
 const localSubscription = {
   id: 'local-sub-1',
