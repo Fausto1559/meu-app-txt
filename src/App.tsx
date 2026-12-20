@@ -2276,7 +2276,7 @@ export default function App() {
             />
             <span>
               <strong className="block text-emerald-300">Confirmação obrigatória dos documentos</strong>
-              Li os <a className="underline text-sky-300" href="/termos-de-uso.html" target="_blank" rel="noopener noreferrer">Termos de Uso ({TERMS_VERSION})</a> e confirmo que estou ciente da <a className="underline text-sky-300" href="/politica-de-privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade ({PRIVACY_VERSION})</a>. Entendo que o período gratuito de 30 dias começa somente após o registro desta confirmação no servidor.
+              Li os <a className="underline text-sky-300" href="/termos-de-uso.html" target="_blank" rel="noopener noreferrer">Termos de Uso ({TERMS_VERSION})</a> e confirmo que estou ciente da <a className="underline text-sky-300" href="/politica-de-privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade ({PRIVACY_VERSION})</a>. O aceite fica registrado no servidor. Para contas sem histórico anterior de cobrança, o período de avaliação de 30 dias começa a partir do primeiro aceite. O registro não reinicia nem prorroga períodos já utilizados e não altera assinaturas existentes.
             </span>
           </label>
 
@@ -2300,7 +2300,7 @@ export default function App() {
               disabled={!legalDocsAcknowledged}
               className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
             >
-              ✅ Confirmar documentos e iniciar meus 30 dias grátis
+              ✅ Confirmar documentos e continuar
             </button>
             <button
               type="button"
