@@ -972,6 +972,40 @@ jobs:
           HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
         run: node tests/e2e/homologation-browser-audit.mjs
 
+      - name: Invoke Supabase Edge Function health endpoint over HTTP
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api/__health"
+          headers="$(mktemp)"
+          body="$(mktemp)"
+          status="$(curl --silent --show-error --max-time 25 \
+            --dump-header "$headers" --output "$body" --write-out '%{http_code}' \
+            "$endpoint")"
+          if [ "$status" != "200" ]; then
+            echo "Supabase Edge Function health endpoint returned HTTP $status." >&2
+            cat "$body" >&2
+            exit 1
+          fi
+          node - "$body" "$headers" <<'NODE'
+          const fs = require("node:fs");
+          const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+          const headers = fs.readFileSync(process.argv[3], "utf8").toLowerCase();
+          const checks = {
+            ok: payload.ok === true,
+            service: payload.service === "copiloto-api",
+            region: payload.region === "sa-east-1",
+            supabaseAdminConfigured: payload.supabaseAdminConfigured === true,
+            asaasConfigured: payload.asaasConfigured === true,
+            asaasWebhookConfigured: payload.asaasWebhookConfigured === true,
+            runtimeHeader: headers.includes("x-copiloto-api-runtime: supabase-edge-sa-east-1")
+          };
+          for (const [name, passed] of Object.entries(checks)) {
+            console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
+          }
+          if (Object.values(checks).some((passed) => !passed)) process.exit(1);
+          NODE
+
       - name: Build application
         run: npm run build
 
