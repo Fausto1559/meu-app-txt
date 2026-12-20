@@ -554,7 +554,7 @@ export default function App() {
         const { data } = await supabase.auth.getSession();
         const token = data.session?.access_token;
         if (!token) throw new Error('Sessão ausente');
-        const response = await fetch('/api/initial-legal-acceptance', {
+        const response = await fetch('/api/billing/status?resource=initial-legal-acceptance', {
           method: 'GET',
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           cache: 'no-store',
@@ -610,10 +610,10 @@ export default function App() {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
-      const response = await fetch('/api/initial-legal-acceptance', {
+      const response = await fetch('/api/billing/status?resource=initial-legal-acceptance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ acknowledged: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
+        body: JSON.stringify({ action: 'register_initial_legal_acceptance', acknowledged: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
       });
       const payload = await response.json().catch(() => null);
       if (!response.ok || payload?.ok !== true || !payload?.acceptance?.acceptedAt) {
