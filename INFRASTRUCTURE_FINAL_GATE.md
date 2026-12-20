@@ -1,0 +1,91 @@
+# Infrastructure final release gate — P127
+Date: 2026-12-20
+Branch: `homologacao/p127-per-experiencia-2026-12-15`
+Evidence baseline: commit `d0e66602498331bd502e6c17f3f0fa8e8891ef72`
+
+## 1. Confirmed engineering results
+
+- GitHub Actions run 1219 (`50675774393`) completed with `success`: schema check on disposable PostgreSQL 17, migration-set check, TypeScript, full tests, Playwright, direct HTTP health invocation, Vite build, and Cloudflare Workers dry-run.
+- Vercel Preview deployment `dpl_Br9xxS9jcc1ExvSUt7iGgoBHNyDG` is `READY` for this commit and has the `sandbox-hook.copilotofinanc.app.br` alias.
+- Supabase homologation project `eerqeimqzkgdpvutjfhm` is `ACTIVE_HEALTHY`, database region `sa-east-1`.
+- Supabase Edge Function `copiloto-api` is `ACTIVE`. A direct health request with `x-region: sa-east-1` returned HTTP 200 and the Supabase Edge log recorded effective region `sa-east-1`.
+- The HIBP password-policy endpoint has automated unit/API coverage, but the shipped sign-in surface is passwordless (email OTP/magic link and Google OAuth). The password policy is not a password-login feature until a password flow is actually introduced.
+- The Vercel Preview build gate authenticated to the homologation Supabase project, confirmed an active owner membership, authenticated to Asaas Sandbox, and verified the registered Sandbox webhook's enabled state and required event set. This is Sandbox configuration verification; it is not a real payment or end-to-end event-processing test.
+
+## 2. Critical architecture distinction
+
+The Supabase Edge health test does **not** prove that normal application API traffic uses Supabase Edge.
+
+The current frontend still calls same-origin Vercel API paths, including:
+- `/api/admin/me`
+- `/api/billing/status`
+- `/api/billing/checkout`
+- `/api/admin/webhook-events`
+- `/api/admin/billing-reconciliation`
+- `/api/admin/asaas-readonly-audit`
+- `/api/admin/billing-health`
+- `/api/admin/saas-reports`
+- `/api/admin/audit-logs`
+- `/api/webhook`
+- `/api/webhooks`
+
+The relevant calls are in `src/App.tsx`, `src/components/WebhookSaasPanel.tsx`, `src/components/FiadoRecoveryPanel.tsx`, `src/components/FinancialRadarPanel.tsx`, and `src/components/AdministrativeReportsCenter.tsx`.
+
+The `copiloto-api` Edge Function is currently an independently callable gateway; no frontend source inspected in this branch calls `/functions/v1/copiloto-api`. Therefore, the live browser/API path remains Vercel. The current Vercel deployment metadata reports region `iad1` (US East), while the separate health probe was pinned to São Paulo.
+
+The Edge gateway also reads `ASAAS_ENVIRONMENT`, `ASAAS_API_KEY`, and `ASAAS_WEBHOOK_TOKEN` from its own Supabase Function environment. These values are present in the Vercel Preview environment, but their presence there does not configure the Supabase Function. Do not claim that Asaas billing/webhook routes are ready on Supabase Edge until those secrets are securely installed there and all 12 routes are tested end to end.
+
+## 3. Hosting decision — current providers
+
+### Vercel Hobby
+
+The connected Vercel team is on the Hobby plan. Vercel's current terms limit Hobby to personal or non-commercial use. The same terms state that Your Content on Hobby may be used to train AI/ML models and shared with third parties for product development, including model training.
+
+Official terms:
+- https://vercel.com/legal/terms (sections 3 and 4)
+
+This is not an acceptable final production plan for a paid financial SaaS. Keep existing Preview/Production state unchanged until a compliant replacement has passed its own tests.
+
+### Cloudflare Workers Free
+
+Official current limits include 100,000 requests/day, 10 ms CPU per request, 128 MB memory, and 50 subrequests per request:
+- https://developers.cloudflare.com/workers/platform/limits/
+
+Cloudflare now lists Brazil as a supported Regional Services region. However, Regional Services is an Enterprise add-on; Brazil is not available as a Customer Metadata Boundary. That means a Brazil-only processing commitment cannot be asserted from the free Workers plan or the current dry-run POC:
+- https://developers.cloudflare.com/data-localization/region-support/
+- https://developers.cloudflare.com/data-localization/regional-services/
+
+The repository's Cloudflare Worker remains a compatibility POC. It has not been deployed, provisioned with secrets, or tested against real Preview traffic.
+
+### Firebase Hosting Spark
+
+Firebase Spark can be used in production within its no-cost quotas. Hosting currently includes up to 10 GB storage and 10 GB/month data transfer; exceeding the no-cost transfer quota disables the site until the next month on Spark. Cloud Functions are not included on Spark.
+
+Official documentation:
+- https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
+- https://firebase.google.com/docs/hosting/usage-quotas-pricing
+
+The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus Functions. The current app also depends on the Vercel `/api/*` handlers. Therefore, Firebase Hosting is only a possible static-asset host; it is not a drop-in replacement for the current full-stack runtime. Any later Firebase deployment must be strictly `--only hosting`, must not enable Blaze, must not deploy Firestore/Functions, and must pass a frontend-to-Supabase-Edge API migration first.
+
+## 4. Exact remaining release gates
+
+1. Connect and inspect the Firebase project through the Firebase integration. Confirm the account/project is on Spark and deploy a separate Hosting-only Preview without billing, DNS, Firestore, or Functions changes.
+2. Move the frontend API calls from Vercel `/api/*` to the Supabase Edge gateway, adding the regional invocation control (`x-region: sa-east-1`) and tests for every route and auth boundary.
+3. Securely provision the Asaas Sandbox environment values in Supabase Edge Functions. Do not commit or log secret values. The current connected Supabase toolset does not expose a Function-secrets write operation.
+4. Re-register/validate the Asaas Sandbox webhook against the chosen new API endpoint only after the new endpoint is deployed and verified. Do not create a payment to test it.
+5. Update and verify Supabase Auth redirect allowlists for the separate Preview hostname. Custom-domain and DNS changes require separate explicit approval.
+6. Run authenticated end-to-end tests on the candidate host: email magic link, Google OAuth, LGPD acceptance, trial start, account/admin APIs, financial reads/writes, bank/card CSV imports, and Asaas Sandbox webhook delivery/duplicate handling.
+7. Complete the provider DPA/data-transfer assessment for static asset delivery and any operational metadata before a commercial release decision.
+
+## 5. Protected boundaries
+
+- No Production deployment or alias change.
+- No DNS change.
+- No live Asaas charge or artificial payment.
+- No Google Cloud billing activation or Firebase Blaze upgrade.
+- No new Supabase database migration.
+- No Cloudflare deployment or Cloudflare account configuration change.
+
+## Release disposition
+
+**NOT RELEASE-CLOSED.** CI 1219 and the regional health probe are green. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.
