@@ -97,6 +97,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!body) return sendError(res, 400, 'Dados de contratação inválidos.');
 
     const { supabase, user } = context;
+    const { getCurrentInitialLegalAcceptance } = await import('../_lib/initialLegalAcceptance.js');
+    const initialLegalAcceptance = await getCurrentInitialLegalAcceptance(supabase, user.id);
+    if (!initialLegalAcceptance) {
+      return sendError(res, 428, 'Confirme os documentos legais antes de contratar ou administrar um plano.');
+    }
     if (body.action === 'cancel_subscription') {
       const { data: account, error: accountError } = await supabase
         .from('billing_accounts')
