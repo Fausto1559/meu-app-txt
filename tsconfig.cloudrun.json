@@ -1,0 +1,18 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "dist-server",
+    "declaration": false,
+    "sourceMap": false,
+    "allowImportingTsExtensions": false,
+    "types": [],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "target": "ES2022",
+    "skipLibCheck": true
+  },
+  "include": ["api/**/*.ts", "worker/**/*.ts", "src/declarations.d.ts"],
+  "exclude": ["node_modules", "dist", "dist-server", "coverage", "**/*.test.ts", "**/*.spec.ts"]
+}
