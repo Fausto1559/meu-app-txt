@@ -278,6 +278,7 @@ export default function App() {
       if (previousUserId !== sessionUserId) {
         setLgpdAcceptedAt(null);
         setLegalAcceptanceChecked(!sessionUserId);
+        setLegalDocsAcknowledged(false);
       }
 
       setIsAdminAuthorized(false);
@@ -458,6 +459,7 @@ export default function App() {
   // Consentimento é verificado no servidor e nunca é autorizado apenas pelo cache do navegador.
   const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(null);
   const [legalAcceptanceChecked, setLegalAcceptanceChecked] = useState<boolean>(false);
+  const [legalDocsAcknowledged, setLegalDocsAcknowledged] = useState<boolean>(false);
   useEffect(() => {
     let cancelled = false;
 
@@ -602,6 +604,10 @@ export default function App() {
   }, [isTrialExpiredDay31, authUserId, lgpdAcceptedAt]);
 
   const handleAcceptLgpd = async () => {
+    if (!legalDocsAcknowledged) {
+      setAuthError('Leia os Termos de Uso e a Política de Privacidade e confirme a ciência antes de continuar.');
+      return;
+    }
     if (!authUserId) {
       setAuthError('Entre na sua conta antes de registrar o aceite do termo LGPD.');
       return;
@@ -657,6 +663,7 @@ export default function App() {
       // O gate em memória continua abrindo nesta visita.
     }
     setLgpdAcceptedAt(null);
+    setLegalDocsAcknowledged(false);
   };
 
   const handleToggleAnalyticsConsent = async () => {
@@ -2219,8 +2226,12 @@ export default function App() {
               <p className="text-xs text-slate-300">
                 Bem-vindo(a), <strong className="text-white">{userEmail}</strong>! Antes de iniciar o uso do{' '}
                 <strong className="text-amber-300">Copiloto Financeiro (copilotofinanc.app.br)</strong>,
-                confirme ciência dos seus direitos e garantias de proteção de dados:
+                leia os documentos legais vigentes e confirme sua ciência:
               </p>
+              <div className="flex flex-wrap gap-3 text-xs">
+                <a className="underline text-sky-300" href="/termos-de-uso.html" target="_blank" rel="noopener noreferrer">Termos de Uso ({TERMS_VERSION})</a>
+                <a className="underline text-sky-300" href="/politica-de-privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade ({PRIVACY_VERSION})</a>
+              </div>
             </div>
           </div>
 
@@ -2248,6 +2259,19 @@ export default function App() {
             </div>
           </div>
 
+          <label className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-4 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={legalDocsAcknowledged}
+              onChange={(event) => setLegalDocsAcknowledged(event.target.checked)}
+              className="mt-0.5 h-4 w-4 accent-emerald-500"
+            />
+            <span>
+              <strong className="block text-emerald-300">Confirmação obrigatória dos documentos</strong>
+              Li os <a className="underline text-sky-300" href="/termos-de-uso.html" target="_blank" rel="noopener noreferrer">Termos de Uso ({TERMS_VERSION})</a> e confirmo que estou ciente da <a className="underline text-sky-300" href="/politica-de-privacidade.html" target="_blank" rel="noopener noreferrer">Política de Privacidade ({PRIVACY_VERSION})</a>. Entendo que o período gratuito de 30 dias começa somente após o registro desta confirmação no servidor.
+            </span>
+          </label>
+
           <label className="flex items-start gap-3 rounded-xl border border-sky-500/30 bg-sky-500/5 p-4 text-xs text-slate-200">
             <input
               type="checkbox"
@@ -2265,9 +2289,10 @@ export default function App() {
             <button
               type="button"
               onClick={() => { void handleAcceptLgpd(); }}
-              className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
+              disabled={!legalDocsAcknowledged}
+              className="w-full sm:flex-1 py-3 px-5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 disabled:cursor-not-allowed text-slate-950 font-extrabold text-xs sm:text-sm transition-colors cursor-pointer"
             >
-              ✅ Li e Concordo com a Proteção de Dados (LGPD) — Acessar Painel
+              ✅ Confirmar documentos e iniciar meus 30 dias grátis
             </button>
             <button
               type="button"
