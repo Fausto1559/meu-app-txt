@@ -455,6 +455,9 @@ export default function App() {
   const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionReportDetails | null>(null);
   const [legalSupplierProfile, setLegalSupplierProfile] = useState<LegalSupplierProfile | null>(null);
   const [checkoutPlan, setCheckoutPlan] = useState<'essencial' | 'profissional' | 'pro' | null>(null);
+  // Consentimento é verificado no servidor e nunca é autorizado apenas pelo cache do navegador.
+  const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(null);
+  const [legalAcceptanceChecked, setLegalAcceptanceChecked] = useState<boolean>(false);
   useEffect(() => {
     let cancelled = false;
 
@@ -529,9 +532,6 @@ export default function App() {
   const isAutomatedTestEnv =
     typeof navigator !== 'undefined' &&
     /jsdom|node/i.test(navigator.userAgent || '');
-  // Consentimento é carregado no evento de autenticação, sempre por ID de usuário.
-  const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(null);
-  const [legalAcceptanceChecked, setLegalAcceptanceChecked] = useState<boolean>(false);
   const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(false);
 
   useEffect(() => {
@@ -638,8 +638,6 @@ export default function App() {
     } catch {
       // Session storage is optional; the account-specific acceptance is already saved.
     }
-    setLgpdAcceptedAt(stamp);
-
     // A intenção de revisão vale para esta abertura; após a decisão,
     // removemos o parâmetro para que o termo não reapareça em cada recarga.
     const currentUrl = new URL(window.location.href);
