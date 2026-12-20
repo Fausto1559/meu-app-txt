@@ -992,7 +992,7 @@ jobs:
           const fs = require("node:fs");
           const payload = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
           const headers = fs.readFileSync(process.argv[3], "utf8").toLowerCase();
-          const edgeRegion = headers.match(/^x-sb-edge-region:\\s*([^\\r\\n]+)/im)?.[1]?.trim();
+          const edgeRegion = headers.match(/^x-sb-edge-region:\s*([^\r\n]+)/im)?.[1]?.trim();
           const checks = {
             ok: payload.ok === true,
             service: payload.service === "copiloto-api",
