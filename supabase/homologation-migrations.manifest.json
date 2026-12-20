@@ -243,6 +243,11 @@
       "version": "20261220130000",
       "name": "require_legal_acceptance_for_owner_financial_access",
       "filename": "20261220130000_require_legal_acceptance_for_owner_financial_access.sql"
+    },
+    {
+      "version": "20261220140000",
+      "name": "require_legal_acceptance_for_financial_reads",
+      "filename": "20261220140000_require_legal_acceptance_for_financial_reads.sql"
     }
   ]
 }
