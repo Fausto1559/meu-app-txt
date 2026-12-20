@@ -205,7 +205,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return { ok: true, json: async () => ({ ok: true, admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' } }) };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return { ok: true, json: async () => ({
           ok: true,
           account: {
@@ -346,7 +352,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return { ok: false, json: async () => ({ ok: false, error: 'perfil sem privilégio administrativo' }) };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return {
           ok: true,
           json: async () => ({
@@ -393,7 +405,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return { ok: false, json: async () => ({ ok: false, error: 'validação temporariamente indisponível' }) };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return {
           ok: true,
           json: async () => ({
@@ -470,7 +488,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
           }),
         };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return {
           ok: true,
           json: async () => ({
@@ -508,7 +532,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
           json: async () => ({ ok: true, admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' } }),
         };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return {
           ok: false,
           json: async () => ({ ok: false, error: 'Serviço de cobrança temporariamente indisponível.' }),
@@ -538,7 +568,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
           json: async () => ({ ok: true, admin: { userId: '0d995f92-6d8f-4111-b8a6-a0c92e1eb596', role: 'owner' } }),
         };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return {
           ok: true,
           json: async () => ({
@@ -563,7 +599,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return { ok: false, json: async () => ({ ok: false, error: 'Não autorizado.' }) };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return {
           ok: true,
           json: async () => ({
@@ -597,7 +639,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
       if (url === '/api/admin/me') {
         return { ok: false, json: async () => ({ ok: false, error: 'temporariamente indisponível' }) };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return { ok: true, json: async () => ({
           ok: true,
           account: { accessStatus: 'trial', trialStartedAt: new Date().toISOString(), planName: null },
@@ -625,7 +673,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
           }),
         };
       }
-      if (url === '/api/billing/status') {
+      if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return { ok: true, json: async () => ({
           ok: true,
           account: { accessStatus: 'trial', trialStartedAt: new Date().toISOString(), planName: null },
@@ -664,7 +718,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
           };
         }
 
-        if (url === '/api/billing/status') {
+        if (url === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
           return {
             ok: true,
             json: async () => ({
@@ -1195,7 +1255,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     const originalFetch = globalThis.fetch;
     vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url) === '/api/billing/status') {
+      if (String(url) === '/api/billing/status' || String(url).startsWith('/api/billing/status?resource=initial-legal-acceptance')) {
+        if (String(url).includes('initial-legal-acceptance')) {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
         return await new Promise<Response>(() => {});
       }
       return originalFetch(url, init);
