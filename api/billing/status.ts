@@ -365,16 +365,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         firstChargeDate: getFirstChargeDate(trialEndsAt),
       });
     }
+    if (!acceptance && !(req.method === 'POST')) {
+      return jsonError(res, 428, 'Confirme os documentos legais antes de acessar os recursos financeiros.');
+    }
+
     if (req.method === 'GET' && (financeResource === 'finance-radar' || (Array.isArray(financeResource) && financeResource.includes('finance-radar')))) {
       return await handleFinancialRadarRead(req, res, { supabase, user });
     }
     if (req.method === 'GET' && (financeResource === 'finance-recovery' || (Array.isArray(financeResource) && financeResource.includes('finance-recovery')))) {
       return await handleFinanceRecoveryRead(req, res, { supabase, user });
     }
-    if (!acceptance && !(req.method === 'POST')) {
-      return jsonError(res, 428, 'Confirme os documentos legais antes de acessar os recursos financeiros.');
-    }
-
     if (req.method === 'POST') {
       let body: unknown = req.body;
       if (typeof body === 'string') {
