@@ -297,7 +297,7 @@ describe('POST /api/billing/checkout', () => {
         source: 'test',
         cancellationProvider: 'asaas',
         cancellationRequestedBy: 'user-1',
-        accessEndsAt: '2026-12-20T00:00:00.000Z',
+        accessEndsAt: '2026-12-24T00:00:00.000Z',
       },
     });
   });
