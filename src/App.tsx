@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import type { SubscriptionReportDetails } from './components/ReportsSection';
-import type { LegalSupplierProfile } from './legal/contract';
+import { PRIVACY_VERSION, TERMS_VERSION, type LegalSupplierProfile } from './legal/contract';
 
 const LazyFieldCardsGrid = React.lazy(() =>
   import('./components/FieldCardsGrid').then((module) => ({ default: module.FieldCardsGrid }))
@@ -275,18 +275,8 @@ export default function App() {
       setAuthUserId(sessionUserId);
       setAnalyticsConsent(getSaasTelemetryConsent(sessionUserId));
 
-      if (!sessionUserId || hasPendingLgpdReviewRequest()) {
-        setLgpdAcceptedAt(null);
-      } else {
-        try {
-          setLgpdAcceptedAt(
-            window.localStorage.getItem(getUserLgpdConsentStorageKey(sessionUserId))
-          );
-        } catch {
-          // Fail closed: without a readable account-specific record, show the term.
-          setLgpdAcceptedAt(null);
-        }
-      }
+      setLgpdAcceptedAt(null);
+      setLegalAcceptanceChecked(!sessionUserId);
 
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
@@ -471,7 +461,7 @@ export default function App() {
       setBillingValidationError(null);
       setActivePlan(null);
 
-      if (!authUserId) {
+      if (!authUserId || !legalAcceptanceChecked || !lgpdAcceptedAt) {
         return;
       }
 
@@ -519,7 +509,7 @@ export default function App() {
 
     void loadBillingStatus();
     return () => { cancelled = true; };
-  }, [authUserId, billingRefreshCounter]);
+  }, [authUserId, billingRefreshCounter, legalAcceptanceChecked, lgpdAcceptedAt]);
 
   const [isSupportModalOpen, setIsSupportModalOpen] = useState<boolean>(false);
   const [isDemoVideoModalOpen, setIsDemoVideoModalOpen] = useState<boolean>(() =>
@@ -539,7 +529,47 @@ export default function App() {
     /jsdom|node/i.test(navigator.userAgent || '');
   // Consentimento é carregado no evento de autenticação, sempre por ID de usuário.
   const [lgpdAcceptedAt, setLgpdAcceptedAt] = useState<string | null>(null);
+  const [legalAcceptanceChecked, setLegalAcceptanceChecked] = useState<boolean>(false);
   const [analyticsConsent, setAnalyticsConsent] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!authUserId) {
+      setLegalAcceptanceChecked(true);
+      setLgpdAcceptedAt(null);
+      return;
+    }
+    let cancelled = false;
+    setLegalAcceptanceChecked(false);
+    const verifyAcceptance = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const token = data.session?.access_token;
+        if (!token) throw new Error('Sessão ausente');
+        const response = await fetch('/api/initial-legal-acceptance', {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
+          cache: 'no-store',
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || payload?.ok !== true) throw new Error(payload?.error || 'Não foi possível validar o aceite.');
+        if (cancelled) return;
+        if (payload.accepted && payload.acceptance?.acceptedAt) {
+          setLgpdAcceptedAt(String(payload.acceptance.acceptedAt));
+        } else {
+          setLgpdAcceptedAt(null);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLgpdAcceptedAt(null);
+          setAuthError(error instanceof Error ? error.message : 'Não foi possível validar o aceite legal.');
+        }
+      } finally {
+        if (!cancelled) setLegalAcceptanceChecked(true);
+      }
+    };
+    void verifyAcceptance();
+    return () => { cancelled = true; };
+  }, [authUserId, billingRefreshCounter]);
 
   useEffect(() => {
     if (!authUserId || !lgpdAcceptedAt || isAutomatedTestEnv) return;
@@ -567,18 +597,31 @@ export default function App() {
       setAuthError('Entre na sua conta antes de registrar o aceite do termo LGPD.');
       return;
     }
-    if (!isAutomatedTestEnv) {
-      await setSaasTelemetryConsent(analyticsConsent, authUserId);
-    }
-    const stamp = new Date().toLocaleString('pt-BR');
     try {
-      // The authenticated user's acceptance is the required durable record.
-      localStorage.setItem(getUserLgpdConsentStorageKey(authUserId), stamp);
-      // The old browser-wide value must never authorize another account.
-      localStorage.removeItem(LEGACY_LGPD_CONSENT_STORAGE_KEY);
-      localStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY);
-    } catch {
-      setAuthError('Não foi possível salvar seu aceite neste navegador. Verifique o armazenamento e tente novamente.');
+      const { data } = await supabase.auth.getSession();
+      const token = data.session?.access_token;
+      if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
+      const response = await fetch('/api/initial-legal-acceptance', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ acknowledged: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || payload?.ok !== true || !payload?.acceptance?.acceptedAt) {
+        throw new Error(payload?.error || 'O servidor não confirmou o registro do aceite.');
+      }
+      const stamp = String(payload.acceptance.acceptedAt);
+      try { localStorage.setItem(getUserLgpdConsentStorageKey(authUserId), stamp); } catch { /* cache only */ }
+      try { localStorage.removeItem(LEGACY_LGPD_CONSENT_STORAGE_KEY); } catch { /* cache only */ }
+      try { localStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY); } catch { /* cache only */ }
+      try { sessionStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY); } catch { /* optional */ }
+      if (!isAutomatedTestEnv) await setSaasTelemetryConsent(analyticsConsent, authUserId);
+      setLgpdAcceptedAt(stamp);
+      setLegalAcceptanceChecked(true);
+      setBillingRefreshCounter((value) => value + 1);
+      setAuthError(null);
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Não foi possível registrar seu aceite. O período gratuito não foi iniciado.');
       return;
     }
     try {
@@ -2147,6 +2190,10 @@ export default function App() {
   }
 
   /* v8 ignore start */
+  if (authUserId && !legalAcceptanceChecked) {
+    return <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center"><p className="text-sm text-slate-300">Validando seus documentos legais com segurança…</p></div>;
+  }
+
   if (!lgpdAcceptedAt) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
