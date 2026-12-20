@@ -25,11 +25,11 @@ const { mockGetAdminSupabase, mockProcessAsaasEvent } = vi.hoisted(() => ({
   mockProcessAsaasEvent: vi.fn(),
 }));
 
-vi.mock('../../api/_lib/adminSupabase.js', () => ({
+vi.mock('../../server/adminSupabase.js', () => ({
   getAdminSupabase: mockGetAdminSupabase,
 }));
 
-vi.mock('../../api/_lib/processAsaasEvent.js', () => ({
+vi.mock('../../server/processAsaasEvent.js', () => ({
   processAsaasEvent: mockProcessAsaasEvent,
 }));
 
