@@ -243,8 +243,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await waitForAppReady();
 
+    await waitFor(() => expect(screen.getByTestId('billing-active-plan')).toHaveTextContent('Plano Ativo: Essencial Básico'));
     expect(screen.getByTestId('billing-summary')).toBeVisible();
-    expect(screen.getByTestId('billing-active-plan')).toHaveTextContent('Plano Ativo: Essencial Básico');
     expect(screen.getByTestId('billing-subscription-status')).toHaveTextContent('Assinatura: Ativa');
     expect(screen.getByTestId('billing-payment-status')).toHaveTextContent('Cobrança: Recebida');
     expect(screen.getByTestId('billing-original-trial')).toHaveTextContent('Período gratuito original: restam 10 dias');
@@ -300,6 +300,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
         },
       });
     });
+    expect(await screen.findByRole('heading', {
+      name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \(LGPD\)/i,
+    })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Confirmação obrigatória dos documentos/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Confirmar documentos e iniciar meus 30 dias grátis/i }));
     await waitFor(() => expect(mockCloudLoadResolvers.current.length).toBe(2));
     fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
     expect(screen.getByText(/aguarda a sincronização dos lançamentos desta conta/i)).toBeInTheDocument();
@@ -1286,6 +1291,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
     await waitForAppReady();
 
+    const previousFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).includes('initial-legal-acceptance')) {
+        return { ok: true, json: async () => ({ ok: true, accepted: false, acceptance: null }) };
+      }
+      return previousFetch(url, init);
+    }));
     act(() => {
       mockSetAuthSession('SIGNED_IN', {
         user: { id: 'new-google-account-0002', email: 'nova-conta@example.com' },
@@ -1316,8 +1328,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
       }),
     ).toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('checkbox', { name: /Confirmação obrigatória dos documentos/i }));
     fireEvent.click(screen.getByRole('button', {
-      name: /Li e Concordo com a Proteção de Dados \(LGPD\)/i,
+      name: /Confirmar documentos e iniciar meus 30 dias grátis/i,
     }));
 
     await waitFor(() => {
