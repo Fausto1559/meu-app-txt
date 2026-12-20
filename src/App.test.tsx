@@ -293,15 +293,20 @@ describe('App.tsx - 100% Cobertura Total', () => {
       'TEST_ENV_AUTO_CONSENT',
     );
     const previousFetch = globalThis.fetch;
+    let serverAcceptanceRecorded = false;
     vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
       if (String(url).includes('initial-legal-acceptance')) {
-        if (init?.method === 'POST') {
-          return { ok: true, json: async () => ({
-            ok: true, accepted: true,
-            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
-          }) };
-        }
-        return { ok: true, json: async () => ({ ok: true, accepted: false, acceptance: null }) };
+        if (init?.method === 'POST') serverAcceptanceRecorded = true;
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            accepted: serverAcceptanceRecorded,
+            acceptance: serverAcceptanceRecorded
+              ? { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' }
+              : null,
+          }),
+        };
       }
       return previousFetch(url, init);
     }));
