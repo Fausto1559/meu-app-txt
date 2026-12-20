@@ -275,8 +275,10 @@ export default function App() {
       setAuthUserId(sessionUserId);
       setAnalyticsConsent(getSaasTelemetryConsent(sessionUserId));
 
-      setLgpdAcceptedAt(null);
-      setLegalAcceptanceChecked(!sessionUserId);
+      if (previousUserId !== sessionUserId) {
+        setLgpdAcceptedAt(null);
+        setLegalAcceptanceChecked(!sessionUserId);
+      }
 
       setIsAdminAuthorized(false);
       setIsAdminOwner(false);
@@ -543,7 +545,10 @@ export default function App() {
     const verifyAcceptance = async () => {
       try {
         if (hasPendingLgpdReviewRequest()) {
-          if (!cancelled) setLgpdAcceptedAt(null);
+          if (!cancelled) {
+            setLgpdAcceptedAt(null);
+            setLegalAcceptanceChecked(true);
+          }
           return;
         }
         const { data } = await supabase.auth.getSession();
