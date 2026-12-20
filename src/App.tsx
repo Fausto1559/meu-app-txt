@@ -630,7 +630,15 @@ export default function App() {
       try { localStorage.removeItem(LEGACY_LGPD_CONSENT_STORAGE_KEY); } catch { /* cache only */ }
       try { localStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY); } catch { /* cache only */ }
       try { sessionStorage.removeItem(LGPD_FORCE_REVIEW_STORAGE_KEY); } catch { /* optional */ }
-      if (!isAutomatedTestEnv) await setSaasTelemetryConsent(analyticsConsent, authUserId);
+      if (!isAutomatedTestEnv) {
+        try {
+          await setSaasTelemetryConsent(analyticsConsent, authUserId);
+        } catch (telemetryError) {
+          // Optional analytics failure must never undo or block the mandatory legal acknowledgement.
+          console.warn('Aceite legal registrado; consentimento opcional de métricas não foi atualizado.',
+            telemetryError instanceof Error ? telemetryError.message : 'erro desconhecido');
+        }
+      }
       setLgpdAcceptedAt(stamp);
       setLegalAcceptanceChecked(true);
       setBillingRefreshCounter((value) => value + 1);
