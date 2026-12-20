@@ -319,7 +319,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmação obrigatória dos documentos/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirmar documentos e iniciar meus 30 dias grátis/i }));
     await waitFor(() => expect(mockCloudLoadResolvers.current.length).toBe(2));
-    fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Central Contador/i }));
     expect(screen.getByText(/aguarda a sincronização dos lançamentos desta conta/i)).toBeInTheDocument();
     expect(screen.queryAllByText('R$ 100,00')).toHaveLength(0);
 
