@@ -27,6 +27,16 @@ vi.mock('../../../api/_lib/asaas.js', () => ({
   isValidCpfCnpj: mockIsValidCpfCnpj,
 }));
 
+vi.mock('../../../api/_lib/initialLegalAcceptance.js', () => ({
+  getCurrentInitialLegalAcceptance: vi.fn(async () => ({
+    acceptedAt: '2026-12-20T00:00:00.000Z',
+    termsVersion: '2026-12-13',
+    privacyVersion: '2026-12-13',
+  })),
+  TERMS_VERSION: '2026-12-13',
+  PRIVACY_VERSION: '2026-12-13',
+}));
+
 import handler from '../../../api/billing/checkout';
 
 function createResponse() {
