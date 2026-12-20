@@ -6,7 +6,7 @@ import { getFirstChargeDate } from '../_lib/billingDate.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
 import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 import { collectUserEvidenceStoragePaths, removeUserEvidenceStoragePaths } from '../_lib/privacyStorage.js';
-import { getCurrentInitialLegalAcceptance } from '../_lib/initialLegalAcceptance.js';
+import { getCurrentInitialLegalAcceptance, TERMS_VERSION, PRIVACY_VERSION } from '../_lib/initialLegalAcceptance.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
@@ -348,6 +348,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
     const acceptance = await getCurrentInitialLegalAcceptance(supabase, user.id);
 
+    if (req.method === 'GET' && financeResource === 'initial-legal-acceptance') {
+      return res.status(200).json({
+        ok: true, accepted: Boolean(acceptance), acceptance,
+        termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION,
+      });
+    }
+
     if (req.method === 'GET' && financeResource === 'checkout-preview') {
       if (!acceptance) return jsonError(res, 428, 'Confirme os documentos legais antes de contratar um plano.');
       const { data: account, error } = await supabase
@@ -385,6 +392,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return jsonError(res, 400, 'Operação financeira não reconhecida.');
       }
       const financeBody = body as Record<string, any>;
+      if (financeBody.action === 'register_initial_legal_acceptance') {
+        if (financeBody.acknowledged !== true ||
+            financeBody.termsVersion !== TERMS_VERSION ||
+            financeBody.privacyVersion !== PRIVACY_VERSION) {
+          return jsonError(res, 400, 'Confirme as versões vigentes dos Termos de Uso e da Política de Privacidade.');
+        }
+        const { data, error } = await supabase.rpc('register_initial_legal_acceptance', {
+          p_user_id: user.id,
+          p_terms_version: TERMS_VERSION,
+          p_privacy_version: PRIVACY_VERSION,
+        });
+        if (error || !data || typeof data !== 'object') {
+          console.error('Falha ao registrar aceite legal inicial:', error?.message || 'resposta inválida');
+          return jsonError(res, 503, 'Não foi possível registrar o aceite. O período gratuito não foi iniciado.');
+        }
+        const confirmed = await getCurrentInitialLegalAcceptance(supabase, user.id);
+        if (!confirmed) return jsonError(res, 503, 'O servidor não confirmou o registro do aceite.');
+        return res.status(200).json({
+          ok: true, accepted: true, acceptance: confirmed,
+          trial: {
+            startedAt: (data as Record<string, unknown>).trialStartedAt ?? null,
+            endsAt: (data as Record<string, unknown>).trialEndsAt ?? null,
+            accessStatus: (data as Record<string, unknown>).accessStatus ?? null,
+          },
+        });
+      }
       if (financeBody.action !== 'privacy_request_deletion' && !acceptance) {
         return jsonError(res, 428, 'Confirme os documentos legais antes de executar operações financeiras.');
       }
