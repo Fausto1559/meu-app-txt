@@ -922,26 +922,31 @@ jobs:
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < supabase/migrations/20261220150000_move_active_auth_check_to_private_schema.sql
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 -c "do \\$check\\$ begin
-              if to_regprocedure('public.is_active_auth_user()') is not null then
-                raise exception 'public active Auth helper still exists';
-              end if;
-              if to_regprocedure('private.is_active_auth_user()') is null then
-                raise exception 'private active Auth helper is missing';
-              end if;
-              if has_function_privilege('anon','private.is_active_auth_user()','EXECUTE') then
-                raise exception 'anon can execute private active Auth helper';
-              end if;
-              if not has_function_privilege('authenticated','private.is_active_auth_user()','EXECUTE') then
-                raise exception 'authenticated cannot execute private active Auth helper';
-              end if;
-              if (select count(*) from pg_policies
-                  where schemaname='storage' and tablename='objects'
-                    and policyname in ('copiloto_evidence_read_own','copiloto_evidence_insert_own','copiloto_evidence_delete_own')
-                    and (coalesce(qual,'') || coalesce(with_check,'')) like '%private.is_active_auth_user%') <> 3 then
-                raise exception 'private Storage helper policies are incomplete';
-              end if;
-            end; \\$check\\$"
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          do $check$
+          begin
+            if to_regprocedure('public.is_active_auth_user()') is not null then
+              raise exception 'public active Auth helper still exists';
+            end if;
+            if to_regprocedure('private.is_active_auth_user()') is null then
+              raise exception 'private active Auth helper is missing';
+            end if;
+            if has_function_privilege('anon','private.is_active_auth_user()','EXECUTE') then
+              raise exception 'anon can execute private active Auth helper';
+            end if;
+            if not has_function_privilege('authenticated','private.is_active_auth_user()','EXECUTE') then
+              raise exception 'authenticated cannot execute private active Auth helper';
+            end if;
+            if (select count(*) from pg_policies
+                where schemaname='storage' and tablename='objects'
+                  and policyname in ('copiloto_evidence_read_own','copiloto_evidence_insert_own','copiloto_evidence_delete_own')
+                  and (coalesce(qual,'') || coalesce(with_check,'')) like '%private.is_active_auth_user%') <> 3 then
+              raise exception 'private Storage helper policies are incomplete';
+            end if;
+          end;
+          $check$;
+          SQL
 
           echo "Private Auth helper migration passed PostgreSQL 17: no public RPC, anon denied, authenticated RLS helper retained."
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
