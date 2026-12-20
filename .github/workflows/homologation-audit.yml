@@ -165,31 +165,783 @@ jobs:
             -v ON_ERROR_STOP=1 < supabase/migrations/20261214185407_add_operation_level_card_fee_audit.sql
 
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if to_regclass('public.bank_statement_imports') is null
+                 or to_regclass('public.bank_statement_lines') is null
+                 or to_regclass('public.bank_statement_imports_user_idx') is null then
+                raise exception 'bank statement schema or owner index missing';
+              end if;
+              if not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='bank_statement_imports' and policyname='bank_statement_imports_deny_clients')
+                 or not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='bank_statement_lines' and policyname='bank_statement_lines_deny_clients') then
+                raise exception 'bank statement client deny policies missing';
+              end if;
+              if has_table_privilege('anon','public.bank_statement_imports','SELECT')
+                 or has_table_privilege('authenticated','public.bank_statement_imports','SELECT')
+                 or has_table_privilege('anon','public.bank_statement_lines','SELECT')
+                 or has_table_privilege('authenticated','public.bank_statement_lines','SELECT') then
+                raise exception 'bank statement tables exposed to client roles';
+              end if;
+              if not has_function_privilege('service_role',
+                  'public.finance_import_bank_statement(uuid,text,text,text,jsonb)','EXECUTE')
+                 or has_function_privilege('authenticated',
+                  'public.finance_import_bank_statement(uuid,text,text,text,jsonb)','EXECUTE') then
+                raise exception 'bank statement import RPC grants incorrect';
+              end if;
+            end \$\$;"
+
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 <<'SQL'
-          do $check$
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if not exists (
+                select 1 from information_schema.columns
+                where table_schema='public' and table_name='per_actions'
+                  and column_name='responsible_label' and data_type='text'
+              ) then raise exception 'per_actions responsible_label missing'; end if;
+              if not has_function_privilege('service_role',
+                'public.finance_update_per_action_with_responsible(uuid,uuid,text,timestamp with time zone,text,text)',
+                'EXECUTE') then
+                raise exception 'responsible label RPC not granted to service_role';
+              end if;
+              if has_function_privilege('authenticated',
+                'public.finance_update_per_action_with_responsible(uuid,uuid,text,timestamp with time zone,text,text)',
+                'EXECUTE') then
+                raise exception 'responsible label RPC exposed to authenticated';
+              end if;
+            end \$\$;"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if not exists (
+                select 1 from pg_policy
+                where polrelid='public.api_user_rate_limits'::regclass
+                  and polname='api_user_rate_limits_deny_clients'
+              ) then raise exception 'API rate limit client deny policy missing'; end if;
+              if has_table_privilege('authenticated','public.api_user_rate_limits','SELECT')
+                 or has_table_privilege('anon','public.api_user_rate_limits','SELECT') then
+                raise exception 'API rate limit table exposed to client roles';
+              end if;
+            end \$\$;"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if to_regclass('public.expense_payment_reversals_idempotency_uidx') is null
+                 or to_regclass('public.expense_payment_reversals_user_idempotency_uidx') is not null
+                 or to_regclass('public.receivable_payment_reversals_idempotency_uidx') is null
+                 or to_regclass('public.receivable_payment_reversals_user_idempotency_uidx') is not null then
+                raise exception 'reversal idempotency index cleanup failed';
+              end if;
+              if exists (
+                select 1 from pg_constraint c
+                where c.contype='f' and c.connamespace='public'::regnamespace
+                  and not exists (
+                    select 1 from pg_index i
+                    where i.indrelid=c.conrelid and i.indisvalid and i.indisready
+                      and (select array_agg(x.attnum::smallint order by x.ord)
+                           from unnest(i.indkey::smallint[]) with ordinality x(attnum,ord)
+                           where x.ord<=cardinality(c.conkey))=c.conkey
+                  )
+              ) then raise exception 'unindexed foreign keys remain'; end if;
+            end \$\$;"
+
+          cat > "$RUNNER_TEMP/copiloto-schema-seed.sql" <<'SQL'
+          insert into public.customers(id,user_id,name) values
+            ('a1000000-0000-4000-8000-000000000001','10000000-0000-4000-8000-000000000001','Cliente A'),
+            ('b2000000-0000-4000-8000-000000000002','20000000-0000-4000-8000-000000000002','Cliente B');
+
+          insert into public.sales(id,user_id,customer_id,description,sale_date,total_amount) values
+            ('a3000000-0000-4000-8000-000000000003','10000000-0000-4000-8000-000000000001','a1000000-0000-4000-8000-000000000001','Venda A',now(),100),
+            ('b4000000-0000-4000-8000-000000000004','20000000-0000-4000-8000-000000000002','b2000000-0000-4000-8000-000000000002','Venda B',now(),200);
+
+          insert into public.receivables(
+            id,user_id,sale_id,customer_id,receivable_type,payment_method,
+            amount_due,due_date,origin_description
+          ) values
+            ('a5000000-0000-4000-8000-000000000005','10000000-0000-4000-8000-000000000001','a3000000-0000-4000-8000-000000000003','a1000000-0000-4000-8000-000000000001','customer_credit','pix',100,current_date,'Fiado teste A'),
+            ('b6000000-0000-4000-8000-000000000006','20000000-0000-4000-8000-000000000002','b4000000-0000-4000-8000-000000000004','b2000000-0000-4000-8000-000000000002','customer_credit','pix',200,current_date,'Fiado teste B');
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-seed.sql"
+
+          cat > "$RUNNER_TEMP/copiloto-schema-assertions.sql" <<'SQL'
+          create function public.schema_test_assert(p_ok boolean,p_label text)
+          returns void
+          language plpgsql
+          as 'begin
+            if not coalesce(p_ok,false) then
+              raise exception ''Assertion failed: %'', p_label;
+            end if;
+          end';
+
+          create function public.schema_test_rejected(p_sql text,p_expected_state text)
+          returns void
+          language plpgsql
+          as 'begin
+            begin
+              execute p_sql;
+              raise exception ''Statement unexpectedly succeeded'';
+            exception when others then
+              if SQLSTATE = p_expected_state then
+                return;
+              end if;
+              raise;
+            end;
+          end';
+
+          select public.schema_test_assert(
+            (select count(*)=0
+             from pg_class c
+             join pg_namespace n on n.oid=c.relnamespace
+             where n.nspname='public' and c.relkind='r' and not c.relrowsecurity),
+            'Every public table must have RLS enabled'
+          );
+
+          select public.schema_test_assert(
+            (select count(*)=1
+             from public.customers c
+             join public.receivables r on r.customer_id=c.id and r.user_id=c.user_id
+             where c.user_id='10000000-0000-4000-8000-000000000001'),
+            'Seed relation integrity'
+          );
+
+          -- A normal authenticated session sees only its own rows and views.
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+
+          select public.schema_test_assert((select count(*)=1 from public.customers),'RLS customer isolation');
+          select public.schema_test_assert((select count(*)=1 from public.receivables),'RLS receivable isolation');
+          select public.schema_test_assert((select count(*)=1 from public.per_user_settings),'RLS settings isolation');
+          select public.schema_test_assert((select count(*)=1 from public.receivable_balances),'security_invoker receivable view');
+          select public.schema_test_assert((select exposure=100 from public.fiado_global_exposure),'RLS fiado exposure');
+
+          select public.schema_test_rejected(
+            'insert into public.customers(user_id,name) values (''20000000-0000-4000-8000-000000000002'',''Tentativa indevida'')',
+            '42501'
+          );
+          reset role;
+
+          -- Repeat the tenant isolation proof as the second authenticated identity.
+          set role authenticated;
+          select set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',false);
+
+          select public.schema_test_assert((select count(*)=1 from public.customers),'second tenant sees only its customer');
+          select public.schema_test_assert((select count(*)=1 from public.receivables),'second tenant sees only its receivable');
+          select public.schema_test_assert((select count(*)=1 from public.per_user_settings),'second tenant sees only its settings');
+          select public.schema_test_assert((select count(*)=1 from public.receivable_balances),'second tenant sees only its balance view');
+          select public.schema_test_assert((select exposure=200 from public.fiado_global_exposure),'second tenant sees only its fiado exposure');
+
+          select public.schema_test_rejected(
+            'insert into public.customers(user_id,name) values (''10000000-0000-4000-8000-000000000001'',''Tentativa indevida B'')',
+            '42501'
+          );
+          reset role;
+
+          -- service_role may see both tenants; the app role may not.
+          set role service_role;
+          select public.schema_test_assert((select count(*)=2 from public.customers),'service_role bypass and grants');
+          select public.schema_test_assert(
+            has_table_privilege('service_role','public.receivable_balances','SELECT')
+            and not has_table_privilege('service_role','public.receivable_balances','INSERT')
+            and not has_table_privilege('service_role','public.receivable_balances','UPDATE')
+            and not has_table_privilege('service_role','public.receivable_balances','DELETE')
+            and has_table_privilege('service_role','public.fiado_global_exposure','SELECT')
+            and not has_table_privilege('service_role','public.fiado_global_exposure','INSERT')
+            and not has_table_privilege('service_role','public.fiado_global_exposure','UPDATE')
+            and not has_table_privilege('service_role','public.fiado_global_exposure','DELETE')
+            and has_table_privilege('service_role','public.fiado_customer_exposure','SELECT')
+            and not has_table_privilege('service_role','public.fiado_customer_exposure','INSERT')
+            and not has_table_privilege('service_role','public.fiado_customer_exposure','UPDATE')
+            and not has_table_privilege('service_role','public.fiado_customer_exposure','DELETE'),
+            'service_role financial exposure views are read-only'
+          );
+          reset role;
+
+
+          -- Customer mismatch is rejected even when the composite FK would skip NULLs.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c7000000-0000-4000-8000-000000000007'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',''b2000000-0000-4000-8000-000000000002'',''customer_credit'',''pix'',50,current_date,''Customer does not match linked sale'')',
+            '23514'
+          );
+
+          -- A sale owned by another account is rejected as a missing tenant-scoped link.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''ca000000-0000-4000-8000-00000000000a'',''20000000-0000-4000-8000-000000000002'',''a3000000-0000-4000-8000-000000000003'',''b2000000-0000-4000-8000-000000000002'',''customer_credit'',''pix'',50,current_date,''Sale does not belong to this account'')',
+            '23503'
+          );
+
+          -- NULL customer cannot bypass equality with the linked sale.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,sale_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description) values (''c8000000-0000-4000-8000-000000000008'',''10000000-0000-4000-8000-000000000001'',''a3000000-0000-4000-8000-000000000003'',null,''other'',''pix'',50,current_date,''Nullable sale customer bypass must fail'')',
+            '23514'
+          );
+
+          -- NULL customer cannot bypass equality with the replaced receivable.
+          select public.schema_test_rejected(
+            'insert into public.receivables(id,user_id,customer_id,receivable_type,payment_method,amount_due,due_date,origin_description,replaces_receivable_id) values (''c9000000-0000-4000-8000-000000000009'',''10000000-0000-4000-8000-000000000001'',null,''other'',''pix'',50,current_date,''Nullable replacement customer bypass must fail'',''a5000000-0000-4000-8000-000000000005'')',
+            '23514'
+          );
+
+          drop function public.schema_test_rejected(text,text);
+          drop function public.schema_test_assert(boolean,text);
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-schema-assertions.sql"
+
+          # Execute the actual service-role RPCs, including idempotent retries and limit enforcement.
+          cat > "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql" <<'SQL'
+          create function public.schema_test_assert(p_ok boolean,p_label text)
+          returns void
+          language plpgsql
+          as 'begin
+            if not coalesce(p_ok,false) then
+              raise exception ''Assertion failed: %'',p_label;
+            end if;
+          end';
+          begin;
+          set local role service_role;
+          do $rpc$
+          declare
+            v_user uuid := '10000000-0000-4000-8000-000000000001';
+            v_customer jsonb;
+            v_sale jsonb;
+            v_sale_retry jsonb;
+            v_payment jsonb;
+            v_customer_id uuid;
+            v_receivable_id uuid;
+            v_received_at timestamptz := '2026-12-13 12:00:00+00';
+            v_error_seen boolean;
           begin
-            if to_regprocedure('public.is_active_auth_user()') is not null then
-              raise exception 'public active Auth helper still exists';
+            update public.per_user_settings
+              set fiado_global_limit=300,
+                  fiado_alert_threshold_percent=80,
+                  fiado_limit_policy='require_confirmation'
+              where user_id=v_user;
+
+            v_customer := public.finance_create_customer(
+              v_user,'Cliente RPC Homologação',null,null,200,80
+            );
+            v_customer_id := (v_customer->>'id')::uuid;
+
+            v_sale := public.finance_create_fiado_sale(
+              v_user,v_customer_id,'Venda RPC 100',100,current_date+7,'pix',
+              'rpc-sale-key-0001',null
+            );
+            v_receivable_id := (v_sale->>'receivable_id')::uuid;
+            perform public.schema_test_assert(
+              (v_sale->>'open_balance')::numeric=100,
+              'RPC fiado sale creates receivable'
+            );
+
+            v_sale_retry := public.finance_create_fiado_sale(
+              v_user,v_customer_id,'Venda RPC 100',100,current_date+7,'pix',
+              'rpc-sale-key-0001',null
+            );
+            perform public.schema_test_assert(
+              (v_sale_retry->>'idempotent')::boolean=true
+              and (v_sale_retry->>'sale_id')=(v_sale->>'sale_id'),
+              'fiado idempotent replay returns original sale'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_create_fiado_sale(
+                v_user,v_customer_id,'Venda RPC 100',100,current_date+8,'pix',
+                'rpc-sale-key-0001',null
+              );
+            exception when unique_violation then v_error_seen := true;
+            end;
+            perform public.schema_test_assert(v_error_seen,'same sale key cannot change due date');
+
+            v_payment := public.finance_confirm_receivable_payment(
+              v_user,v_receivable_id,40,0,v_received_at,'pix',
+              'rpc-payment-key-01',null
+            );
+            perform public.schema_test_assert(
+              (v_payment->>'open_balance')::numeric=60
+              and v_payment->>'balance_status'='partially_paid',
+              'first partial payment leaves correct open balance'
+            );
+
+            v_payment := public.finance_confirm_receivable_payment(
+              v_user,v_receivable_id,60,0,v_received_at,'dinheiro',
+              'rpc-payment-key-02','segunda parcela'
+            );
+            perform public.schema_test_assert(
+              (v_payment->>'open_balance')::numeric=0
+              and v_payment->>'balance_status'='settled',
+              'second partial payment settles receivable'
+            );
+
+            v_payment := public.finance_confirm_receivable_payment(
+              v_user,v_receivable_id,60,0,v_received_at,'dinheiro',
+              'rpc-payment-key-02','segunda parcela'
+            );
+            perform public.schema_test_assert(
+              (v_payment->>'idempotent')::boolean=true,
+              'payment idempotent replay returns original payment'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_confirm_receivable_payment(
+                v_user,v_receivable_id,60,0,v_received_at,'pix',
+                'rpc-payment-key-02','segunda parcela'
+              );
+            exception when unique_violation then v_error_seen := true;
+            end;
+            perform public.schema_test_assert(v_error_seen,'same payment key cannot change method');
+
+            v_error_seen := false;
+            begin
+              perform public.finance_create_fiado_sale(
+                v_user,v_customer_id,'Venda acima do limite',201,current_date+7,'pix',
+                'rpc-sale-key-0002',null
+              );
+            exception when raise_exception then
+              if sqlerrm='FIADO_LIMIT_CONFIRMATION_REQUIRED' then v_error_seen := true; else raise; end if;
+            end;
+            perform public.schema_test_assert(v_error_seen,'fiado limit requires explicit authorization');
+
+            v_sale := public.finance_create_fiado_sale(
+              v_user,v_customer_id,'Venda com exceção',201,current_date+7,'pix',
+              'rpc-sale-key-0003','Autorizado no teste com justificativa'
+            );
+            perform public.schema_test_assert(
+              (v_sale->>'limit_exceeded')::boolean=true,
+              'authorized exception records limit breach'
+            );
+          end
+          $rpc$;
+          reset role;
+          rollback;
+          drop function public.schema_test_assert(boolean,text);
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-finance-rpc-tests.sql"
+
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \$\$ begin
+              if to_regclass('public.card_machine_contract_rates') is null
+                 or to_regclass('public.card_statement_imports') is null
+                 or to_regclass('public.card_statement_operations') is null
+                 or to_regclass('public.card_machine_contract_rates_version_uidx') is null then
+                raise exception 'operation-level card fee audit schema or contract version index missing';
+              end if;
+              if not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='card_machine_contract_rates' and policyname='card_machine_contract_rates_deny_clients')
+                 or not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='card_statement_imports' and policyname='card_statement_imports_deny_clients')
+                 or not exists (select 1 from pg_policies where schemaname='public'
+                and tablename='card_statement_operations' and policyname='card_statement_operations_deny_clients') then
+                raise exception 'card fee tables deny policies missing';
+              end if;
+              if has_table_privilege('anon','public.card_machine_contract_rates','SELECT')
+                 or has_table_privilege('authenticated','public.card_machine_contract_rates','SELECT')
+                 or has_table_privilege('anon','public.card_statement_imports','SELECT')
+                 or has_table_privilege('authenticated','public.card_statement_imports','SELECT')
+                 or has_table_privilege('anon','public.card_statement_operations','SELECT')
+                 or has_table_privilege('authenticated','public.card_statement_operations','SELECT') then
+                raise exception 'card fee audit tables exposed to client roles';
+              end if;
+              if not has_function_privilege('service_role',
+                   'public.finance_upsert_card_contract_rate(uuid,text,text,text,integer,numeric,numeric,date,date,text)','EXECUTE')
+                 or not has_function_privilege('service_role',
+                   'public.finance_import_card_statement(uuid,text,text,jsonb)','EXECUTE')
+                 or has_function_privilege('authenticated',
+                   'public.finance_upsert_card_contract_rate(uuid,text,text,text,integer,numeric,numeric,date,date,text)','EXECUTE')
+                 or has_function_privilege('authenticated',
+                   'public.finance_import_card_statement(uuid,text,text,jsonb)','EXECUTE')
+                 or has_function_privilege('anon',
+                   'public.finance_import_card_statement(uuid,text,text,jsonb)','EXECUTE') then
+                raise exception 'card fee audit RPC grants incorrect';
+              end if;
+            end \$\$;"
+
+          cat > "$RUNNER_TEMP/copiloto-card-fee-tests.sql" <<'SQL'
+          begin;
+          set local role service_role;
+          do $card$
+          declare
+            v_user uuid := '10000000-0000-4000-8000-000000000001';
+            v_operations jsonb;
+            v_result jsonb;
+            v_count integer;
+          begin
+            perform public.finance_upsert_card_contract_rate(
+              v_user,'stone','Stone','debito',1,1.39,0,
+              '2026-01-01',null,'Contrato conferido no teste automatizado'
+            );
+            -- Forged client percentage values prove that the database calculates
+            -- the effective rate again from the actually withheld operation fee.
+            v_operations := jsonb_build_array(
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-001',
+                'paymentMethod','debito','installmentCount',1,'grossAmount',100,'feeAmount',2.39,'netAmount',97.61,
+                'effectiveRatePercent',99,'fingerprint',repeat('a',64)),
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-002',
+                'paymentMethod','debito','installmentCount',1,'grossAmount',200,'feeAmount',2.78,'netAmount',197.22,
+                'effectiveRatePercent',88,'fingerprint',repeat('b',64)),
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Stone','externalReference','NSU-003',
+                'paymentMethod','credito_vista','installmentCount',1,'grossAmount',200,'feeAmount',6.18,'netAmount',193.82,
+                'effectiveRatePercent',77,'fingerprint',repeat('c',64)),
+              jsonb_build_object('transactionDate','2026-12-14','machineName','Getnet','externalReference','NSU-004',
+                'paymentMethod','credito_vista','installmentCount',1,'grossAmount',100,'feeAmount',3.09,'netAmount',96.91,
+                'effectiveRatePercent',0,'fingerprint',repeat('d',64))
+            );
+            v_result := public.finance_import_card_statement(v_user,repeat('f',64),'operacoes.csv',v_operations);
+            if (v_result->>'rows_received')::integer<>4 or (v_result->>'rows_inserted')::integer<>4
+               or (v_result->>'duplicates_count')::integer<>0 then
+              raise exception 'card statement import did not insert all operations';
             end if;
-            if to_regprocedure('private.is_active_auth_user()') is null then
-              raise exception 'private active Auth helper is missing';
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='overcharged'
+                and external_reference='NSU-001' and fee_difference=1.00
+                and expected_fee_amount=1.39 and effective_rate_percent=2.390000
+                and contract_rate_id is not null;
+            if v_count<>1 then raise exception 'operation-level overcharge comparison failed'; end if;
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='within_contract'
+                and external_reference='NSU-002' and fee_difference=0
+                and effective_rate_percent=1.390000;
+            if v_count<>1 then raise exception 'operation within contractual rate was flagged incorrectly'; end if;
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='contract_missing'
+                and external_reference='NSU-004' and contract_rate_id is null;
+            if v_count<>1 then raise exception 'missing contract was not excluded from overcharge total'; end if;
+            -- Adding a contract after the statement import must refresh historical operations.
+            perform public.finance_upsert_card_contract_rate(
+              v_user,'stone','Stone','credito_vista',1,2.00,0,
+              '2026-01-01',null,'Contrato incluído após importar o extrato'
+            );
+            select count(*) into v_count from public.card_statement_operations
+              where user_id=v_user and comparison_status='overcharged'
+                and external_reference='NSU-003' and fee_difference=2.18
+                and contracted_rate_percent=2.00;
+            if v_count<>1 then raise exception 'adding a contract did not re-evaluate historic card operation'; end if;
+            v_result := public.finance_import_card_statement(v_user,repeat('f',64),'operacoes.csv',v_operations);
+            if (v_result->>'rows_inserted')::integer<>0 or (v_result->>'duplicates_count')::integer<>4
+               or (v_result->>'idempotent')::boolean is distinct from true then
+              raise exception 'card statement import is not idempotent';
             end if;
-            if has_function_privilege('anon','private.is_active_auth_user()','EXECUTE') then
-              raise exception 'anon can execute private active Auth helper';
+            select count(*) into v_count from public.card_statement_operations where user_id=v_user;
+            if v_count<>4 then raise exception 'card statement replay created duplicate operations'; end if;
+          end
+          $card$;
+          rollback;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-card-fee-tests.sql"
+
+          # Exercise the live bank-statement RPCs against the disposable PostgreSQL database.
+          # All writes are enclosed in a transaction and rolled back after the assertions.
+          cat > "$RUNNER_TEMP/copiloto-bank-reconciliation-tests.sql" <<'SQL'
+          begin;
+          set local role service_role;
+          do $bank$
+          declare
+            v_user uuid := '10000000-0000-4000-8000-000000000001';
+            v_import jsonb;
+            v_replay jsonb;
+            v_line_id uuid;
+            v_debit_id uuid;
+            v_mismatch_id uuid;
+            v_reconciliation jsonb;
+            v_replay_reconciliation jsonb;
+            v_error_seen boolean;
+            v_count integer;
+          begin
+            -- Insert one receivable on the seeded account with a known open balance.
+            select id into strict v_line_id
+            from public.receivables
+            where id='a5000000-0000-4000-8000-000000000005'
+              and user_id=v_user;
+
+            v_import := public.finance_import_bank_statement(
+              v_user,
+              repeat('a',64),
+              'csv',
+              'extrato-bank-e2e-rollback.csv',
+              jsonb_build_array(
+                jsonb_build_object(
+                  'transactionDate','2026-12-18',
+                  'amount',100,
+                  'direction','credit',
+                  'description','Crédito de recebível — teste transacional',
+                  'externalReference','BANK-E2E-CREDIT-001',
+                  'fingerprint',repeat('1',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18',
+                  'amount',5,
+                  'direction','debit',
+                  'description','Despesa — teste transacional',
+                  'externalReference','BANK-E2E-DEBIT-001',
+                  'fingerprint',repeat('2',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18',
+                  'amount',90,
+                  'direction','credit',
+                  'description','Crédito divergente — teste transacional',
+                  'externalReference','BANK-E2E-MISMATCH-001',
+                  'fingerprint',repeat('3',64)
+                )
+              )
+            );
+            if (v_import->>'rows_received')::integer<>3
+               or (v_import->>'rows_inserted')::integer<>3
+               or (v_import->>'duplicates_count')::integer<>0 then
+              raise exception 'BANK_IMPORT_FIRST_PASS_FAILED: %',v_import;
             end if;
-            if not has_function_privilege('authenticated','private.is_active_auth_user()','EXECUTE') then
-              raise exception 'authenticated cannot execute private active Auth helper';
+
+            -- Reimporting the same file must be idempotent and preserve rows.
+            v_replay := public.finance_import_bank_statement(
+              v_user,
+              repeat('a',64),
+              'csv',
+              'extrato-bank-e2e-rollback.csv',
+              jsonb_build_array(
+                jsonb_build_object(
+                  'transactionDate','2026-12-18','amount',100,'direction','credit',
+                  'description','Crédito de recebível — teste transacional',
+                  'externalReference','BANK-E2E-CREDIT-001','fingerprint',repeat('1',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18','amount',5,'direction','debit',
+                  'description','Despesa — teste transacional',
+                  'externalReference','BANK-E2E-DEBIT-001','fingerprint',repeat('2',64)
+                ),
+                jsonb_build_object(
+                  'transactionDate','2026-12-18','amount',90,'direction','credit',
+                  'description','Crédito divergente — teste transacional',
+                  'externalReference','BANK-E2E-MISMATCH-001','fingerprint',repeat('3',64)
+                )
+              )
+            );
+            if (v_replay->>'rows_inserted')::integer<>0
+               or (v_replay->>'duplicates_count')::integer<>3
+               or (v_replay->>'idempotent')::boolean is distinct from true then
+              raise exception 'BANK_IMPORT_REPLAY_NOT_IDEMPOTENT: %',v_replay;
             end if;
-            if (select count(*) from pg_policies
-                where schemaname='storage' and tablename='objects'
-                  and policyname in ('copiloto_evidence_read_own','copiloto_evidence_insert_own','copiloto_evidence_delete_own')
-                  and (coalesce(qual,'') || coalesce(with_check,'')) like '%private.is_active_auth_user%') <> 3 then
-              raise exception 'private Storage helper policies are incomplete';
+
+            select id into strict v_line_id
+            from public.bank_statement_lines
+            where user_id=v_user and external_reference='BANK-E2E-CREDIT-001';
+
+            select id into strict v_debit_id
+            from public.bank_statement_lines
+            where user_id=v_user and external_reference='BANK-E2E-DEBIT-001';
+
+            select id into strict v_mismatch_id
+            from public.bank_statement_lines
+            where user_id=v_user and external_reference='BANK-E2E-MISMATCH-001';
+
+            -- Credit line, gross=100, fee=0, net=100: one confirmed payment.
+            v_reconciliation := public.finance_reconcile_bank_statement_line(
+              v_user,v_line_id,'receivable',
+              'a5000000-0000-4000-8000-000000000005',
+              100,0
+            );
+            if (v_reconciliation->>'idempotent')::boolean is distinct from false then
+              raise exception 'BANK_RECONCILIATION_FIRST_PASS_FAILED: %',v_reconciliation;
+            end if;
+
+            -- Replaying the same reconciliation must return the existing payment.
+            v_replay_reconciliation := public.finance_reconcile_bank_statement_line(
+              v_user,v_line_id,'receivable',
+              'a5000000-0000-4000-8000-000000000005',
+              100,0
+            );
+            if (v_replay_reconciliation->>'idempotent')::boolean is distinct from true
+               or v_replay_reconciliation->>'payment_id' is distinct from v_reconciliation->>'payment_id' then
+              raise exception 'BANK_RECONCILIATION_REPLAY_FAILED: %',v_replay_reconciliation;
+            end if;
+
+            select count(*) into v_count
+            from public.bank_statement_lines
+            where id=v_line_id and user_id=v_user
+              and status='matched' and matched_entity_type='receivable'
+              and matched_entity_id='a5000000-0000-4000-8000-000000000005'
+              and matched_gross_amount=100 and matched_fee_withheld=0;
+            if v_count<>1 then raise exception 'BANK_CREDIT_LINE_NOT_MATCHED'; end if;
+
+            select count(*) into v_count
+            from public.receivable_payments
+            where user_id=v_user
+              and receivable_id='a5000000-0000-4000-8000-000000000005'
+              and status='confirmed' and gross_amount_received=100
+              and fee_withheld=0 and net_amount_received=100;
+            if v_count<>1 then raise exception 'BANK_RECONCILIATION_PAYMENT_NOT_CREATED_ONCE'; end if;
+
+            select count(*) into v_count
+            from public.receivable_balances
+            where user_id=v_user
+              and receivable_id='a5000000-0000-4000-8000-000000000005'
+              and open_balance=0;
+            if v_count<>1 then raise exception 'BANK_RECONCILIATION_RECEIVABLE_NOT_SETTLED'; end if;
+
+            -- A bank debit cannot be reconciled against a receivable.
+            v_error_seen:=false;
+            begin
+              perform public.finance_reconcile_bank_statement_line(
+                v_user,v_debit_id,'receivable',
+                'a5000000-0000-4000-8000-000000000005',
+                null,0
+              );
+            exception when others then
+              if sqlerrm='BANK_STATEMENT_DIRECTION_MISMATCH' then
+                v_error_seen:=true;
+              else
+                raise;
+              end if;
+            end;
+            if not v_error_seen then raise exception 'BANK_DEBIT_DIRECTION_GUARD_NOT_ENFORCED'; end if;
+
+            select count(*) into v_count from public.bank_statement_lines
+            where id=v_debit_id and user_id=v_user and status='pending';
+            if v_count<>1 then raise exception 'BANK_DEBIT_CHANGED_AFTER_REJECTED_MATCH'; end if;
+
+            -- A net value mismatch must be rejected without mutating the line.
+            v_error_seen:=false;
+            begin
+              perform public.finance_reconcile_bank_statement_line(
+                v_user,v_mismatch_id,'receivable',
+                'a5000000-0000-4000-8000-000000000005',
+                100,0
+              );
+            exception when others then
+              if sqlerrm='BANK_STATEMENT_NET_AMOUNT_MISMATCH' then
+                v_error_seen:=true;
+              else
+                raise;
+              end if;
+            end;
+            if not v_error_seen then raise exception 'BANK_NET_AMOUNT_MISMATCH_GUARD_NOT_ENFORCED'; end if;
+
+            select count(*) into v_count from public.bank_statement_lines
+            where id=v_mismatch_id and user_id=v_user and status='pending';
+            if v_count<>1 then raise exception 'BANK_MISMATCH_LINE_CHANGED_AFTER_REJECTED_MATCH'; end if;
+
+            raise notice 'BANK_RPC_TRANSACTIONAL_E2E_PASSED: import=3, replay_duplicates=3, credit_reconciled_once, replay_idempotent, receivable_settled, debit_guard=blocked, net_mismatch_guard=blocked';
+          end
+          $bank$;
+          rollback;
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-bank-reconciliation-tests.sql"
+
+          # A still-valid Access JWT must lose access to private evidence immediately after Auth deletion.
+          cat > "$RUNNER_TEMP/copiloto-private-evidence-tests.sql" <<'SQL'
+          insert into storage.buckets (id, name, "public")
+          values ('copiloto-evidencias', 'copiloto-evidencias', false)
+          on conflict (id) do update set "public" = false;
+
+          insert into storage.objects (bucket_id, name)
+          values (
+            'copiloto-evidencias',
+            '10000000-0000-4000-8000-000000000001/proof.pdf'
+          );
+          SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-private-evidence-tests.sql"
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261218214729_require_active_auth_user_for_private_evidence_storage.sql
+
+          cat > "$RUNNER_TEMP/copiloto-private-evidence-rls-tests.sql" <<'SQL'
+          -- User exists: the token can read its own private file.
+          set role authenticated;
+          set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+          do $evidence$
+          begin
+            if (select count(*) from storage.objects
+                where bucket_id='copiloto-evidencias') <> 1 then
+              raise exception 'active Auth user could not read its own private evidence';
             end if;
           end;
-          $check$;
+          $evidence$;
+          reset role;
+
+          -- Simulate Auth deletion; the JWT claim remains unchanged and unexpired.
+          delete from auth.users
+          where id='10000000-0000-4000-8000-000000000001';
+
+          set role authenticated;
+          set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+          do $evidence$
+          declare
+            v_insert_blocked boolean := false;
+          begin
+            if (select count(*) from storage.objects
+                where bucket_id='copiloto-evidencias') <> 0 then
+              raise exception 'deleted Auth user can still read private evidence with an old JWT';
+            end if;
+
+            begin
+              insert into storage.objects (bucket_id, name)
+              values (
+                'copiloto-evidencias',
+                '10000000-0000-4000-8000-000000000001/late-upload.pdf'
+              );
+            exception when insufficient_privilege then
+              v_insert_blocked := true;
+            end;
+
+            if not v_insert_blocked then
+              raise exception 'deleted Auth user can still upload private evidence with an old JWT';
+            end if;
+          end;
+          $evidence$;
+          reset role;
+
+          do $evidence$
+          begin
+            if has_function_privilege('anon','public.is_active_auth_user()','EXECUTE') then
+              raise exception 'anon unexpectedly can execute active Auth-user helper';
+            end if;
+            if not has_function_privilege('authenticated','public.is_active_auth_user()','EXECUTE') then
+              raise exception 'authenticated cannot execute active Auth-user helper';
+            end if;
+          end;
+          $evidence$;
           SQL
+
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < "$RUNNER_TEMP/copiloto-private-evidence-rls-tests.sql"
+
+          echo "Private evidence RLS migration passed PostgreSQL 17: active token can access own file; deleted Auth user with same JWT is denied read and upload."
+
+          # The public helper is not a public API. Keep it in the private schema
+          # while preserving the three Storage RLS checks for active Auth users.
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261220150000_move_active_auth_check_to_private_schema.sql
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 -c "do \\$check\\$ begin
+              if to_regprocedure('public.is_active_auth_user()') is not null then
+                raise exception 'public active Auth helper still exists';
+              end if;
+              if to_regprocedure('private.is_active_auth_user()') is null then
+                raise exception 'private active Auth helper is missing';
+              end if;
+              if has_function_privilege('anon','private.is_active_auth_user()','EXECUTE') then
+                raise exception 'anon can execute private active Auth helper';
+              end if;
+              if not has_function_privilege('authenticated','private.is_active_auth_user()','EXECUTE') then
+                raise exception 'authenticated cannot execute private active Auth helper';
+              end if;
+              if (select count(*) from pg_policies
+                  where schemaname='storage' and tablename='objects'
+                    and policyname in ('copiloto_evidence_read_own','copiloto_evidence_insert_own','copiloto_evidence_delete_own')
+                    and (coalesce(qual,'') || coalesce(with_check,'')) like '%private.is_active_auth_user%') <> 3 then
+                raise exception 'private Storage helper policies are incomplete';
+              end if;
+            end; \\$check\\$"
 
           echo "Private Auth helper migration passed PostgreSQL 17: no public RPC, anon denied, authenticated RLS helper retained."
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
