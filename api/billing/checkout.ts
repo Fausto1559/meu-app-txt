@@ -99,7 +99,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const { supabase, user } = context;
     const { getCurrentInitialLegalAcceptance } = await import('../_lib/initialLegalAcceptance.js');
     const initialLegalAcceptance = await getCurrentInitialLegalAcceptance(supabase, user.id);
-    if (!initialLegalAcceptance) {
+    if (!initialLegalAcceptance && body.action !== 'cancel_subscription') {
       return sendError(res, 428, 'Confirme os documentos legais antes de contratar ou administrar um plano.');
     }
     if (body.action === 'cancel_subscription') {
@@ -241,24 +241,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return sendError(res, 503, 'Não foi possível registrar sua aceitação. Nenhuma cobrança foi solicitada.');
     }
 
-    const signupDate = typeof user.created_at === 'string' && Number.isFinite(Date.parse(user.created_at))
-      ? new Date(user.created_at)
-      : new Date();
-    const trialStartedAt = signupDate.toISOString();
-    const trialEndsAt = new Date(signupDate.getTime() + 30 * 86400000).toISOString();
-
-    const { error: accountCreateError } = await supabase
-      .from('billing_accounts')
-      .upsert({
-        user_id: user.id,
-        trial_started_at: trialStartedAt,
-        trial_ends_at: trialEndsAt,
-      }, { onConflict: 'user_id', ignoreDuplicates: true });
-    if (accountCreateError) {
-      console.error('Falha ao inicializar conta de cobrança:', accountCreateError.message);
-      return sendError(res, 503, 'Não foi possível inicializar a conta de cobrança.');
-    }
-
+    // The acceptance RPC is the only place allowed to create a billing account.
     const { data: account, error: accountError } = await supabase
       .from('billing_accounts')
       .select('trial_ends_at, access_status, current_subscription_id')
