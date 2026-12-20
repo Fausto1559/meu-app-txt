@@ -6,6 +6,7 @@ import { parseCardStatementCsv } from '../utils/cardStatementParser';
 import { buildBankCardReconciliationSuggestions } from '../utils/bankCardReconciliation';
 import { getBusinessDateISO } from '../utils/businessDate';
 import { buildCashFlowProjection } from '../utils/cashFlowProjection';
+import { apiFetch } from '../utils/apiTransport';
 
 type AnyRow = Record<string, any>;
 type RadarSnapshot = {
@@ -105,7 +106,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
     if (sessionError || !data.session?.access_token || data.session.user.id !== userId) {
       throw new Error('Sessão inválida. Entre novamente para consultar o Radar financeiro.');
     }
-    const response = await fetch('/api/billing/status?resource=finance-radar', {
+    const response = await apiFetch('/api/billing/status?resource=finance-radar', {
       method,
       headers: {
         Authorization: 'Bearer ' + data.session.access_token,
@@ -172,7 +173,7 @@ export const FinancialRadarPanel: React.FC<{ userId: string }> = ({ userId }) =>
 
     try {
       const digest = await sha256(file);
-      const response = await fetch('/api/billing/status', {
+      const response = await apiFetch('/api/billing/status', {
         method: 'POST',
         headers: {
           Authorization: 'Bearer ' + sessionData.session.access_token,

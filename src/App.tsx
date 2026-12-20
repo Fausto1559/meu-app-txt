@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { SubscriptionReportDetails } from './components/ReportsSection';
 import { PRIVACY_VERSION, TERMS_VERSION, type LegalSupplierProfile } from './legal/contract';
+import { apiFetch } from './utils/apiTransport';
 
 const LazyFieldCardsGrid = React.lazy(() =>
   import('./components/FieldCardsGrid').then((module) => ({ default: module.FieldCardsGrid }))
@@ -397,7 +398,7 @@ export default function App() {
           throw new Error('Sessão ausente, alterada ou expirada.');
         }
 
-        const response = await fetch('/api/admin/me', {
+        const response = await apiFetch('/api/admin/me', {
           method: 'GET',
           headers: { Authorization: `Bearer ${session.access_token}` },
           cache: 'no-store',
@@ -477,7 +478,7 @@ export default function App() {
         const accessToken = data.session?.access_token;
         if (!accessToken) throw new Error('Sessão ausente');
 
-        const response = await fetch('/api/billing/status', {
+        const response = await apiFetch('/api/billing/status', {
           method: 'GET',
           headers: { Authorization: `Bearer ${accessToken}` },
           cache: 'no-store',
@@ -556,7 +557,7 @@ export default function App() {
         const { data } = await supabase.auth.getSession();
         const token = data.session?.access_token;
         if (!token) throw new Error('Sessão ausente');
-        const response = await fetch('/api/billing/status?resource=initial-legal-acceptance', {
+        const response = await apiFetch('/api/billing/status?resource=initial-legal-acceptance', {
           method: 'GET',
           headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
           cache: 'no-store',
@@ -616,7 +617,7 @@ export default function App() {
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error('Sua sessão expirou. Entre novamente.');
-      const response = await fetch('/api/billing/status?resource=initial-legal-acceptance', {
+      const response = await apiFetch('/api/billing/status?resource=initial-legal-acceptance', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ action: 'register_initial_legal_acceptance', acknowledged: true, termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION }),
@@ -821,7 +822,7 @@ export default function App() {
       if (sessionError || !accessToken || data.session?.user?.id !== authUserId) {
         throw new Error('Sessão ausente ou alterada. Entre novamente e tente de novo.');
       }
-      const response = await fetch('/api/billing/checkout', {
+      const response = await apiFetch('/api/billing/checkout', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -970,7 +971,7 @@ export default function App() {
       const { data, error: sessionError } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (sessionError || !token) throw new Error('Sua sessão expirou. Entre novamente.');
-      const response = await fetch('/api/billing/status', {
+      const response = await apiFetch('/api/billing/status', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ action: 'privacy_request_deletion', confirmation: 'EXCLUIR MINHA CONTA' }),

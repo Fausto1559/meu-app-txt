@@ -1,0 +1,27 @@
+import { describe, expect, it } from 'vitest';
+import { getWebhookEndpoint, resolveApiUrl } from './apiTransport';
+
+const edgeSettings = { backend: 'supabase-edge', supabaseUrl: 'https://eerqeimqzkgdpvutjfhm.supabase.co' };
+
+describe('API transport routing', () => {
+  it('preserves same-origin Vercel API paths by default', () => {
+    expect(resolveApiUrl('/api/billing/status?resource=finance-radar', { backend: 'vercel', supabaseUrl: edgeSettings.supabaseUrl })).toBe('/api/billing/status?resource=finance-radar');
+  });
+  it('maps API paths to the Supabase Edge gateway and preserves query parameters', () => {
+    expect(resolveApiUrl('/api/billing/status?resource=finance-radar', edgeSettings)).toBe('https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api/api/billing/status?resource=finance-radar');
+  });
+  it('does not rewrite static assets or non-API destinations', () => {
+    expect(resolveApiUrl('/assets/index.js', edgeSettings)).toBe('/assets/index.js');
+    expect(resolveApiUrl('https://accounts.google.com/oauth', edgeSettings)).toBe('https://accounts.google.com/oauth');
+  });
+  it('fails closed when Edge mode is enabled without a valid Supabase URL', () => {
+    expect(() => resolveApiUrl('/api/admin/me', { backend: 'supabase-edge', supabaseUrl: '' })).toThrow(/VITE_SUPABASE_URL/);
+    expect(() => resolveApiUrl('/api/admin/me', { backend: 'supabase-edge', supabaseUrl: 'http://eerqeimqzkgdpvutjfhm.supabase.co' })).toThrow(/HTTPS/);
+  });
+  it('keeps the existing Vercel webhook URL unless Edge mode is explicit', () => {
+    expect(getWebhookEndpoint('https://sandbox-hook.example.com', { backend: 'vercel', supabaseUrl: edgeSettings.supabaseUrl })).toBe('https://sandbox-hook.example.com/api/webhook');
+  });
+  it('pins external Asaas callbacks to the São Paulo Edge region', () => {
+    expect(getWebhookEndpoint('https://app.example.com', edgeSettings)).toBe('https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api/api/webhook?forceFunctionRegion=sa-east-1');
+  });
+});

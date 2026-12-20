@@ -1,3 +1,5 @@
+import { apiFetch } from './apiTransport';
+
 const PASSWORD_POLICY_ENDPOINT = '/api/webhooks';
 
 type PasswordPolicyResponse = {
@@ -15,7 +17,7 @@ export async function enforcePasswordPolicy(password: string): Promise<void> {
   let response: Response;
 
   try {
-    response = await fetch(PASSWORD_POLICY_ENDPOINT, {
+    response = await apiFetch(PASSWORD_POLICY_ENDPOINT, {
       method: 'POST',
       credentials: 'same-origin',
       cache: 'no-store',

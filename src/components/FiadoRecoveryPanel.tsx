@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { formatBRL, formatShortDateBR } from '../utils/financeUtils';
 import { getBusinessDateISO } from '../utils/businessDate';
 import { buildManualWhatsAppReminderUrl } from '../utils/fiadoReminder';
+import { apiFetch } from '../utils/apiTransport';
 
 type Customer = { id: string; name: string; phone: string | null; individual_credit_limit: number | null; alert_threshold_percent: number | null };
 type Receivable = {
@@ -52,7 +53,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
     if (sessionError || !data.session?.access_token || data.session.user.id !== userId) {
       throw new Error('Sessão inválida. Entre novamente para acessar o fiado.');
     }
-    const response = await fetch('/api/billing/status?resource=finance-recovery', {
+    const response = await apiFetch('/api/billing/status?resource=finance-recovery', {
       method,
       headers: {
         Authorization: 'Bearer ' + data.session.access_token,

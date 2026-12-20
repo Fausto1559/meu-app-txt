@@ -11,6 +11,7 @@ import {
 import { supabase } from '../supabaseClient';
 import type { ReportPeriod } from '../types/finance';
 import { PERIOD_LABELS, formatBRL } from '../utils/financeUtils';
+import { apiFetch } from '../utils/apiTransport';
 
 type PlanKey = 'essencial' | 'profissional' | 'pro';
 
@@ -227,7 +228,7 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
           period,
           referenceDate,
         });
-        const response = await fetch('/api/admin/saas-reports?' + params.toString(), {
+        const response = await apiFetch('/api/admin/saas-reports?' + params.toString(), {
           method: 'GET',
           headers: { Authorization: 'Bearer ' + data.session.access_token },
           cache: 'no-store',
@@ -271,7 +272,7 @@ export const AdministrativeReportsCenter: React.FC<AdministrativeReportsCenterPr
           limit: '50',
           offset: String(auditOffset),
         });
-        const response = await fetch('/api/admin/audit-logs?' + params.toString(), {
+        const response = await apiFetch('/api/admin/audit-logs?' + params.toString(), {
           method: 'GET',
           headers: { Authorization: 'Bearer ' + data.session.access_token },
           cache: 'no-store',

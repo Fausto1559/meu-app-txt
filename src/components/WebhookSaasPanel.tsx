@@ -12,6 +12,7 @@ import {
 import { FinancialRecord } from '../types/finance';
 import { formatBRL } from '../utils/financeUtils';
 import { supabase } from '../supabaseClient';
+import { apiFetch, getWebhookEndpoint } from '../utils/apiTransport';
 
 export type WebhookEventType = string;
 
@@ -95,7 +96,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       const token = data.session?.access_token;
       if (!token) return;
 
-      const response = await fetch('/api/admin/webhook-events', {
+      const response = await apiFetch('/api/admin/webhook-events', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
@@ -138,7 +139,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       if (sessionError || !token) {
         throw new Error('Sessão administrativa expirada. Entre novamente na homologação.');
       }
-      const response = await fetch('/api/admin/billing-reconciliation', {
+      const response = await apiFetch('/api/admin/billing-reconciliation', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
@@ -165,7 +166,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error('Sessão administrativa expirada. Entre novamente no Preview.');
-      const response = await fetch('/api/admin/asaas-readonly-audit', {
+      const response = await apiFetch('/api/admin/asaas-readonly-audit', {
         method: 'GET',
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
@@ -192,7 +193,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       const { data } = await supabase.auth.getSession();
       const token = data.session?.access_token;
       if (!token) throw new Error('Sessão administrativa expirada.');
-      const response = await fetch('/api/admin/billing-reconciliation', {
+      const response = await apiFetch('/api/admin/billing-reconciliation', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -219,7 +220,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
   }, [canManageEvents, canManageBilling]);
 
   const webhookUrl = typeof window !== 'undefined'
-    ? new URL('/api/webhook', window.location.origin).toString()
+    ? getWebhookEndpoint(window.location.origin)
     : '/api/webhook';
 
   const handleCopyUrl = () => {
@@ -237,7 +238,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       const token = data.session?.access_token;
       if (!token) throw new Error('Sessão administrativa expirada.');
 
-      const response = await fetch('/api/admin/billing-health?diagnostic=3', {
+      const response = await apiFetch('/api/admin/billing-health?diagnostic=3', {
         headers: { Authorization: `Bearer ${token}` },
         cache: 'no-store',
       });
@@ -292,7 +293,7 @@ export const WebhookSaasPanel: React.FC<WebhookSaasPanelProps> = ({
       const token = data.session?.access_token;
       if (!token) throw new Error('Sessão administrativa expirada.');
 
-      const response = await fetch('/api/admin/webhook-events', {
+      const response = await apiFetch('/api/admin/webhook-events', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
