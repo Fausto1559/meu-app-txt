@@ -42,7 +42,7 @@ describe('getAdminSupabase — seleção de chave vinculada ao projeto', () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacyServiceRoleKeyValue);
     vi.stubEnv('SUPABASE_SECRET_KEY', branchSecretKey);
 
-    const { getAdminSupabase } = await import('./adminSupabase');
+    const { getAdminSupabase } = await import('../../server/adminSupabase');
     const result = getAdminSupabase();
 
     expect(result).toEqual({ marker: 'admin-client' });
