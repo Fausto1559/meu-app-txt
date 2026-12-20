@@ -920,7 +920,7 @@ jobs:
           # The public helper is not a public API. Keep it in the private schema
           # while preserving the three Storage RLS checks for active Auth users.
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-            -v ON_ERROR_STOP=1 < supabase/migrations/20261220150000_move_active_auth_check_to_private_schema.sql
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261220170722_move_active_auth_check_to_private_schema.sql
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 <<'SQL'
           do $check$
