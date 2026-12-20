@@ -542,6 +542,10 @@ export default function App() {
     setLegalAcceptanceChecked(false);
     const verifyAcceptance = async () => {
       try {
+        if (hasPendingLgpdReviewRequest()) {
+          if (!cancelled) setLgpdAcceptedAt(null);
+          return;
+        }
         const { data } = await supabase.auth.getSession();
         const token = data.session?.access_token;
         if (!token) throw new Error('Sessão ausente');
