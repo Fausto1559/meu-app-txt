@@ -292,6 +292,19 @@ describe('App.tsx - 100% Cobertura Total', () => {
       'copiloto_lgpd_consent_v1:6f29f4b8-be6a-4740-b749-28febe528f31',
       'TEST_ENV_AUTO_CONSENT',
     );
+    const previousFetch = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url).includes('initial-legal-acceptance')) {
+        if (init?.method === 'POST') {
+          return { ok: true, json: async () => ({
+            ok: true, accepted: true,
+            acceptance: { acceptedAt: '2026-12-20T00:00:00.000Z', termsVersion: '2026-12-13', privacyVersion: '2026-12-13' },
+          }) };
+        }
+        return { ok: true, json: async () => ({ ok: true, accepted: false, acceptance: null }) };
+      }
+      return previousFetch(url, init);
+    }));
     act(() => {
       mockSetAuthSession('SIGNED_IN', {
         user: {
