@@ -1,7 +1,7 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-18",
+  "verifiedAgainstDatabaseOn": "2026-12-20",
   "note": "CI allowlist for isolated P127 homologation project only. Includes the account-deletion and privacy-request migrations applied to Supabase project eerqeimqzkgdpvutjfhm. Does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
@@ -230,29 +230,29 @@
       "filename": "20261218214729_require_active_auth_user_for_private_evidence_storage.sql"
     },
     {
-      "version": "20261220100000",
+      "version": "20261220122243",
       "name": "start_trial_after_initial_legal_acceptance",
-      "filename": "20261220100000_start_trial_after_initial_legal_acceptance.sql"
+      "filename": "20261220122243_start_trial_after_initial_legal_acceptance.sql"
     },
     {
-      "version": "20261220123000",
+      "version": "20261220131617",
       "name": "enforce_legal_entitlement_on_financial_snapshot_rpc",
-      "filename": "20261220123000_enforce_legal_entitlement_on_financial_snapshot_rpc.sql"
+      "filename": "20261220131617_enforce_legal_entitlement_on_financial_snapshot_rpc.sql"
     },
     {
-      "version": "20261220130000",
+      "version": "20261220131835",
       "name": "require_legal_acceptance_for_owner_financial_access",
-      "filename": "20261220130000_require_legal_acceptance_for_owner_financial_access.sql"
+      "filename": "20261220131835_require_legal_acceptance_for_owner_financial_access.sql"
     },
     {
-      "version": "20261220140000",
+      "version": "20261220132313",
       "name": "require_legal_acceptance_for_financial_reads",
-      "filename": "20261220140000_require_legal_acceptance_for_financial_reads.sql"
+      "filename": "20261220132313_require_legal_acceptance_for_financial_reads.sql"
     },
     {
-      "version": "20261220150000",
+      "version": "20261220170722",
       "name": "move_active_auth_check_to_private_schema",
-      "filename": "20261220150000_move_active_auth_check_to_private_schema.sql"
+      "filename": "20261220170722_move_active_auth_check_to_private_schema.sql"
     }
   ]
 }
