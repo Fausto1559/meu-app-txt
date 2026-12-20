@@ -6,6 +6,7 @@ import { getFirstChargeDate } from '../_lib/billingDate.js';
 import { handleFinanceRecoveryAction, handleFinanceRecoveryRead } from '../_lib/financeRecovery.js';
 import { handleFinancialRadarAction, handleFinancialRadarRead } from '../_lib/financialRadar.js';
 import { collectUserEvidenceStoragePaths, removeUserEvidenceStoragePaths } from '../_lib/privacyStorage.js';
+import { getCurrentInitialLegalAcceptance } from '../_lib/initialLegalAcceptance.js';
 
 function jsonError(res: VercelResponse, status: number, error: string) {
   return res.status(status).json({ ok: false, error });
