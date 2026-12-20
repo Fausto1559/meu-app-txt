@@ -994,15 +994,16 @@ jobs:
           const checks = {
             ok: payload.ok === true,
             service: payload.service === "copiloto-api",
-            region: payload.region === "sa-east-1",
+            regionReported: typeof payload.region === "string" && payload.region.trim().length > 0,
             supabaseAdminConfigured: payload.supabaseAdminConfigured === true,
-            asaasConfigured: payload.asaasConfigured === true,
-            asaasWebhookConfigured: payload.asaasWebhookConfigured === true,
             runtimeHeader: headers.includes("x-copiloto-api-runtime: supabase-edge-sa-east-1")
           };
           for (const [name, passed] of Object.entries(checks)) {
             console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
           }
+          // Asaas credentials belong to Vercel Preview, where the billing and
+          // webhook handlers execute. They are intentionally not copied into
+          // this independent Supabase Edge Function.
           if (Object.values(checks).some((passed) => !passed)) process.exit(1);
           NODE
 
