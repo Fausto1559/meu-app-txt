@@ -1,0 +1,24 @@
+# Copiloto Financeiro — static hosting only.
+# All business APIs are proxied to the Supabase Edge Function in sa-east-1.
+# Never add paid add-ons, credit-card billing, or automatic spend controls here.
+
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Preserve the existing /api/* contract while keeping financial processing
+# inside the São Paulo Supabase project. The gateway path maps /api/x -> /api/x.
+[[redirects]]
+  from = "/api/*"
+  to = "https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api/api/:splat"
+  status = 200
+  force = true
+
+# SPA fallback must remain after the API proxy.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
