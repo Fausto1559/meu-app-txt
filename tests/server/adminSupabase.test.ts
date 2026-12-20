@@ -54,7 +54,7 @@ describe('getAdminSupabase — seleção de chave vinculada ao projeto', () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacyKey);
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
 
-    const { getAdminSupabase } = await import('./adminSupabase');
+    const { getAdminSupabase } = await import('../../server/adminSupabase');
     getAdminSupabase();
 
     expect(mockCreateClient).toHaveBeenCalledWith(projectUrl, legacyKey, expect.any(Object));
@@ -64,14 +64,14 @@ describe('getAdminSupabase — seleção de chave vinculada ao projeto', () => {
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', legacyServiceRoleKey('genbxhvhmrgyflptnrpi'));
     vi.stubEnv('SUPABASE_SECRET_KEY', '');
 
-    const { getAdminSupabase } = await import('./adminSupabase');
+    const { getAdminSupabase } = await import('../../server/adminSupabase');
 
     expect(() => getAdminSupabase()).toThrow(/não corresponde ao projeto configurado/i);
     expect(mockCreateClient).not.toHaveBeenCalled();
   });
 
   it('falha de forma explícita quando ambas as chaves estão ausentes', async () => {
-    const { getAdminSupabase } = await import('./adminSupabase');
+    const { getAdminSupabase } = await import('../../server/adminSupabase');
 
     expect(() => getAdminSupabase()).toThrow(/configuração administrativa.*ausente/i);
     expect(mockCreateClient).not.toHaveBeenCalled();
