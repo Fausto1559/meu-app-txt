@@ -922,7 +922,6 @@ jobs:
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 < supabase/migrations/20261220150000_move_active_auth_check_to_private_schema.sql
           docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
-          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
             -v ON_ERROR_STOP=1 <<'SQL'
           do $check$
           begin
