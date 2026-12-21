@@ -42,6 +42,8 @@ assert.equal(new Set(rawRefs).size, 1, 'All API handlers must use one immutable 
 assert.equal(rawRefs[0], 'c2a07593291659acad7a678c1aab0737193e86b8',
   'Handler source changed; update the gateway only after reviewing the API diff.');
 assert.ok(entry.includes('Deno.env.get("ASAAS_API_KEY")'), 'Asaas API key must be read from Edge secrets.');
+assert.ok(entry.includes('Deno.env.get("ASAAS_ENVIRONMENT") === "sandbox" ? "sandbox" : ""'), 'Homologation Edge must be hard-pinned to Asaas Sandbox.');
+assert.ok(entry.includes('processEnv.ASAAS_WEBHOOK_TOKEN.length >= 32'), 'Webhook health flag must require a token of at least 32 characters.');
 assert.ok(entry.includes('Deno.env.get("ASAAS_WEBHOOK_TOKEN")'), 'Asaas webhook token must be read from Edge secrets.');
 assert.ok(!entry.includes('const ASAAS_API_KEY ='), 'Asaas API key must not be hardcoded.');
 assert.ok(!entry.includes('const ASAAS_WEBHOOK_TOKEN ='), 'Asaas webhook token must not be hardcoded.');

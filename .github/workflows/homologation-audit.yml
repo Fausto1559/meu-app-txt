@@ -1006,9 +1006,10 @@ jobs:
           for (const [name, passed] of Object.entries(checks)) {
             console.log(`${passed ? "PASS" : "FAIL"} ${name}`);
           }
-          // Asaas credentials belong to Vercel Preview, where the billing and
-          // webhook handlers execute. They are intentionally not copied into
-          // this independent Supabase Edge Function.
+          console.log(`CONFIG Asaas Sandbox API/key: ${payload.asaasConfigured === true ? "configured" : "MISSING"}`);
+          console.log(`CONFIG Asaas webhook token (32+ chars): ${payload.asaasWebhookConfigured === true ? "configured" : "MISSING"}`);
+          if (payload.asaasConfigured !== true) console.log("::warning::Asaas Sandbox environment/API key missing in Supabase Edge secrets.");
+          if (payload.asaasWebhookConfigured !== true) console.log("::warning::ASAAS_WEBHOOK_TOKEN missing or shorter than 32 characters in Supabase Edge secrets.");
           if (Object.values(checks).some((passed) => !passed)) process.exit(1);
           NODE
 

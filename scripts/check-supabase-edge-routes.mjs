@@ -21,6 +21,25 @@ assert.equal(parsedBase.search, '', 'SUPABASE_EDGE_BASE_URL must not contain que
 assert.equal(parsedBase.username, '', 'SUPABASE_EDGE_BASE_URL must not contain URL credentials.');
 assert.equal(parsedBase.password, '', 'SUPABASE_EDGE_BASE_URL must not contain URL credentials.');
 const base = parsedBase.origin + '/functions/v1/copiloto-api';
+const healthResponse = await fetch(base + '/__health', {
+  headers: { 'x-region': 'sa-east-1' },
+  signal: AbortSignal.timeout(15000),
+  redirect: 'error',
+});
+const healthRegion = healthResponse.headers.get('x-sb-edge-region');
+assert.equal(healthResponse.status, 200, 'Edge health must return HTTP 200 before route audit.');
+assert.equal(healthRegion, 'sa-east-1', 'Edge health must execute in sa-east-1.');
+const health = await healthResponse.json();
+await healthResponse.body?.cancel();
+assert.equal(health.ok, true, 'Edge health payload must be healthy.');
+assert.equal(health.supabaseAdminConfigured, true, 'Supabase platform credentials must be available.');
+const asaasSandboxConfigured = health.asaasConfigured === true;
+const asaasWebhookConfigured = health.asaasWebhookConfigured === true;
+console.log(`CONFIG Asaas Sandbox API/key: ${asaasSandboxConfigured ? 'configured' : 'MISSING'}`);
+console.log(`CONFIG Asaas webhook token (32+ chars): ${asaasWebhookConfigured ? 'configured' : 'MISSING'}`);
+if (!asaasSandboxConfigured) console.log('::warning::Asaas Sandbox environment/API key are not fully configured in this Edge environment.');
+if (!asaasWebhookConfigured) console.log('::warning::ASAAS_WEBHOOK_TOKEN is absent or shorter than 32 characters in this Edge environment.');
+
 
 const routeChecks = [
   { path: '/api/admin/asaas-readonly-audit', method: 'GET', expected: [401] },
@@ -36,7 +55,7 @@ const routeChecks = [
   {
     path: '/api/webhook',
     method: 'POST',
-    expected: [401, 503],
+    expected: [asaasWebhookConfigured ? 401 : 503],
     headers: { 'asaas-access-token': 'invalid-ci-token-never-valid' },
     body: { id: 'ci-invalid-webhook', event: 'PAYMENT_CONFIRMED', payment: { id: 'ci-invalid-payment' } },
   },

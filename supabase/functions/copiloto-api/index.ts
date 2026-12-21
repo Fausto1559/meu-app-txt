@@ -36,7 +36,8 @@ const processEnv = {
   SUPABASE_URL: Deno.env.get("SUPABASE_URL") || "",
   SUPABASE_SECRET_KEY: secretKeys.default || Deno.env.get("SUPABASE_SECRET_KEY") || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
   SUPABASE_SERVICE_ROLE_KEY: secretKeys.service_role || Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "",
-  ASAAS_ENVIRONMENT: Deno.env.get("ASAAS_ENVIRONMENT") || "",
+  // The homologation gateway is hard-pinned to Asaas Sandbox. Any other value fails closed.
+  ASAAS_ENVIRONMENT: Deno.env.get("ASAAS_ENVIRONMENT") === "sandbox" ? "sandbox" : "",
   ASAAS_API_KEY: Deno.env.get("ASAAS_API_KEY") || "",
   ASAAS_WEBHOOK_TOKEN: Deno.env.get("ASAAS_WEBHOOK_TOKEN") || "",
   VERCEL_ENV: "preview",
@@ -130,8 +131,8 @@ Deno.serve(async (request: Request) => {
       service: "copiloto-api",
       region: Deno.env.get("SB_REGION") || "unknown",
       supabaseAdminConfigured: Boolean(processEnv.SUPABASE_URL && processEnv.SUPABASE_SECRET_KEY),
-      asaasConfigured: Boolean(processEnv.ASAAS_ENVIRONMENT && processEnv.ASAAS_API_KEY),
-      asaasWebhookConfigured: Boolean(processEnv.ASAAS_WEBHOOK_TOKEN)
+      asaasConfigured: Boolean(processEnv.ASAAS_ENVIRONMENT === "sandbox" && processEnv.ASAAS_API_KEY),
+      asaasWebhookConfigured: Boolean(processEnv.ASAAS_WEBHOOK_TOKEN && processEnv.ASAAS_WEBHOOK_TOKEN.length >= 32)
     });
   }
 
