@@ -19,6 +19,15 @@ Evidence baseline: commit `d0e66602498331bd502e6c17f3f0fa8e8891ef72`
 - Vercel Preview deployment `dpl_Fm8UZ5YhWAi2qe5n8k9bgXLBFTJr` is `READY` and carries alias `sandbox-hook.copilotofinanc.app.br`.
 - CI 1221 did not set `VITE_API_BACKEND=supabase-edge`; the new transport remains opt-in.
 
+## 1A. Latest homologation evidence (2026-12-21)
+
+- CI 1223 (`50768146349`) completed with `success` for commit `ae5f1acdb2f6ae7503bdf65951324759a9854228`, including TypeScript, full tests, Playwright, São Paulo Edge health invocation, build, and Cloudflare dry-run.
+- Preview deployment `dpl_GV67bV3MKxsfvh72sQkbmi2nLcqu` is `READY` and retains the isolated `sandbox-hook.copilotofinanc.app.br` alias.
+- Browser API transport supplies the public Supabase `apikey` and preserves the user's bearer JWT. `VITE_API_BACKEND` remains unset/defaulted to Vercel; Edge traffic is not activated.
+- Vercel Preview environment for the P127 branch contains Asaas Sandbox variables and Supabase project settings, stored with sensitive values encrypted. These values have not been transferred to Supabase Edge.
+- Supabase Edge `copiloto-api` remains version 2. The direct `__health` probe proves HTTP availability and regional execution in `sa-east-1`; it does not prove Asaas secrets or business routes are configured end to end.
+- Firebase plugin directory reports installed/enabled, matching the user's desktop confirmation. The permission lookup in this session still reports not installed, and no Firebase project tools are exposed. No Firebase project, billing plan, or Hosting deployment has been verified.
+
 ## 2. Critical architecture distinction
 
 The Supabase Edge health test does **not** prove that normal application API traffic uses Supabase Edge.
@@ -78,12 +87,12 @@ Official documentation:
 - https://firebase.google.com/docs/projects/billing/firebase-pricing-plans
 - https://firebase.google.com/docs/hosting/usage-quotas-pricing
 
-The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus Functions. The current app also depends on the Vercel `/api/*` handlers. Therefore, Firebase Hosting is only a possible static-asset host; it is not a drop-in replacement for the current full-stack runtime. Any later Firebase deployment must be strictly `--only hosting`, must not enable Blaze, must not deploy Firestore/Functions, and must pass a frontend-to-Supabase-Edge API migration first.
+The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus Functions. A separate `firebase.hosting-only.json` and CI guard now isolate Hosting configuration so a future preview can deploy only static files, without invoking Firestore or Functions. The current app also depends on the Vercel `/api/*` handlers. Therefore, Firebase Hosting is only a possible static-asset host; it is not a drop-in replacement for the current full-stack runtime. Any later Firebase deployment must be strictly `--only hosting`, must not enable Blaze, must not deploy Firestore/Functions, and must pass a frontend-to-Supabase-Edge API migration first.
 
 ## 4. Exact remaining release gates
 
-1. Verify Firebase project access. The user confirmed completing the desktop connection flow. The plugin directory currently reports Firebase installed/enabled, but the permission lookup still reports not installed and no Firebase action tools are exposed in this session. Project ID, Spark plan, and Hosting quota therefore remain unverified. When project-level tools become available, inspect without enabling billing and deploy only a separate Hosting Preview (no DNS, Firestore, or Functions changes).
-2. The transport supplies the public browser-safe `VITE_SUPABASE_ANON_KEY` as `apikey`, preserves the user's bearer JWT in `Authorization`, and requests `sa-east-1`. After securely provisioning Edge secrets, set `VITE_API_BACKEND=supabase-edge` in an isolated Preview only. Then run authenticated end-to-end tests for all 12 gateway routes and auth boundaries. The opt-in browser transport and URL unit tests are now committed as `62ec7285e5b5793bcb86677c607e224e79b2ea26`; default remains Vercel.
+1. Verify Firebase project access. The user confirmed completing the desktop connection flow and the plugin directory reports installed/enabled, but this session still has no Firebase project actions and permission lookup reports not installed. Project ID, Spark plan, and Hosting quota remain unverified. The repository now includes `firebase.hosting-only.json` plus a CI guard; when project actions become available, inspect without enabling billing and deploy only a separate Hosting Preview (no DNS, Firestore, or Functions changes).
+2. The transport supplies the public browser-safe `VITE_SUPABASE_ANON_KEY` as `apikey`, preserves the user's bearer JWT in `Authorization`, and requests `sa-east-1`. After securely provisioning Edge secrets, set `VITE_API_BACKEND=supabase-edge` in an isolated Preview only. Then run authenticated end-to-end tests for all 12 gateway routes and auth boundaries. The opt-in browser transport and URL/header unit tests are committed as `ae5f1acdb2f6ae7503bdf65951324759a9854228`; default remains Vercel.
 3. Securely provision the Asaas Sandbox environment values in Supabase Edge Functions. Do not commit or log secret values. The current connected Supabase toolset does not expose a Function-secrets write operation.
 4. Re-register/validate the Asaas Sandbox webhook against the chosen new API endpoint only after the new endpoint is deployed and verified. Do not create a payment to test it.
 5. Update and verify Supabase Auth redirect allowlists for the separate Preview hostname. Custom-domain and DNS changes require separate explicit approval.
@@ -101,4 +110,4 @@ The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus
 
 ## Release disposition
 
-**NOT RELEASE-CLOSED.** CI 1219 and the regional health probe are green. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.
+**NOT RELEASE-CLOSED.** CI 1219, 1220, 1221, 1222, and 1223 and the regional health probe are green. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.
