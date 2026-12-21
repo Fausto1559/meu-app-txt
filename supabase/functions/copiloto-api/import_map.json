@@ -1,0 +1,25 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.116.0",
+    "@vercel/node": "./vercel-node.d.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/adminAuth.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/adminAuth.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/adminSupabase.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/adminSupabase.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/asaas.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/asaas.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/processAsaasEvent.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/processAsaasEvent.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/saasUsageReport.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/saasUsageReport.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/userAuth.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/userAuth.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/asaasCustomerRecovery.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/asaasCustomerRecovery.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/legalProfile.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/legalProfile.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/contractAcceptance.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/contractAcceptance.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/billingDate.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/billingDate.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/financeRecovery.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/financeRecovery.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/financialRadar.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/financialRadar.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/privacyStorage.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/privacyStorage.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/initialLegalAcceptance.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/initialLegalAcceptance.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/adminAudit.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/adminAudit.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/userRateLimit.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/_lib/userRateLimit.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/src/legal/contract.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/src/legal/contract.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/src/utils/bankStatementParser.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/src/utils/bankStatementParser.ts",
+    "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/src/utils/cardStatementParser.js": "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/src/utils/cardStatementParser.ts"
+  }
+}

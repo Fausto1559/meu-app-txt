@@ -13,7 +13,8 @@
     "check:homologation-migrations": "node scripts/check-homologation-migrations.mjs",
     "cloudflare:dry-run": "npx --yes wrangler@4 deploy --dry-run",
     "check:firebase-hosting-only": "node scripts/check-firebase-hosting-only.mjs",
-    "check:supabase-edge-routes": "node scripts/check-supabase-edge-routes.mjs"
+    "check:supabase-edge-routes": "node scripts/check-supabase-edge-routes.mjs",
+    "check:supabase-edge-source": "node scripts/check-supabase-edge-source.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",

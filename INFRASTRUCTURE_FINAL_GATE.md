@@ -36,6 +36,13 @@ Evidence baseline: commit `d0e66602498331bd502e6c17f3f0fa8e8891ef72`
 - Supabase Edge Function `copiloto-api` remains version 2. Its direct `__health` probe confirms HTTP 200 and execution in `sa-east-1`, but the probe does not prove Asaas secrets or business-route end-to-end readiness.
 - Supabase injects its own platform environment (`SUPABASE_URL` and supported key maps) into Edge Functions. The three custom Asaas variables remain separate secrets and must not be committed or logged.
 - A new CI step `check:supabase-edge-routes` is being added to probe all 12 gateway paths without credentials, verify fail-closed responses and the retired legacy endpoint, and test São Paulo CORS preflight. This is route/auth-guard verification, not authenticated financial-transaction verification.
+## 1C. Supabase Edge source-of-truth and route dispatch fix (2026-12-21)
+
+- Edge Function `copiloto-api` was deployed to homologation as version 3.
+- Version 3 fixes the route dispatch that returned HTTP 404: the handler is selected by exact path or matching route suffix, accommodating the full public Supabase function pathname recorded in Edge logs.
+- The exact deployed `index.ts` and `import_map.json` are now stored under `supabase/functions/copiloto-api/`; `supabase/config.toml` explicitly sets `verify_jwt = false` because each business handler validates its own user/admin JWT or Asaas webhook token.
+- A static CI gate validates all 12 route keys, the immutable handler import revision, import map, CORS/region headers and absence of hardcoded Asaas secrets.
+- CI 1228 tested the pre-version-3 source and exposed the 404. CI 1229 is required to prove version-3 route guard responses and CORS; no end-to-end route approval is claimed until it passes.
 ## 2. Critical architecture distinction
 
 The Supabase Edge health test does **not** prove that normal application API traffic uses Supabase Edge.
@@ -118,4 +125,4 @@ The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus
 
 ## Release disposition
 
-**NOT RELEASE-CLOSED.** CI 1219 through 1224 and the regional health probe are green. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.
+**NOT RELEASE-CLOSED.** CI 1219, 1220, 1221, 1222, 1223 and 1224 passed. CI 1225-1228 exposed route-audit defects; gateway version 3 is deployed, but its end-to-end route proof is pending. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.
