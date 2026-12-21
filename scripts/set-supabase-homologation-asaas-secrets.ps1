@@ -6,27 +6,49 @@ Set-StrictMode -Version Latest
 
 $ProjectRef = 'eerqeimqzkgdpvutjfhm'
 $HealthUrl = "https://$ProjectRef.supabase.co/functions/v1/copiloto-api/__health"
+$ExpectedVercelProjectId = 'prj_QQCWl5XprCHmyItlL8fSTFSluMN6'
+$PreviewDeploymentId = 'dpl_98uno4X3QmgaWpVeh9hxReCPvknC'
 
 if ($env:OS -ne 'Windows_NT') {
   throw 'Execute este script no Windows PowerShell ou PowerShell 7 no Windows.'
 }
 if (-not (Get-Command supabase -ErrorAction SilentlyContinue)) {
-  throw 'Supabase CLI não encontrado. Instale/atualize o Supabase CLI e execute supabase login antes de continuar.'
+  throw 'Supabase CLI não encontrado. Instale/atualize a CLI e execute supabase login.'
 }
 
 $helpText = (& supabase secrets set --help 2>&1 | Out-String)
-if ($helpText -notmatch '--env-file') {
-  throw 'A versão instalada do Supabase CLI não oferece --env-file. Atualize o CLI antes de continuar.'
+if ($helpText -notmatch '--env-file' -or $helpText -notmatch '--remote') {
+  throw 'Atualize a Supabase CLI: são obrigatórias as opções --env-file e --remote.'
 }
-
-$targetArgs = @()
-# Supabase CLI v4 uses --remote; prefer it over the deprecated --project-ref.
-if ($helpText -match '--remote') {
-  $targetArgs += "--remote=$ProjectRef"
-} else {
-  throw 'A versão atual da CLI não oferece --remote; atualize a CLI antes de continuar. Não será usado destino implícito.'
-}
+$targetArgs = @("--remote=$ProjectRef")
 $hasYesFlag = $helpText -match '--yes'
+
+function Set-CurrentUserOnlyAcl([string]$Path, [bool]$IsDirectory) {
+  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+  if ($IsDirectory) {
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $inheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+    $propagation = [System.Security.AccessControl.PropagationFlags]::None
+    $rule = [System.Security.AccessControl.FileSystemAccessRule]::new(
+      $sid,
+      [System.Security.AccessControl.FileSystemRights]::FullControl,
+      $inheritance,
+      $propagation,
+      [System.Security.AccessControl.AccessControlType]::Allow
+    )
+  } else {
+    $acl = New-Object System.Security.AccessControl.FileSecurity
+    $rule = [System.Security.AccessControl.FileSystemAccessRule]::new(
+      $sid,
+      [System.Security.AccessControl.FileSystemRights]::FullControl,
+      [System.Security.AccessControl.AccessControlType]::Allow
+    )
+  }
+  $acl.SetOwner($sid)
+  $acl.SetAccessRuleProtection($true, $false)
+  [void]$acl.AddAccessRule($rule)
+  Set-Acl -LiteralPath $Path -AclObject $acl
+}
 
 function Read-MaskedValue([string]$Prompt) {
   $secure = Read-Host -Prompt $Prompt -AsSecureString
@@ -39,56 +61,109 @@ function Read-MaskedValue([string]$Prompt) {
   }
 }
 
+function Get-DotEnvValue([string]$FilePath, [string]$Name) {
+  if (-not (Test-Path -LiteralPath $FilePath)) { return $null }
+  $content = [System.IO.File]::ReadAllText($FilePath)
+  $pattern = '(?m)^' + [regex]::Escape($Name) + '=(.*)$'
+  $match = [regex]::Match($content, $pattern)
+  if (-not $match.Success) { return $null }
+
+  $raw = $match.Groups[1].Value.Trim()
+  if ($raw.Length -ge 2 -and $raw.StartsWith('"') -and $raw.EndsWith('"')) {
+    try { $value = ConvertFrom-Json -InputObject $raw }
+    catch { return $null }
+  } elseif ($raw.Length -ge 2 -and $raw.StartsWith("'") -and $raw.EndsWith("'")) {
+    $value = $raw.Substring(1, $raw.Length - 2)
+  } else {
+    $value = $raw
+  }
+
+  if ([string]::IsNullOrWhiteSpace($value)) { return $null }
+  if ($value -match '(?i)placeholder|not.available|undefined|null|<.*>') { return $null }
+  return [string]$value
+}
+
+function ConvertTo-DotEnvValue([string]$Value) {
+  $slash = [string][char]92
+  $escaped = $Value.Replace($slash, $slash + $slash)
+  $escaped = $escaped.Replace('"', $slash + '"')
+  $escaped = $escaped.Replace([string][char]13, $slash + 'r')
+  $escaped = $escaped.Replace([string][char]10, $slash + 'n')
+  return '"' + $escaped + '"'
+}
+
 Write-Host ''
 Write-Host 'Destino fixo: Supabase Homologação / eerqeimqzkgdpvutjfhm'
-Write-Host 'A função está bloqueada para Asaas Sandbox; este script não altera Produção.'
+Write-Host 'Asaas da função está hard-pinned a SANDBOX; Produção não será alterada.'
 Write-Host ''
-$apiKey = Read-MaskedValue 'Cole a ASAAS_API_KEY do ambiente Sandbox (entrada oculta)'
-$webhookToken = Read-MaskedValue 'Cole a ASAAS_WEBHOOK_TOKEN do webhook Sandbox (entrada oculta)'
 
-if ([string]::IsNullOrWhiteSpace($apiKey)) { throw 'ASAAS_API_KEY não pode ficar vazia.' }
-if ([string]::IsNullOrWhiteSpace($webhookToken) -or $webhookToken.Length -lt 32) {
-  throw 'ASAAS_WEBHOOK_TOKEN precisa ter pelo menos 32 caracteres.'
-}
-foreach ($value in @($apiKey, $webhookToken)) {
-  if ($value -match '[\r\n"#]') {
-    throw 'Os valores não podem conter quebra de linha, aspas duplas ou #. Use o painel Supabase caso seu segredo contenha esses caracteres.'
-  }
-}
+$tempDirectory = Join-Path $env:TEMP ("copiloto-asaas-" + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $tempDirectory | Out-Null
+Set-CurrentUserOnlyAcl -Path $tempDirectory -IsDirectory $true
 
-$tempFile = Join-Path $env:TEMP ("copiloto-asaas-" + [guid]::NewGuid().ToString('N') + '.env')
+$vercelEnvFile = Join-Path $tempDirectory 'vercel-preview.env'
+$supabaseEnvFile = Join-Path $tempDirectory 'supabase-edge.env'
+$apiKey = $null
+$webhookToken = $null
+
 try {
+  # Try to fetch environment values from the exact P127 Vercel Preview deployment.
+  # Only use the local checkout if its .vercel link matches the known Vercel project.
+  $vercelCommand = Get-Command vercel -ErrorAction SilentlyContinue
+  $vercelConfig = Join-Path (Get-Location).Path '.vercel/project.json'
+  if ($vercelCommand -and (Test-Path -LiteralPath $vercelConfig)) {
+    try {
+      $projectInfo = Get-Content -LiteralPath $vercelConfig -Raw | ConvertFrom-Json
+      if ($projectInfo.projectId -eq $ExpectedVercelProjectId) {
+        $vercelHelp = (& vercel env pull --help 2>&1 | Out-String)
+        if ($vercelHelp -match '--deployment') {
+          $vercelArgs = @('env', 'pull', $vercelEnvFile, '--deployment', $PreviewDeploymentId)
+          & vercel @vercelArgs *> $null
+          if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $vercelEnvFile)) {
+            Set-CurrentUserOnlyAcl -Path $vercelEnvFile -IsDirectory $false
+            $apiKey = Get-DotEnvValue -FilePath $vercelEnvFile -Name 'ASAAS_API_KEY'
+            $webhookToken = Get-DotEnvValue -FilePath $vercelEnvFile -Name 'ASAAS_WEBHOOK_TOKEN'
+          }
+        }
+      }
+    } catch {
+      # Vercel may keep secret values write-only. Fall back to hidden local prompts.
+      $apiKey = $null
+      $webhookToken = $null
+    }
+  }
+
+  if ([string]::IsNullOrWhiteSpace($apiKey)) {
+    $apiKey = Read-MaskedValue 'Informe a ASAAS_API_KEY do Asaas Sandbox (entrada oculta)'
+  } else {
+    Write-Host 'ASAAS_API_KEY recuperada do Preview P127.'
+  }
+
+  if ([string]::IsNullOrWhiteSpace($webhookToken)) {
+    $webhookToken = Read-MaskedValue 'Informe o ASAAS_WEBHOOK_TOKEN Sandbox (entrada oculta)'
+  } else {
+    Write-Host 'ASAAS_WEBHOOK_TOKEN recuperado do Preview P127.'
+  }
+
+  if ([string]::IsNullOrWhiteSpace($apiKey)) { throw 'ASAAS_API_KEY está vazia.' }
+  if ([string]::IsNullOrWhiteSpace($webhookToken) -or $webhookToken.Length -lt 32) {
+    throw 'ASAAS_WEBHOOK_TOKEN precisa ter pelo menos 32 caracteres.'
+  }
+
   $lines = @(
     'ASAAS_ENVIRONMENT=sandbox',
-    "ASAAS_API_KEY=$apiKey",
-    "ASAAS_WEBHOOK_TOKEN=$webhookToken"
+    "ASAAS_API_KEY=$(ConvertTo-DotEnvValue $apiKey)",
+    "ASAAS_WEBHOOK_TOKEN=$(ConvertTo-DotEnvValue $webhookToken)"
   )
   $encoding = New-Object System.Text.UTF8Encoding($false)
-  [System.IO.File]::WriteAllLines($tempFile, $lines, $encoding)
+  [System.IO.File]::WriteAllLines($supabaseEnvFile, $lines, $encoding)
+  Set-CurrentUserOnlyAcl -Path $supabaseEnvFile -IsDirectory $false
 
-  # Restrict the short-lived .env file to the current Windows user.
-  $currentSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-  $acl = New-Object System.Security.AccessControl.FileSecurity
-  $acl.SetOwner($currentSid)
-  $acl.SetAccessRuleProtection($true, $false)
-  $rule = [System.Security.AccessControl.FileSystemAccessRule]::new(
-    $currentSid,
-    [System.Security.AccessControl.FileSystemRights]::FullControl,
-    [System.Security.AccessControl.AccessControlType]::Allow
-  )
-  [void]$acl.AddAccessRule($rule)
-  Set-Acl -LiteralPath $tempFile -AclObject $acl
-
-  Write-Host 'Enviando os três nomes de segredo apenas ao projeto de homologação...' 
-  # CLI v3/v4 accepts --yes; keep an env fallback only for older compatible builds.
   $previousSupabaseYes = $env:SUPABASE_YES
   try {
-    $setArgs = @('secrets', 'set', '--env-file', $tempFile) + $targetArgs
-    if ($hasYesFlag) {
-      $setArgs += '--yes'
-    } else {
-      $env:SUPABASE_YES = '1'
-    }
+    $setArgs = @('secrets', 'set', '--env-file', $supabaseEnvFile) + $targetArgs
+    if ($hasYesFlag) { $setArgs += '--yes' }
+    else { $env:SUPABASE_YES = '1' }
     & supabase @setArgs *> $null
     $supabaseExitCode = $LASTEXITCODE
   } finally {
@@ -98,19 +173,20 @@ try {
       $env:SUPABASE_YES = $previousSupabaseYes
     }
   }
+
   if ($supabaseExitCode -ne 0) {
-    throw 'Supabase CLI não conseguiu gravar os segredos. Confirme supabase login e sua permissão Owner/Administrator no projeto; nenhum valor foi exibido.'
+    throw 'Supabase CLI não conseguiu gravar os segredos. Confira supabase login e sua permissão Owner/Administrator; nenhum valor foi exibido.'
   }
-  Write-Host 'Envio concluído. O arquivo temporário será removido.'
+  Write-Host 'Segredos enviados somente ao projeto de homologação.'
 } finally {
-  if (Test-Path -LiteralPath $tempFile) {
-    Remove-Item -LiteralPath $tempFile -Force -ErrorAction SilentlyContinue
+  if (Test-Path -LiteralPath $tempDirectory) {
+    Remove-Item -LiteralPath $tempDirectory -Recurse -Force -ErrorAction SilentlyContinue
   }
   $apiKey = $null
   $webhookToken = $null
 }
 
-Write-Host 'Verificando somente os indicadores booleanos da Edge Function em São Paulo...'
+Write-Host 'Verificando somente indicadores booleanos da Edge Function em São Paulo...'
 $health = Invoke-RestMethod -Method Get -Uri $HealthUrl -Headers @{ 'x-region' = 'sa-east-1' } -TimeoutSec 30
 if ($health.ok -ne $true -or $health.region -ne 'sa-east-1' -or
     $health.supabaseAdminConfigured -ne $true -or
@@ -118,7 +194,7 @@ if ($health.ok -ne $true -or $health.region -ne 'sa-east-1' -or
     $health.asaasWebhookConfigured -ne $true) {
   Write-Host ("Health: region={0}; Supabase={1}; AsaasSandbox={2}; WebhookToken={3}" -f
     $health.region, $health.supabaseAdminConfigured, $health.asaasConfigured, $health.asaasWebhookConfigured)
-  throw 'Os segredos foram enviados, mas a verificação booleana não passou. Confira o resultado no Dashboard Supabase; não cole valores no chat.'
+  throw 'Os segredos foram enviados, mas a verificação booleana não passou. Confira o painel Supabase; não cole valores no chat.'
 }
 
 Write-Host 'APROVADO: Supabase Edge em sa-east-1, Asaas Sandbox configurado e token webhook com comprimento válido.'
