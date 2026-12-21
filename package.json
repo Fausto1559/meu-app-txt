@@ -12,7 +12,8 @@
     "check:vercel-functions": "node scripts/check-vercel-functions.mjs",
     "check:homologation-migrations": "node scripts/check-homologation-migrations.mjs",
     "cloudflare:dry-run": "npx --yes wrangler@4 deploy --dry-run",
-    "check:firebase-hosting-only": "node scripts/check-firebase-hosting-only.mjs"
+    "check:firebase-hosting-only": "node scripts/check-firebase-hosting-only.mjs",
+    "check:supabase-edge-routes": "node scripts/check-supabase-edge-routes.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.116.0",

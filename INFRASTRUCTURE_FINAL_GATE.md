@@ -28,6 +28,14 @@ Evidence baseline: commit `d0e66602498331bd502e6c17f3f0fa8e8891ef72`
 - Supabase Edge `copiloto-api` remains version 2. The direct `__health` probe proves HTTP availability and regional execution in `sa-east-1`; it does not prove Asaas secrets or business routes are configured end to end.
 - Firebase plugin directory reports installed/enabled, matching the user's desktop confirmation. The permission lookup in this session still reports not installed, and no Firebase project tools are exposed. No Firebase project, billing plan, or Hosting deployment has been verified.
 
+## 1B. Firebase Hosting and gateway verification (2026-12-21)
+
+- CI 1224 (`50770373638`) completed with `success` on commit `f026efbe023db9391e234c97ea962716af9f76f5`. The new `check:firebase-hosting-only` guard passed and confirms the separate config contains only Hosting, publishes `dist`, and has no Firestore/Functions declarations. Full tests, Playwright, Edge health, build and Cloudflare dry-run also passed.
+- Vercel Preview deployment `dpl_FratvjoBvxQgVAb2wSkhb2HVBk4f` is `READY`, still on the P127 branch and retains the `sandbox-hook` Preview alias.
+- The Firebase CLI target in `.firebaserc` is `meu-app-txt`. This config string is not proof that the connected Google account owns that project or that its plan is Spark. The plugin directory reports Firebase installed/enabled and the user confirmed the desktop connection, but no Firebase project actions are exposed in this session.
+- Supabase Edge Function `copiloto-api` remains version 2. Its direct `__health` probe confirms HTTP 200 and execution in `sa-east-1`, but the probe does not prove Asaas secrets or business-route end-to-end readiness.
+- Supabase injects its own platform environment (`SUPABASE_URL` and supported key maps) into Edge Functions. The three custom Asaas variables remain separate secrets and must not be committed or logged.
+- A new CI step `check:supabase-edge-routes` is being added to probe all 12 gateway paths without credentials, verify fail-closed responses and the retired legacy endpoint, and test São Paulo CORS preflight. This is route/auth-guard verification, not authenticated financial-transaction verification.
 ## 2. Critical architecture distinction
 
 The Supabase Edge health test does **not** prove that normal application API traffic uses Supabase Edge.
@@ -93,7 +101,7 @@ The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus
 
 1. Verify Firebase project access. The user confirmed completing the desktop connection flow and the plugin directory reports installed/enabled, but this session still has no Firebase project actions and permission lookup reports not installed. Project ID, Spark plan, and Hosting quota remain unverified. The repository now includes `firebase.hosting-only.json` plus a CI guard; when project actions become available, inspect without enabling billing and deploy only a separate Hosting Preview (no DNS, Firestore, or Functions changes).
 2. The transport supplies the public browser-safe `VITE_SUPABASE_ANON_KEY` as `apikey`, preserves the user's bearer JWT in `Authorization`, and requests `sa-east-1`. After securely provisioning Edge secrets, set `VITE_API_BACKEND=supabase-edge` in an isolated Preview only. Then run authenticated end-to-end tests for all 12 gateway routes and auth boundaries. The opt-in browser transport and URL/header unit tests are committed as `ae5f1acdb2f6ae7503bdf65951324759a9854228`; default remains Vercel.
-3. Securely provision the Asaas Sandbox environment values in Supabase Edge Functions. Do not commit or log secret values. The current connected Supabase toolset does not expose a Function-secrets write operation.
+3. Securely set the three custom Asaas Sandbox variables in Supabase Edge Function Secrets: `ASAAS_ENVIRONMENT=sandbox`, `ASAAS_API_KEY`, and `ASAAS_WEBHOOK_TOKEN`. Supabase injects its own platform Supabase credentials. Never commit or log secret values. The current connected Supabase toolset does not expose a Function-secrets write operation, so the three Asaas values must be added in Supabase Dashboard → Edge Functions → Secrets or through the Supabase CLI from a secured environment.
 4. Re-register/validate the Asaas Sandbox webhook against the chosen new API endpoint only after the new endpoint is deployed and verified. Do not create a payment to test it.
 5. Update and verify Supabase Auth redirect allowlists for the separate Preview hostname. Custom-domain and DNS changes require separate explicit approval.
 6. Run authenticated end-to-end tests on the candidate host: email magic link, Google OAuth, LGPD acceptance, trial start, account/admin APIs, financial reads/writes, bank/card CSV imports, and Asaas Sandbox webhook delivery/duplicate handling.
@@ -110,4 +118,4 @@ The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus
 
 ## Release disposition
 
-**NOT RELEASE-CLOSED.** CI 1219, 1220, 1221, 1222, and 1223 and the regional health probe are green. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.
+**NOT RELEASE-CLOSED.** CI 1219 through 1224 and the regional health probe are green. The remaining critical gap is the application API/runtime migration and commercial hosting eligibility. A green CI or a Supabase health endpoint must not be represented as proof that Vercel has already been replaced.

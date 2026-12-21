@@ -1012,6 +1012,10 @@ jobs:
           if (Object.values(checks).some((passed) => !passed)) process.exit(1);
           NODE
 
+      - name: Verify all Supabase Edge API routes fail closed and CORS works in Brazil
+        env:
+          SUPABASE_EDGE_BASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api
+        run: npm run check:supabase-edge-routes
       - name: Build application
         run: npm run build
 
