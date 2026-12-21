@@ -30,7 +30,7 @@ const healthRegion = healthResponse.headers.get('x-sb-edge-region');
 assert.equal(healthResponse.status, 200, 'Edge health must return HTTP 200 before route audit.');
 assert.equal(healthRegion, 'sa-east-1', 'Edge health must execute in sa-east-1.');
 const health = await healthResponse.json();
-await healthResponse.body?.cancel();
+// Response body was fully consumed by response.json(); do not cancel the locked stream.
 assert.equal(health.ok, true, 'Edge health payload must be healthy.');
 assert.equal(health.supabaseAdminConfigured, true, 'Supabase platform credentials must be available.');
 const asaasSandboxConfigured = health.asaasConfigured === true;
