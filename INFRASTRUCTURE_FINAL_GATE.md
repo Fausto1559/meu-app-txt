@@ -50,11 +50,11 @@ O procedimento local está versionado em `scripts/set-supabase-homologation-asaa
 .\scripts\set-supabase-homologation-asaas-secrets.ps1
 ```
 
-O script solicita a chave Sandbox e o token webhook em prompts mascarados; exige token de pelo menos 32 caracteres; fixa o destino em `eerqeimqzkgdpvutjfhm` por `--remote=<project-ref>`; usa `--yes` da Supabase CLI atual; cria arquivo temporário com ACL limitada ao usuário atual e o remove ao terminar; e imprime somente os indicadores booleanos, nunca valores.
+O script tenta primeiro importar os dois valores do deployment Preview P127 fixado (`dpl_98uno4X3QmgaWpVeh9hxReCPvknC`) com `vercel env pull --deployment`, somente quando o checkout local confirma o project ID Vercel esperado. A documentação Vercel confirma esse formato de comando; segredos write-only podem retornar placeholders e, nesse caso, o script solicita apenas os valores ausentes em prompts mascarados. Ele exige token de pelo menos 32 caracteres; fixa o destino Supabase em `eerqeimqzkgdpvutjfhm` por `--remote=<project-ref>`; usa `--yes` da CLI atual; cria arquivos temporários com ACL limitada ao usuário atual e os remove ao terminar; e imprime somente indicadores booleanos, nunca valores.
 
 Execute em terminal Windows autenticado com `supabase login` e CLI atualizada. Use somente os valores do ambiente Asaas Sandbox do Preview P127. Não use credenciais de Produção. Após `supabase secrets set`, a Supabase disponibiliza as variáveis às Edge Functions imediatamente; não é necessário redeploy da função.
 
-A próxima CI consulta os dois booleanos e registra somente `configured/MISSING`. A rota webhook espera HTTP 503 se o token não existir/for curto; quando o token estiver configurado, usa um token CI deliberadamente inválido e exige HTTP 401. Não há cobrança real.
+CI 1236 (`50786574895`) terminou com `SUCCESS` após validar a versão atual do código, o gateway Edge, as 12 rotas/CORS, Playwright, build e Cloudflare dry-run. A CI confirmou que os dois segredos Asaas ainda estão `MISSING` no Supabase Edge. A próxima CI consulta os dois booleanos e registra somente `configured/MISSING`. A rota webhook espera HTTP 503 se o token não existir/for curto; quando o token estiver configurado, usa um token CI deliberadamente inválido e exige HTTP 401. Não há cobrança real.
 
 Depois do cadastro dos três segredos ainda serão necessários testes autenticados com usuário e admin, operações financeiras em homologação, webhook Sandbox com token correto, duplicidade/idempotência e reconciliação. Só então `VITE_API_BACKEND=supabase-edge` poderá ser ativado num Preview isolado. Atualmente o padrão continua Vercel.
 
