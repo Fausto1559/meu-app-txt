@@ -23,11 +23,10 @@ $targetArgs = @()
 # Supabase CLI v4 uses --remote; prefer it over the deprecated --project-ref.
 if ($helpText -match '--remote') {
   $targetArgs += "--remote=$ProjectRef"
-} elseif ($helpText -match '--project-ref') {
-  $targetArgs += @('--project-ref', $ProjectRef)
 } else {
-  throw 'Não foi possível selecionar explicitamente o projeto de homologação com a versão instalada do CLI.'
+  throw 'A versão atual da CLI não oferece --remote; atualize a CLI antes de continuar. Não será usado destino implícito.'
 }
+$hasYesFlag = $helpText -match '--yes'
 
 function Read-MaskedValue([string]$Prompt) {
   $secure = Read-Host -Prompt $Prompt -AsSecureString
@@ -81,11 +80,15 @@ try {
   Set-Acl -LiteralPath $tempFile -AclObject $acl
 
   Write-Host 'Enviando os três nomes de segredo apenas ao projeto de homologação...' 
-  # Current Supabase CLI requires an explicit confirmation flag/env in automation.
+  # CLI v3/v4 accepts --yes; keep an env fallback only for older compatible builds.
   $previousSupabaseYes = $env:SUPABASE_YES
-  $env:SUPABASE_YES = '1'
   try {
     $setArgs = @('secrets', 'set', '--env-file', $tempFile) + $targetArgs
+    if ($hasYesFlag) {
+      $setArgs += '--yes'
+    } else {
+      $env:SUPABASE_YES = '1'
+    }
     & supabase @setArgs *> $null
     $supabaseExitCode = $LASTEXITCODE
   } finally {
