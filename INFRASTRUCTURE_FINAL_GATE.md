@@ -44,6 +44,16 @@ Os três segredos customizados ainda precisam ser cadastrados no projeto Supabas
 
 Não cole os valores em chat, GitHub ou logs. As variáveis criptografadas do Vercel Preview não são transferidas automaticamente ao Supabase Edge. O conector Supabase disponível nesta sessão permite inspecionar e implantar funções, mas não oferece operação de escrita de Function Secrets. Supabase injeta suas próprias variáveis de plataforma (`SUPABASE_URL` e mapa de chaves suportado); não copie service-role keys para código ou documento.
 
+O procedimento local está versionado em `scripts/set-supabase-homologation-asaas-secrets.ps1`. No Windows, na raiz do checkout desta branch, execute:
+
+```powershell
+.\scripts\set-supabase-homologation-asaas-secrets.ps1
+```
+
+O script solicita a chave Sandbox e o token webhook em prompts mascarados; exige token de pelo menos 32 caracteres; fixa o destino em `eerqeimqzkgdpvutjfhm` por `--remote=<project-ref>`; usa `--yes` da Supabase CLI atual; cria arquivo temporário com ACL limitada ao usuário atual e o remove ao terminar; e imprime somente os indicadores booleanos, nunca valores.
+
+Execute em terminal Windows autenticado com `supabase login` e CLI atualizada. Use somente os valores do ambiente Asaas Sandbox do Preview P127. Não use credenciais de Produção. Após `supabase secrets set`, a Supabase disponibiliza as variáveis às Edge Functions imediatamente; não é necessário redeploy da função.
+
 A próxima CI consulta os dois booleanos e registra somente `configured/MISSING`. A rota webhook espera HTTP 503 se o token não existir/for curto; quando o token estiver configurado, usa um token CI deliberadamente inválido e exige HTTP 401. Não há cobrança real.
 
 Depois do cadastro dos três segredos ainda serão necessários testes autenticados com usuário e admin, operações financeiras em homologação, webhook Sandbox com token correto, duplicidade/idempotência e reconciliação. Só então `VITE_API_BACKEND=supabase-edge` poderá ser ativado num Preview isolado. Atualmente o padrão continua Vercel.
@@ -90,4 +100,4 @@ O sign-in atual é passwordless (email link/OTP e Google OAuth). A rota POST `/a
 
 ## Estado de encerramento
 
-**NÃO ENCERRADO.** CI 1229 e auditoria HTTP das 12 rotas estão aprovadas; Edge v4 foi implantada com bloqueio explícito a Asaas Sandbox. As pendências externas restantes são os três segredos Asaas no Supabase Edge, testes autenticados de negócio/webhook, acesso real a Firebase/Cloudflare e avaliação contratual do host estático. CI verde de rotas sem credenciais não equivale a migração de backend nem autorização para cortar tráfego.
+**NÃO ENCERRADO.** CI 1229, CI 1232 e CI 1234 estão aprovadas; a CI 1234 (`50785396662`) também validou a revisão do script de configuração CLI v4. A auditoria HTTP das 12 rotas está aprovada; Edge v4 foi implantada com bloqueio explícito a Asaas Sandbox. As pendências externas restantes são os três segredos Asaas no Supabase Edge, testes autenticados de negócio/webhook, acesso real a Firebase/Cloudflare e avaliação contratual do host estático. CI verde de rotas sem credenciais não equivale a migração de backend nem autorização para cortar tráfego.
