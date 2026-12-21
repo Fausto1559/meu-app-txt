@@ -12,11 +12,20 @@ Evidence baseline: commit `d0e66602498331bd502e6c17f3f0fa8e8891ef72`
 - The HIBP password-policy endpoint has automated unit/API coverage, but the shipped sign-in surface is passwordless (email OTP/magic link and Google OAuth). The password policy is not a password-login feature until a password flow is actually introduced.
 - The Vercel Preview build gate authenticated to the homologation Supabase project, confirmed an active owner membership, authenticated to Asaas Sandbox, and verified the registered Sandbox webhook's enabled state and required event set. This is Sandbox configuration verification; it is not a real payment or end-to-end event-processing test.
 
+## 1A. Latest CI and Preview evidence (2026-12-21)
+
+- Commit `62ec7285e5b5793bcb86677c607e224e79b2ea26` adds opt-in Supabase Edge transport and six unit tests for URL/routing behavior.
+- GitHub Actions run 1221 (`50677263480`) completed with `success`, including typecheck, full test suite, Playwright, regional Edge health invocation, Vite build, and Cloudflare dry-run.
+- Vercel Preview deployment `dpl_Fm8UZ5YhWAi2qe5n8k9bgXLBFTJr` is `READY` and carries alias `sandbox-hook.copilotofinanc.app.br`.
+- CI 1221 did not set `VITE_API_BACKEND=supabase-edge`; the new transport remains opt-in.
+
 ## 2. Critical architecture distinction
 
 The Supabase Edge health test does **not** prove that normal application API traffic uses Supabase Edge.
 
-The current frontend still calls same-origin Vercel API paths, including:
+The current frontend now routes its API requests through `src/utils/apiTransport.ts` (`apiFetch`) from the application, administrative panels, finance recovery, radar and password-policy helper. It has an explicit opt-in switch: `VITE_API_BACKEND=supabase-edge`. Without that exact setting, `apiFetch` keeps the same-origin Vercel `/api/*` path. The production and current Preview defaults were not switched.
+
+The current frontend API paths include:
 - `/api/admin/me`
 - `/api/billing/status`
 - `/api/billing/checkout`
@@ -31,7 +40,11 @@ The current frontend still calls same-origin Vercel API paths, including:
 
 The relevant calls are in `src/App.tsx`, `src/components/WebhookSaasPanel.tsx`, `src/components/FiadoRecoveryPanel.tsx`, `src/components/FinancialRadarPanel.tsx`, and `src/components/AdministrativeReportsCenter.tsx`.
 
-The `copiloto-api` Edge Function is currently an independently callable gateway; no frontend source inspected in this branch calls `/functions/v1/copiloto-api`. Therefore, the live browser/API path remains Vercel. The current Vercel deployment metadata reports region `iad1` (US East), while the separate health probe was pinned to São Paulo.
+The `copiloto-api` Edge Function is independently callable. The new transport helper can route browser API calls to `/functions/v1/copiloto-api` when the opt-in flag is enabled, but that flag is not set in the current Preview. Therefore, live browser/API traffic still uses Vercel (deployment region `iad1`, US East). The separate Supabase health probe was pinned to São Paulo and returned HTTP 200 with the effective edge region `sa-east-1`.
+
+The transport helper includes tests for default Vercel routing, Supabase URL mapping, static URL preservation, fail-closed configuration validation, and the São Paulo Asaas webhook callback URL. CI 1221 passed these tests plus the full existing suite and Playwright. This proves URL construction and existing flows on the Vercel default; it does not prove authenticated end-to-end business calls through the Edge gateway.
+
+The Edge Function currently imports API handlers from immutable commit `c2a0759`. A GitHub compare from that commit to `62ec7285e5b5793bcb86677c607e224e79b2ea26` shows no changed files under `api/`, so the handler source files are unchanged across that range. This should be rechecked whenever API handlers change.
 
 The Edge gateway also reads `ASAAS_ENVIRONMENT`, `ASAAS_API_KEY`, and `ASAAS_WEBHOOK_TOKEN` from its own Supabase Function environment. These values are present in the Vercel Preview environment, but their presence there does not configure the Supabase Function. Do not claim that Asaas billing/webhook routes are ready on Supabase Edge until those secrets are securely installed there and all 12 routes are tested end to end.
 
@@ -69,8 +82,8 @@ The existing `firebase.json` configures Hosting **and** Firestore in `nam5` plus
 
 ## 4. Exact remaining release gates
 
-1. Connect and inspect the Firebase project through the Firebase integration. Confirm the account/project is on Spark and deploy a separate Hosting-only Preview without billing, DNS, Firestore, or Functions changes.
-2. Move the frontend API calls from Vercel `/api/*` to the Supabase Edge gateway, adding the regional invocation control (`x-region: sa-east-1`) and tests for every route and auth boundary.
+1. Verify Firebase project access. The user confirmed completing the desktop connection flow. The plugin directory currently reports Firebase installed/enabled, but the permission lookup still reports not installed and no Firebase action tools are exposed in this session. Project ID, Spark plan, and Hosting quota therefore remain unverified. When project-level tools become available, inspect without enabling billing and deploy only a separate Hosting Preview (no DNS, Firestore, or Functions changes).
+2. After securely provisioning Edge secrets, set `VITE_API_BACKEND=supabase-edge` in an isolated Preview only. Then run authenticated end-to-end tests for all 12 gateway routes and auth boundaries. The opt-in browser transport and URL unit tests are now committed as `62ec7285e5b5793bcb86677c607e224e79b2ea26`; default remains Vercel.
 3. Securely provision the Asaas Sandbox environment values in Supabase Edge Functions. Do not commit or log secret values. The current connected Supabase toolset does not expose a Function-secrets write operation.
 4. Re-register/validate the Asaas Sandbox webhook against the chosen new API endpoint only after the new endpoint is deployed and verified. Do not create a payment to test it.
 5. Update and verify Supabase Auth redirect allowlists for the separate Preview hostname. Custom-domain and DNS changes require separate explicit approval.
