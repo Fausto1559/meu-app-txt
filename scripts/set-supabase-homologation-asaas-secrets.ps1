@@ -20,14 +20,14 @@ if ($helpText -notmatch '--env-file') {
 }
 
 $targetArgs = @()
-if ($helpText -match '--project-ref') {
-  $targetArgs += @('--project-ref', $ProjectRef)
-} elseif ($helpText -match '--remote') {
+# Supabase CLI v4 uses --remote; prefer it over the deprecated --project-ref.
+if ($helpText -match '--remote') {
   $targetArgs += "--remote=$ProjectRef"
+} elseif ($helpText -match '--project-ref') {
+  $targetArgs += @('--project-ref', $ProjectRef)
 } else {
   throw 'Não foi possível selecionar explicitamente o projeto de homologação com a versão instalada do CLI.'
 }
-if ($helpText -match '--yes') { $targetArgs += '--yes' }
 
 function Read-MaskedValue([string]$Prompt) {
   $secure = Read-Host -Prompt $Prompt -AsSecureString
@@ -81,9 +81,21 @@ try {
   Set-Acl -LiteralPath $tempFile -AclObject $acl
 
   Write-Host 'Enviando os três nomes de segredo apenas ao projeto de homologação...' 
-  $setArgs = @('secrets', 'set', '--env-file', $tempFile) + $targetArgs
-  & supabase @setArgs *> $null
-  if ($LASTEXITCODE -ne 0) {
+  # Current Supabase CLI requires an explicit confirmation flag/env in automation.
+  $previousSupabaseYes = $env:SUPABASE_YES
+  $env:SUPABASE_YES = '1'
+  try {
+    $setArgs = @('secrets', 'set', '--env-file', $tempFile) + $targetArgs
+    & supabase @setArgs *> $null
+    $supabaseExitCode = $LASTEXITCODE
+  } finally {
+    if ($null -eq $previousSupabaseYes) {
+      Remove-Item Env:SUPABASE_YES -ErrorAction SilentlyContinue
+    } else {
+      $env:SUPABASE_YES = $previousSupabaseYes
+    }
+  }
+  if ($supabaseExitCode -ne 0) {
     throw 'Supabase CLI não conseguiu gravar os segredos. Confirme supabase login e sua permissão Owner/Administrator no projeto; nenhum valor foi exibido.'
   }
   Write-Host 'Envio concluído. O arquivo temporário será removido.'
