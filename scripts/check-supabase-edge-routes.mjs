@@ -8,8 +8,12 @@ try {
   throw new Error('SUPABASE_EDGE_BASE_URL must be a valid URL.');
 }
 assert.equal(parsedBase.protocol, 'https:', 'Supabase Edge URL must use HTTPS.');
-assert.match(parsedBase.hostname, /^[a-z0-9-]+\\.supabase\\.co$/i,
-  'SUPABASE_EDGE_BASE_URL must use the Supabase project hostname.');
+const hostnameParts = parsedBase.hostname.toLowerCase().split('.');
+assert.equal(hostnameParts.length, 3, 'Supabase project hostname must have exactly three labels.');
+assert.match(hostnameParts[0], /^[a-z0-9-]+$/,
+  'Supabase project hostname must begin with a valid project ref.');
+assert.equal(hostnameParts[1], 'supabase', 'Supabase project hostname must use supabase.co.');
+assert.equal(hostnameParts[2], 'co', 'Supabase project hostname must use the .co domain.');
 const normalizedPath = parsedBase.pathname.endsWith('/') ? parsedBase.pathname.slice(0, -1) : parsedBase.pathname;
 assert.equal(normalizedPath, '/functions/v1/copiloto-api',
   'SUPABASE_EDGE_BASE_URL must end with /functions/v1/copiloto-api.');
