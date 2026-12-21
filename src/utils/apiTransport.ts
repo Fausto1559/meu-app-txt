@@ -4,6 +4,7 @@ const EDGE_BACKEND = 'supabase-edge';
 export type ApiTransportSettings = {
   backend?: string;
   supabaseUrl?: string;
+  supabaseAnonKey?: string;
 };
 
 function runtimeSettings(): ApiTransportSettings {
@@ -11,6 +12,7 @@ function runtimeSettings(): ApiTransportSettings {
   return {
     backend: typeof env.VITE_API_BACKEND === 'string' ? env.VITE_API_BACKEND : 'vercel',
     supabaseUrl: typeof env.VITE_SUPABASE_URL === 'string' ? env.VITE_SUPABASE_URL : '',
+    supabaseAnonKey: typeof env.VITE_SUPABASE_ANON_KEY === 'string' ? env.VITE_SUPABASE_ANON_KEY : '',
   };
 }
 
@@ -51,12 +53,30 @@ export function getWebhookEndpoint(applicationOrigin: string, settings: ApiTrans
   return endpoint.toString();
 }
 
+export function buildApiHeaders(
+  inputHeaders: HeadersInit | undefined,
+  settings: ApiTransportSettings,
+): Headers {
+  const headers = new Headers(inputHeaders);
+  if ((settings.backend ?? 'vercel').trim().toLowerCase() !== EDGE_BACKEND) return headers;
+
+  const publicKey = (settings.supabaseAnonKey ?? '').trim();
+  if (publicKey.length < 20 || /placeholder|sensitive/i.test(publicKey)) {
+    throw new Error('VITE_SUPABASE_ANON_KEY ausente ou inválida para o backend Supabase Edge.');
+  }
+
+  // Browser-safe publishable/anon key, never a service-role secret.
+  // Keep the signed-in user's JWT separately in Authorization.
+  headers.set('apikey', publicKey);
+  headers.set('x-region', EDGE_REGION);
+  return headers;
+}
+
 export async function apiFetch(input: string | URL, init?: RequestInit): Promise<Response> {
   const settings = runtimeSettings();
-  const original = input instanceof URL ? input.toString() : input;
   const destination = resolveApiUrl(input, settings);
+  const original = input instanceof URL ? input.toString() : input;
   const usesEdge = destination !== original;
-  const headers = new Headers(init?.headers);
-  if (usesEdge) headers.set('x-region', EDGE_REGION);
+  const headers = buildApiHeaders(init?.headers, settings);
   return fetch(destination, { ...init, ...(usesEdge ? { headers } : {}) });
 }

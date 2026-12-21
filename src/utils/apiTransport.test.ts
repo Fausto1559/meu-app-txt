@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { getWebhookEndpoint, resolveApiUrl } from './apiTransport';
+import { buildApiHeaders, getWebhookEndpoint, resolveApiUrl } from './apiTransport';
 
-const edgeSettings = { backend: 'supabase-edge', supabaseUrl: 'https://eerqeimqzkgdpvutjfhm.supabase.co' };
+const edgeSettings = { backend: 'supabase-edge', supabaseUrl: 'https://eerqeimqzkgdpvutjfhm.supabase.co', supabaseAnonKey: 'sb_publishable_test_key_long_enough_123456' };
 
 describe('API transport routing', () => {
   it('preserves same-origin Vercel API paths by default', () => {
@@ -24,4 +24,21 @@ describe('API transport routing', () => {
   it('pins external Asaas callbacks to the São Paulo Edge region', () => {
     expect(getWebhookEndpoint('https://app.example.com', edgeSettings)).toBe('https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api/api/webhook?forceFunctionRegion=sa-east-1');
   });
+  it('adds the public apikey and São Paulo region while preserving the user JWT', () => {
+    const headers = buildApiHeaders(
+      { Authorization: 'Bearer user-access-token', 'Content-Type': 'application/json' },
+      edgeSettings,
+    );
+    expect(headers.get('apikey')).toBe(edgeSettings.supabaseAnonKey);
+    expect(headers.get('x-region')).toBe('sa-east-1');
+    expect(headers.get('Authorization')).toBe('Bearer user-access-token');
+    expect(headers.get('Content-Type')).toBe('application/json');
+  });
+  it('fails closed in Edge mode without the public Supabase key', () => {
+    expect(() => buildApiHeaders(undefined, {
+      backend: 'supabase-edge',
+      supabaseUrl: edgeSettings.supabaseUrl,
+    })).toThrow(/VITE_SUPABASE_ANON_KEY/);
+  });
+
 });
