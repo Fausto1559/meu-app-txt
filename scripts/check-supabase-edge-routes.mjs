@@ -1,8 +1,21 @@
 import assert from 'node:assert/strict';
 
-const base = (process.env.SUPABASE_EDGE_BASE_URL ?? '').replace(/\\/$/, '');
-assert.match(base, /^https:\\/\\/[a-z0-9-]+\\.supabase\\.co\\/functions\\/v1\\/copiloto-api$/i,
-  'SUPABASE_EDGE_BASE_URL must point to the homologation Supabase Edge gateway.');
+const baseRaw = (process.env.SUPABASE_EDGE_BASE_URL ?? '').trim();
+let parsedBase;
+try {
+  parsedBase = new URL(baseRaw);
+} catch {
+  throw new Error('SUPABASE_EDGE_BASE_URL must be a valid URL.');
+}
+assert.equal(parsedBase.protocol, 'https:', 'Supabase Edge URL must use HTTPS.');
+assert.match(parsedBase.hostname, /^[a-z0-9-]+\\.supabase\\.co$/i,
+  'SUPABASE_EDGE_BASE_URL must use the Supabase project hostname.');
+assert.equal(parsedBase.pathname.replace(/\\/$/, ''), '/functions/v1/copiloto-api',
+  'SUPABASE_EDGE_BASE_URL must end with /functions/v1/copiloto-api.');
+assert.equal(parsedBase.search, '', 'SUPABASE_EDGE_BASE_URL must not contain query parameters.');
+assert.equal(parsedBase.username, '', 'SUPABASE_EDGE_BASE_URL must not contain URL credentials.');
+assert.equal(parsedBase.password, '', 'SUPABASE_EDGE_BASE_URL must not contain URL credentials.');
+const base = parsedBase.origin + '/functions/v1/copiloto-api';
 
 const routeChecks = [
   { path: '/api/admin/asaas-readonly-audit', method: 'GET', expected: [401] },
