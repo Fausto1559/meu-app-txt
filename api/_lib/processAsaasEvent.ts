@@ -13,10 +13,20 @@ function paymentStatus(event: string): string | null {
   if (event === 'PAYMENT_CONFIRMED') return 'confirmed';
   if (event === 'PAYMENT_RECEIVED') return 'received';
   if (event === 'PAYMENT_OVERDUE') return 'overdue';
+  // Removing/restoring one invoice must not cancel/reactivate the whole subscription.
   if (event === 'PAYMENT_DELETED') return 'canceled';
+  if (event === 'PAYMENT_RESTORED') return 'pending';
   if (event === 'PAYMENT_REFUNDED') return 'refunded';
   if (event === 'PAYMENT_PARTIALLY_REFUNDED') return 'partially_refunded';
-  if (event === 'PAYMENT_CHARGEBACK_REQUESTED' || event === 'PAYMENT_CHARGEBACK_DISPUTE' || event === 'PAYMENT_RECEIVED_IN_CASH_UNDONE') return 'chargeback';
+  if (
+    event === 'PAYMENT_CHARGEBACK_REQUESTED' ||
+    event === 'PAYMENT_CHARGEBACK_DISPUTE' ||
+    event === 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL' ||
+    event === 'PAYMENT_RECEIVED_IN_CASH_UNDONE'
+  ) return 'chargeback';
+  // REFUND_IN_PROGRESS and REFUND_DENIED are informational: only a completed
+  // refund changes entitlement, so these events are persisted by the webhook
+  // receiver without changing payment or subscription state.
   if (event === 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED' || event === 'PAYMENT_REPROVED_BY_RISK_ANALYSIS') return 'failed';
   return null;
 }
