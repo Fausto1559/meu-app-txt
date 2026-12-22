@@ -44,11 +44,13 @@ Os três segredos customizados ainda precisam ser cadastrados no projeto Supabas
 
 Não cole os valores em chat, GitHub ou logs. As variáveis criptografadas do Vercel Preview não são transferidas automaticamente ao Supabase Edge. O conector Supabase disponível nesta sessão permite inspecionar e implantar funções, mas não oferece operação de escrita de Function Secrets. Supabase injeta suas próprias variáveis de plataforma (`SUPABASE_URL` e mapa de chaves suportado); não copie service-role keys para código ou documento.
 
-O procedimento local está versionado em `scripts/set-supabase-homologation-asaas-secrets.ps1`. No Windows, na raiz do checkout desta branch, execute:
+O procedimento local está versionado em `scripts/set-supabase-homologation-asaas-secrets.ps1`. O caminho oficial no Windows está embutido no próprio script: `C:\\Users\\USER\\Desktop\\MEU APP.TXT`. Após a primeira atualização do checkout local para receber esta versão, execute de qualquer diretório:
 
 ```powershell
-.\scripts\set-supabase-homologation-asaas-secrets.ps1
+& "C:\\Users\\USER\\Desktop\\MEU APP.TXT\\scripts\\set-supabase-homologation-asaas-secrets.ps1"
 ```
+
+O próprio script agora faz a preparação que antes precisava ser digitada separadamente: valida a raiz, remote e branch; executa `git fetch origin`; troca para a branch P127 (ou cria tracking local se necessário); executa `git pull --ff-only origin <branch>`; verifica novamente a branch e a existência do script; e reinicia a versão recém-atualizada antes de qualquer configuração de segredo. Se houver alterações locais incompatíveis, a troca/pull falha sem forçar descarte. A primeira sincronização da cópia antiga do computador ainda precisa ser feita uma única vez; depois, a atualização é interna ao script.
 
 O script tenta primeiro importar os dois valores do deployment Preview P127 fixado (`dpl_98uno4X3QmgaWpVeh9hxReCPvknC`) com `vercel env pull --deployment`, somente quando o checkout local confirma o project ID Vercel esperado. A documentação Vercel confirma esse formato de comando; segredos write-only podem retornar placeholders e, nesse caso, o script solicita apenas os valores ausentes em prompts mascarados. Ele exige token de pelo menos 32 caracteres; fixa o destino Supabase em `eerqeimqzkgdpvutjfhm` por `--remote=<project-ref>`; usa `--yes` da CLI atual; cria arquivos temporários com ACL limitada ao usuário atual e os remove ao terminar; e imprime somente indicadores booleanos, nunca valores.
 
