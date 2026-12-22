@@ -1,8 +1,8 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-20",
-  "note": "CI allowlist for isolated P127 homologation project only. Includes the account-deletion and privacy-request migrations applied to Supabase project eerqeimqzkgdpvutjfhm. Does not execute SQL. Production remains outside this runner.",
+  "verifiedAgainstDatabaseOn": "2026-12-22",
+  "note": "CI allowlist for isolated P127 homologation project only. Includes the 2026-12-22 Asaas payment entitlement lifecycle correction applied to Supabase project eerqeimqzkgdpvutjfhm. Does not execute SQL. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -253,6 +253,11 @@
       "version": "20261220170722",
       "name": "move_active_auth_check_to_private_schema",
       "filename": "20261220170722_move_active_auth_check_to_private_schema.sql"
+    },
+    {
+      "version": "20261222193839",
+      "name": "correct_asaas_payment_entitlement_lifecycle",
+      "filename": "20261222193839_correct_asaas_payment_entitlement_lifecycle.sql"
     }
   ]
 }
