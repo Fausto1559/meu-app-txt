@@ -260,9 +260,9 @@
       "filename": "20261222193839_correct_asaas_payment_entitlement_lifecycle.sql"
     },
     {
-      "version": "20261222195500",
+      "version": "20261222195732",
       "name": "suspend_access_after_refund_on_terminal_subscription",
-      "filename": "20261222195500_suspend_access_after_refund_on_terminal_subscription.sql"
+      "filename": "20261222195732_suspend_access_after_refund_on_terminal_subscription.sql"
     }
   ]
 }
