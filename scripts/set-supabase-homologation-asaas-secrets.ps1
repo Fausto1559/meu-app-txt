@@ -16,9 +16,13 @@ $PreviewDeploymentId = 'dpl_98uno4X3QmgaWpVeh9hxReCPvknC'
 
 # The script resolves the repository from its own location, not from the
 # PowerShell's current directory, then validates the fixed official path.
+$ScriptRelativePath = 'scripts\set-supabase-homologation-asaas-secrets.ps1'
 $ExpectedScriptPath = [System.IO.Path]::GetFullPath(
-  (Join-Path $ExpectedRepoRoot 'scripts\set-supabase-homologation-asaas-secrets.ps1')
+  (Join-Path $ExpectedRepoRoot $ScriptRelativePath)
 )
+if (-not (Test-Path -LiteralPath $ExpectedScriptPath -PathType Leaf)) {
+  throw "Script não encontrado no checkout oficial: $ExpectedScriptPath"
+}
 $ActualScriptPath = [System.IO.Path]::GetFullPath($PSCommandPath)
 if (-not [string]::Equals($ActualScriptPath, $ExpectedScriptPath, [System.StringComparison]::OrdinalIgnoreCase)) {
   throw "Script fora do checkout oficial. Caminho esperado: $ExpectedScriptPath"
