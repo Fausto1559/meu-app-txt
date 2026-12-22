@@ -39,7 +39,7 @@ assert.equal(Object.keys(importMap.imports || {}).length, 21, 'Edge import map m
 const rawRefs = [...entry.matchAll(/raw\.githubusercontent\.com\/Fausto1559\/meu-app-txt\/([0-9a-f]{40})\//g)].map((match) => match[1]);
 assert.ok(rawRefs.length >= 12, 'API handlers must be imported from immutable Git commits.');
 assert.equal(new Set(rawRefs).size, 1, 'All API handlers must use one immutable source revision.');
-assert.equal(rawRefs[0], 'c2a07593291659acad7a678c1aab0737193e86b8',
+assert.equal(rawRefs[0], 'e4234be848ec7d6282d9f565db89c1af7297c456',
   'Handler source changed; update the gateway only after reviewing the API diff.');
 assert.ok(entry.includes('Deno.env.get("ASAAS_API_KEY")'), 'Asaas API key must be read from Edge secrets.');
 assert.ok(entry.includes('Deno.env.get("ASAAS_ENVIRONMENT") === "sandbox" ? "sandbox" : ""'), 'Homologation Edge must be hard-pinned to Asaas Sandbox.');
