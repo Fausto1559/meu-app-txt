@@ -38,8 +38,16 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
 }
 
 $ActualOrigin = (& git -C $RepoRoot remote get-url origin 2>$null | Out-String).Trim()
-if ($ActualOrigin -ne $ExpectedOrigin) {
-  throw "Remote Git incorreto. Esperado: $ExpectedOrigin"
+$AllowedOrigins = @(
+  'https://github.com/Fausto1559/meu-app-txt.git',
+  'https://github.com/Fausto1559/meu-app-txt',
+  'git@github.com:Fausto1559/meu-app-txt.git',
+  'git@github.com:Fausto1559/meu-app-txt',
+  'ssh://git@github.com/Fausto1559/meu-app-txt.git',
+  'ssh://git@github.com/Fausto1559/meu-app-txt'
+)
+if ($AllowedOrigins -notcontains $ActualOrigin.TrimEnd('/')) {
+  throw 'Remote Git não corresponde ao repositório oficial Fausto1559/meu-app-txt.'
 }
 
 # Atualiza a cópia local a partir da branch oficial antes de executar qualquer
