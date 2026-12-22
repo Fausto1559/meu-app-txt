@@ -1,18 +1,18 @@
 // Public gateway: every business route is authenticated by its own handler.
 // The health route returns configuration-presence flags only; it never returns secrets or user data.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import handler0 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/asaas-readonly-audit.ts";
-import handler1 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/asaas-webhooks.ts";
-import handler2 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/audit-logs.ts";
-import handler3 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/billing-health.ts";
-import handler4 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/billing-reconciliation.ts";
-import handler5 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/me.ts";
-import handler6 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/saas-reports.ts";
-import handler7 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/admin/webhook-events.ts";
-import handler8 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/billing/checkout.ts";
-import handler9 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/billing/status.ts";
-import handler10 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/webhook.ts";
-import handler11 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/c2a07593291659acad7a678c1aab0737193e86b8/api/webhooks.ts";
+import handler0 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/asaas-readonly-audit.ts";
+import handler1 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/asaas-webhooks.ts";
+import handler2 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/audit-logs.ts";
+import handler3 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/billing-health.ts";
+import handler4 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/billing-reconciliation.ts";
+import handler5 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/me.ts";
+import handler6 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/saas-reports.ts";
+import handler7 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/admin/webhook-events.ts";
+import handler8 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/billing/checkout.ts";
+import handler9 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/billing/status.ts";
+import handler10 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/webhook.ts";
+import handler11 from "https://raw.githubusercontent.com/Fausto1559/meu-app-txt/e4234be848ec7d6282d9f565db89c1af7297c456/api/webhooks.ts";
 const ROUTES: Record<string, any> = {
   "/api/admin/asaas-readonly-audit": handler0,
   "/api/admin/asaas-webhooks": handler1,
