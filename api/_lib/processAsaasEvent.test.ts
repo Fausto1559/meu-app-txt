@@ -282,4 +282,89 @@ describe('processAsaasEvent — validação e persistência de pagamentos', () =
     });
     expect(calls.some((call) => call.table === 'payments' && call.method === 'upsert')).toBe(false);
   });
+
+  it('registra PAYMENT_DELETED como cancelamento da cobrança, sem confundir com cancelamento da assinatura', async () => {
+    const { client, calls } = createSupabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({ ...paymentEvent(), event: 'PAYMENT_DELETED' });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.method).toBe('apply_asaas_payment_event');
+    expect(transaction?.value).toMatchObject({
+      p_payment_status: 'canceled',
+      p_event_name: 'PAYMENT_DELETED',
+    });
+  });
+
+  it('registra PAYMENT_RESTORED como cobrança pendente sem reativar acesso por si só', async () => {
+    const { client, calls } = createSupabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({ ...paymentEvent(), event: 'PAYMENT_RESTORED' });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.value).toMatchObject({
+      p_payment_status: 'pending',
+      p_event_name: 'PAYMENT_RESTORED',
+    });
+  });
+
+  it('registra espera da reversão de chargeback para permitir reconciliação posterior', async () => {
+    const { client, calls } = createSupabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({
+      ...paymentEvent(),
+      event: 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+    });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.value).toMatchObject({
+      p_payment_status: 'chargeback',
+      p_event_name: 'PAYMENT_AWAITING_CHARGEBACK_REVERSAL',
+    });
+  });
+
+  it('não altera acesso enquanto o estorno está em processamento ou foi negado', async () => {
+    for (const eventName of ['PAYMENT_REFUND_IN_PROGRESS', 'PAYMENT_REFUND_DENIED']) {
+      const { client, calls } = createSupabaseMock();
+      mockGetAdminSupabase.mockReturnValue(client);
+
+      await processAsaasEvent({ ...paymentEvent(), event: eventName });
+
+      expect(calls.some((call) => call.table === 'rpc')).toBe(false);
+      expect(calls.some((call) => call.method === 'update' || call.method === 'upsert')).toBe(false);
+    }
+  });
+
+  it('mantém a assinatura existente quando uma tentativa de pagamento falha', async () => {
+    const { client, calls } = createSupabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({
+      ...paymentEvent(),
+      event: 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
+    });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.value).toMatchObject({
+      p_payment_status: 'failed',
+      p_event_name: 'PAYMENT_CREDIT_CARD_CAPTURE_REFUSED',
+    });
+  });
+
+  it('encaminha vencimento para a transação de inadimplência', async () => {
+    const { client, calls } = createSupabaseMock();
+    mockGetAdminSupabase.mockReturnValue(client);
+
+    await processAsaasEvent({ ...paymentEvent(), event: 'PAYMENT_OVERDUE' });
+
+    const transaction = calls.find((call) => call.table === 'rpc');
+    expect(transaction?.value).toMatchObject({
+      p_payment_status: 'overdue',
+      p_event_name: 'PAYMENT_OVERDUE',
+    });
+  });
+
 });
