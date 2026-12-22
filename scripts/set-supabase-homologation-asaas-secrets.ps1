@@ -4,10 +4,49 @@ param()
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
+# Caminho local oficial do checkout no Windows.
+$ExpectedRepoRoot = 'C:\Users\USER\Desktop\MEU APP.TXT'
+$ExpectedBranch = 'homologacao/p127-per-experiencia-2026-12-15'
+$ExpectedOrigin = 'https://github.com/Fausto1559/meu-app-txt.git'
+
 $ProjectRef = 'eerqeimqzkgdpvutjfhm'
 $HealthUrl = "https://$ProjectRef.supabase.co/functions/v1/copiloto-api/__health"
 $ExpectedVercelProjectId = 'prj_QQCWl5XprCHmyItlL8fSTFSluMN6'
 $PreviewDeploymentId = 'dpl_98uno4X3QmgaWpVeh9hxReCPvknC'
+
+# The script resolves the repository from its own location, not from the
+# PowerShell's current directory, then validates the fixed official path.
+$ExpectedScriptPath = [System.IO.Path]::GetFullPath(
+  (Join-Path $ExpectedRepoRoot 'scripts\set-supabase-homologation-asaas-secrets.ps1')
+)
+$ActualScriptPath = [System.IO.Path]::GetFullPath($PSCommandPath)
+if (-not [string]::Equals($ActualScriptPath, $ExpectedScriptPath, [System.StringComparison]::OrdinalIgnoreCase)) {
+  throw "Script fora do checkout oficial. Caminho esperado: $ExpectedScriptPath"
+}
+
+$RepoRoot = [System.IO.Path]::GetFullPath((Split-Path -Parent $PSScriptRoot))
+if (-not [string]::Equals($RepoRoot, [System.IO.Path]::GetFullPath($ExpectedRepoRoot), [System.StringComparison]::OrdinalIgnoreCase)) {
+  throw "Raiz do repositório incorreta. Esperado: $ExpectedRepoRoot"
+}
+
+Set-Location -LiteralPath $RepoRoot
+if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot '.git'))) {
+  throw "A pasta não contém um checkout Git: $RepoRoot"
+}
+if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
+  throw 'Git não encontrado no PATH.'
+}
+
+$ActualOrigin = (& git -C $RepoRoot remote get-url origin 2>$null | Out-String).Trim()
+if ($ActualOrigin -ne $ExpectedOrigin) {
+  throw "Remote Git incorreto. Esperado: $ExpectedOrigin"
+}
+$ActualBranch = (& git -C $RepoRoot branch --show-current 2>$null | Out-String).Trim()
+if ($ActualBranch -ne $ExpectedBranch) {
+  throw "Branch incorreta. Esperado: $ExpectedBranch. Atual: $ActualBranch"
+}
+Write-Host "Checkout validado: $RepoRoot"
+Write-Host "Branch validada: $ActualBranch"
 
 if ($env:OS -ne 'Windows_NT') {
   throw 'Execute este script no Windows PowerShell ou PowerShell 7 no Windows.'
@@ -110,7 +149,7 @@ try {
   # Try to fetch environment values from the exact P127 Vercel Preview deployment.
   # Only use the local checkout if its .vercel link matches the known Vercel project.
   $vercelCommand = Get-Command vercel -ErrorAction SilentlyContinue
-  $vercelConfig = Join-Path (Get-Location).Path '.vercel/project.json'
+  $vercelConfig = Join-Path $RepoRoot '.vercel/project.json'
   if ($vercelCommand -and (Test-Path -LiteralPath $vercelConfig)) {
     try {
       $projectInfo = Get-Content -LiteralPath $vercelConfig -Raw | ConvertFrom-Json
