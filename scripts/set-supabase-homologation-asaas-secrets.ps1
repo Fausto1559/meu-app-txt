@@ -41,6 +41,59 @@ $ActualOrigin = (& git -C $RepoRoot remote get-url origin 2>$null | Out-String).
 if ($ActualOrigin -ne $ExpectedOrigin) {
   throw "Remote Git incorreto. Esperado: $ExpectedOrigin"
 }
+
+# Atualiza a cópia local a partir da branch oficial antes de executar qualquer
+# configuração. O script é iniciado novamente após o pull para executar o
+# conteúdo recém-baixado, não a versão antiga que iniciou esta rotina.
+$BootstrapMarker = 'COPILOTO_ASAAS_SCRIPT_BOOTSTRAPPED'
+if ($env:COPILOTO_ASAAS_SCRIPT_BOOTSTRAPPED -eq '1') {
+  Remove-Item -LiteralPath "Env:$BootstrapMarker" -ErrorAction SilentlyContinue
+} else {
+  Write-Host "Checkout: $RepoRoot"
+  Write-Host "Atualizando a branch oficial: $ExpectedBranch"
+
+  & git -C $RepoRoot fetch origin
+  if ($LASTEXITCODE -ne 0) {
+    throw 'git fetch falhou. Nenhuma configuração de segredo foi iniciada.'
+  }
+
+  & git -C $RepoRoot show-ref --verify --quiet "refs/heads/$ExpectedBranch"
+  $localBranchExists = ($LASTEXITCODE -eq 0)
+
+  if ($localBranchExists) {
+    & git -C $RepoRoot switch $ExpectedBranch
+  } else {
+    & git -C $RepoRoot switch --track -c $ExpectedBranch "origin/$ExpectedBranch"
+  }
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Não foi possível entrar na branch oficial. Verifique alterações locais não commitadas; nada foi sobrescrito.'
+  }
+
+  & git -C $RepoRoot pull --ff-only origin $ExpectedBranch
+  if ($LASTEXITCODE -ne 0) {
+    throw 'git pull --ff-only falhou. Nenhuma configuração de segredo foi iniciada.'
+  }
+
+  $ActualBranch = (& git -C $RepoRoot branch --show-current 2>$null | Out-String).Trim()
+  if ($ActualBranch -ne $ExpectedBranch) {
+    throw "Branch incorreta após atualização. Esperado: $ExpectedBranch. Atual: $ActualBranch"
+  }
+  Write-Host "Checkout atualizado e validado: $RepoRoot"
+  Write-Host "Branch validada: $ActualBranch"
+  Write-Host 'Reiniciando o script atualizado...'
+
+  $env:COPILOTO_ASAAS_SCRIPT_BOOTSTRAPPED = '1'
+  try {
+    & $PSCommandPath
+    if ($LASTEXITCODE -and $LASTEXITCODE -ne 0) {
+      throw "A execução da versão atualizada terminou com código $LASTEXITCODE."
+    }
+  } finally {
+    Remove-Item -LiteralPath "Env:$BootstrapMarker" -ErrorAction SilentlyContinue
+  }
+  return
+}
+
 $ActualBranch = (& git -C $RepoRoot branch --show-current 2>$null | Out-String).Trim()
 if ($ActualBranch -ne $ExpectedBranch) {
   throw "Branch incorreta. Esperado: $ExpectedBranch. Atual: $ActualBranch"
