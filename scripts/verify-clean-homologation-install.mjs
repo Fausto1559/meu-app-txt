@@ -75,9 +75,28 @@ const checks = JSON.parse(query(`
         'bank_statement_lines',
         'card_machine_contract_rates',
         'card_statement_imports',
-        'card_statement_operations'
+        'card_statement_operations',
+        'webhook_events'
       ]) as required(name)
       where to_regclass('public.' || required.name) is null
+    ),
+    'webhook_events_processing_lease_column', exists (
+      select 1 from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'webhook_events'
+        and column_name = 'processing_started_at'
+        and data_type = 'timestamp with time zone'
+    ),
+    'webhook_events_client_deny_policy', exists (
+      select 1 from pg_policies
+      where schemaname = 'public'
+        and tablename = 'webhook_events'
+        and policyname = 'deny client access to webhook events'
+        and permissive = 'PERMISSIVE'
+        and roles @> ARRAY['anon', 'authenticated']::name[]
+        and cmd = 'ALL'
+        and qual = 'false'
+        and with_check = 'false'
     ),
     'public_tables_without_rls', (
       select count(*)
@@ -102,6 +121,12 @@ const checks = JSON.parse(query(`
 
 const problems = [];
 if (checks.missing_tables.length) problems.push(`Missing required application tables: ${checks.missing_tables.join(', ')}`);
+if (!checks.webhook_events_processing_lease_column) {
+  problems.push('webhook_events.processing_started_at is missing or has the wrong type.');
+}
+if (!checks.webhook_events_client_deny_policy) {
+  problems.push('webhook_events is missing the restrictive anon/authenticated deny policy.');
+}
 if (Number(checks.public_tables_without_rls) !== 0) problems.push(`Public tables without RLS: ${checks.public_tables_without_rls}`);
 if (Number(checks.owner_memberships) !== 0) problems.push(`Unexpected owner memberships in an empty install: ${checks.owner_memberships}`);
 if (Number(checks.initial_owner_provision_events) !== 0) problems.push(`Unexpected owner-provision audit events in an empty install: ${checks.initial_owner_provision_events}`);
