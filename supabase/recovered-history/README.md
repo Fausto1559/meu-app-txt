@@ -52,3 +52,17 @@ The four production-specific migration rows below were also recovered verbatim f
 - `20261124191406_add_webhook_processing_lease.sql`
 
 Their SQL is semantically equivalent to the homologation counterparts but has different migration timestamps/source lengths. They remain in this production archive and are not added to the active P1.27 homologation runner.
+
+## Production owner provision migration — 2026-12-28 evidence record
+
+The original SQL for production version `20261124141421` was re-read from the authoritative production `supabase_migrations.schema_migrations.statements` row using a read-only query. The database calculated SHA-256 over the exact UTF-8 statement bytes.
+
+- Source project: `genbxhvhmrgyflptnrpi`
+- Exact source length: `918` bytes
+- SHA-256: `1801d072dab09540cf0c92228295fa0b1bd877a1c497871dec8a47a45b24493d`
+- Evidence record: `production/20261124141421_provision_confirmed_primary_owner_membership.evidence.md`
+- Full SQL copy: retained separately in the private evidence package; intentionally not committed to this public repository because its historical account-selection predicate is sensitive.
+- Classification: archival evidence only; never execute from this archive.
+
+Read-only cross-checks confirmed the owner membership and corresponding successful audit event in production. Homologation has its own bootstrap path and does not record this production migration version. No database writes or deployments were performed.
+
