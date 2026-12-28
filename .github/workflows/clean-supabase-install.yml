@@ -1,4 +1,5 @@
 name: Clean Supabase migration install
+# Re-run after fixing the local project identity assertion.
 
 on:
   push:
