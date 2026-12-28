@@ -2,7 +2,7 @@
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
   "verifiedAgainstDatabaseOn": "2026-12-22",
-  "note": "CI allowlist for isolated P127 homologation project only. Includes the 2026-12-22 Asaas lifecycle and terminal-refund entitlement corrections applied to Supabase project eerqeimqzkgdpvutjfhm. Does not execute SQL. Production remains outside this runner.",
+  "note": "CI allowlist for the isolated P127 homologation project only. Includes a conditional webhook_events baseline reconstructed from the 2026-12-27 homologation structural snapshot. It creates the table only when absent; the later migration adds processing_started_at. The runner uses a disposable local Supabase stack and does not execute SQL on hosted projects. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -13,6 +13,11 @@
       "version": "20261118173002",
       "name": "restrict_financial_tables_to_authenticated",
       "filename": "20261118173002_restrict_financial_tables_to_authenticated.sql"
+    },
+    {
+      "version": "20261118174500",
+      "name": "create_webhook_events_baseline_from_homologation_snapshot",
+      "filename": "20261118174500_create_webhook_events_baseline_from_homologation_snapshot.sql"
     },
     {
       "version": "20261123150254",
