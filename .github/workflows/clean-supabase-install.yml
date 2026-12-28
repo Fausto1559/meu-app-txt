@@ -45,7 +45,7 @@ jobs:
           test -z "${SUPABASE_ACCESS_TOKEN}"
           test -z "${SUPABASE_DB_PASSWORD}"
           test -z "${SUPABASE_DB_URL}"
-          node -e "const fs=require('node:fs'); const c=fs.readFileSync('supabase/config.toml','utf8'); if (!/^project_id\\s*=\\s*\\"eerqeimqzkgdpvutjfhm\\"/m.test(c)) process.exit(1)"
+          grep -Fx 'project_id = "eerqeimqzkgdpvutjfhm"' supabase/config.toml
           supabase start
 
       - name: Rebuild empty local database and apply every migration
