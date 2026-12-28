@@ -1024,3 +1024,49 @@ jobs:
 
       - name: Validate Cloudflare Workers bundle without deploying
         run: npm run cloudflare:dry-run
+
+  clean-install:
+    name: Clean Supabase install (local only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      SUPABASE_ACCESS_TOKEN: ""
+      SUPABASE_DB_PASSWORD: ""
+      SUPABASE_DB_URL: ""
+    steps:
+      - name: Checkout homologation source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.x
+
+      - name: Install pinned Supabase CLI
+        run: npm install --no-save --package-lock=false --ignore-scripts --no-audit --no-fund supabase@2.79.0
+
+      - name: Assert isolated local target and start disposable Supabase stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_ACCESS_TOKEN}"
+          test -z "${SUPABASE_DB_PASSWORD}"
+          test -z "${SUPABASE_DB_URL}"
+          node -e "const fs=require('node:fs'); const c=fs.readFileSync('supabase/config.toml','utf8'); if (!/^project_id\\s*=\\s*\\"eerqeimqzkgdpvutjfhm\\"/m.test(c)) process.exit(1)"
+          npx --no-install supabase start
+
+      - name: Rebuild empty local database and apply every migration
+        run: npx --no-install supabase db reset --local --no-seed
+
+      - name: Verify exact migration ledger, schema and no implicit owner
+        run: node scripts/verify-clean-homologation-install.mjs
+
+      - name: Stop disposable Supabase stack
+        if: always()
+        run: npx --no-install supabase stop --no-backup
+
