@@ -1,0 +1,59 @@
+name: Clean Supabase migration install
+
+on:
+  push:
+    branches:
+      - 'audit/**'
+  pull_request:
+    branches:
+      - 'homologacao/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clean-supabase-install-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  clean-install:
+    name: Clean Supabase install (local only)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      SUPABASE_ACCESS_TOKEN: ""
+      SUPABASE_DB_PASSWORD: ""
+      SUPABASE_DB_URL: ""
+    steps:
+      - name: Checkout reviewed branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Supabase CLI
+        uses: supabase/setup-cli@v3
+        with:
+          version: 3.8.0
+
+      - name: Assert isolated local target and start disposable Supabase stack
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -z "${SUPABASE_ACCESS_TOKEN}"
+          test -z "${SUPABASE_DB_PASSWORD}"
+          test -z "${SUPABASE_DB_URL}"
+          node -e "const fs=require('node:fs'); const c=fs.readFileSync('supabase/config.toml','utf8'); if (!/^project_id\\s*=\\s*\\"eerqeimqzkgdpvutjfhm\\"/m.test(c)) process.exit(1)"
+          supabase start
+
+      - name: Rebuild empty local database and apply every migration
+        run: supabase db reset --local --no-seed
+
+      - name: Verify exact migration ledger, schema and no implicit owner
+        run: node scripts/verify-clean-homologation-install.mjs
+
+      - name: Stop disposable Supabase stack
+        if: always()
+        run: supabase stop --no-backup
