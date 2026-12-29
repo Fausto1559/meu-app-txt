@@ -211,6 +211,9 @@ function createCustomerRecoverySupabase() {
 
 describe('POST /api/billing/checkout', () => {
   beforeEach(() => {
+    // Keep calendar-based checkout fixtures stable regardless of CI execution date.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T00:00:00.000Z'));
     vi.clearAllMocks();
     mockGetAuthenticatedUser.mockResolvedValue(null);
     mockIsValidCpfCnpj.mockReturnValue(true);
@@ -222,6 +225,7 @@ describe('POST /api/billing/checkout', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllEnvs();
   });
 
