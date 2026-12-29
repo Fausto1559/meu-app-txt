@@ -45,28 +45,33 @@ CREATE TABLE IF NOT EXISTS public.billing_accounts (
 );
 
 INSERT INTO auth.users(id) VALUES
- ('30000000-0000-4000-8000-000000000003'),
- ('40000000-0000-4000-8000-000000000004'),
- ('50000000-0000-4000-8000-000000000005'),
- ('60000000-0000-4000-8000-000000000006'),
- ('70000000-0000-4000-8000-000000000007'),
- ('80000000-0000-4000-8000-000000000008'),
- ('90000000-0000-4000-8000-000000000009')
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7')
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO public.initial_legal_acceptances(user_id,terms_version,privacy_version)
-SELECT id,'2026-12-13','2026-12-13' FROM auth.users
-WHERE id <> '80000000-0000-4000-8000-000000000008';
+INSERT INTO public.initial_legal_acceptances(user_id,terms_version,privacy_version) VALUES
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','2026-12-13','2026-12-13'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2','2026-12-13','2026-12-13'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3','2026-12-13','2026-12-13'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4','2026-12-13','2026-12-13'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5','2026-12-13','2026-12-13'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7','2026-12-13','2026-12-13');
 
 INSERT INTO public.billing_accounts(user_id,access_status) VALUES
- ('90000000-0000-4000-8000-000000000009','suspended'),
- ('80000000-0000-4000-8000-000000000008','expired'),
- ('90000000-0000-4000-8000-000000000009','past_due'),
- ('80000000-0000-4000-8000-000000000008','trial'),
- ('90000000-0000-4000-8000-000000000009','active'),
- ('80000000-0000-4000-8000-000000000008','suspended');
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','suspended'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2','expired'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3','past_due'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4','trial'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5','active'),
+ ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6','suspended');
+
 INSERT INTO public.admin_memberships(user_id,role,is_active)
-VALUES ('90000000-0000-4000-8000-000000000009','owner',true);
+VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7','owner',true);
 
 INSERT INTO public.p127_recovery_test_records(id,user_id,payload) VALUES
  (1,'90000000-0000-4000-8000-000000000009','suspended'),
