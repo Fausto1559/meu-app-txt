@@ -958,6 +958,9 @@ jobs:
             supabase/migrations/20261213125543_enforce_trial_entitlements_in_financial_rls.sql \
             supabase/migrations/20261220122243_start_trial_after_initial_legal_acceptance.sql \
             supabase/migrations/20261220131835_require_legal_acceptance_for_owner_financial_access.sql \
+            supabase/migrations/20261216181449_unify_financial_record_snapshot_and_ledger.sql \
+            supabase/migrations/20261216181828_fix_financial_record_history_rls_and_null_demo.sql \
+            supabase/migrations/20261216184050_harden_financial_record_sync_boundary.sql \
             supabase/migrations/20261220132313_require_legal_acceptance_for_financial_reads.sql; do
             docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
               -v ON_ERROR_STOP=1 < "$migration"
