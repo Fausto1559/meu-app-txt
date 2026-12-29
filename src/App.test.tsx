@@ -655,6 +655,16 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: /Painel/i })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Escolher Essencial/i })).toBeInTheDocument();
     expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Acessar cobrança, regularização e exportar meus dados/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Acessar cobrança, regularização e exportar meus dados/i }));
+    expect(screen.queryByTestId('trial-expired-paywall')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Perfil · Cobrança e dados/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /P\\.E\\.R\\. Agora/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Exportar lançamentos e simulações/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Restaurar \\/ Sincronizar Backup/i)).not.toBeInTheDocument();
   });
 
   it('não exibe a Central administrativa quando /api/admin/me falha, mesmo para o e-mail conhecido', async () => {
