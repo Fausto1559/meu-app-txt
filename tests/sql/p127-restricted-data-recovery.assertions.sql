@@ -1,3 +1,4 @@
+-- Re-run after correcting isolated fixture identities.
 CREATE OR REPLACE FUNCTION public.p127_assert(p_ok boolean,p_label text)
 RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
