@@ -27,6 +27,23 @@ CREATE POLICY "P127 financial deletes require current entitlement"
   ON public.p127_recovery_test_records FOR DELETE TO authenticated
   USING (false);
 
+-- This CI harness intentionally omits the billing/legal baseline migrations.
+-- Create only the three minimum source tables required by the recovery helper.
+CREATE TABLE IF NOT EXISTS public.initial_legal_acceptances (
+  user_id uuid NOT NULL REFERENCES auth.users(id),
+  terms_version text NOT NULL,
+  privacy_version text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS public.admin_memberships (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id),
+  role text NOT NULL,
+  is_active boolean NOT NULL
+);
+CREATE TABLE IF NOT EXISTS public.billing_accounts (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id),
+  access_status text NOT NULL
+);
+
 INSERT INTO auth.users(id) VALUES
  ('30000000-0000-4000-8000-000000000003'),
  ('40000000-0000-4000-8000-000000000004'),
