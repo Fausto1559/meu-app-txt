@@ -27,7 +27,7 @@ SELECT public.p127_assert(
   'permissive own-user SELECT policy remains'
 );
 SELECT public.p127_assert(
-  NOT has_function_privilege('anon','private.has_current_data_recovery_access()','EXECUTE')
+  NOT function_acl_has_public_execute('private.has_current_data_recovery_access()'::regprocedure)
   AND NOT EXISTS (
     SELECT 1 FROM pg_proc p
     CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
