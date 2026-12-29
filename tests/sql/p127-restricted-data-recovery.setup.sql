@@ -89,7 +89,6 @@ SELECT pg_get_functiondef(p.oid) AS definition,
 FROM pg_proc p
 WHERE p.oid='private.has_current_financial_access()'::regprocedure;
 
-GRANT EXECUTE ON FUNCTION p127_test.assert(boolean,text) TO authenticated;
 
 -- Use isolated identities that do not overlap the other CI fixtures.
 INSERT INTO auth.users(id) VALUES
