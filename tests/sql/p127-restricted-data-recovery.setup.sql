@@ -74,11 +74,11 @@ INSERT INTO public.admin_memberships(user_id,role,is_active)
 VALUES ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7','owner',true);
 
 INSERT INTO public.p127_recovery_test_records(id,user_id,payload) VALUES
- (1,'90000000-0000-4000-8000-000000000009','suspended'),
- (2,'80000000-0000-4000-8000-000000000008','expired'),
- (3,'90000000-0000-4000-8000-000000000009','past_due'),
- (4,'80000000-0000-4000-8000-000000000008','trial'),
- (5,'90000000-0000-4000-8000-000000000009','active'),
- (6,'80000000-0000-4000-8000-000000000008','missing-consent'),
- (7,'90000000-0000-4000-8000-000000000009','admin-owner');
+ (1,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','suspended'),
+ (2,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2','expired'),
+ (3,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3','past_due'),
+ (4,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4','trial'),
+ (5,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5','active'),
+ (6,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6','missing-consent'),
+ (7,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7','admin-owner');
 
