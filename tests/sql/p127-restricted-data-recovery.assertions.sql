@@ -71,3 +71,5 @@ END $$;
 RESET ROLE;
 
 SELECT 'P127_RESTRICTED_RECOVERY_ASSERTIONS_PASS' AS result;
+
+-- Execute assertions against the exact P127 migration output.
