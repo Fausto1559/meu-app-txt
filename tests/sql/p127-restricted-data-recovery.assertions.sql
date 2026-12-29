@@ -2,12 +2,18 @@
 \set ON_ERROR_STOP on
 
 CREATE OR REPLACE FUNCTION p127_test.assert(p_ok boolean,p_label text)
-RETURNS void LANGUAGE plpgsql AS $$
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog
+AS $
 BEGIN
   IF NOT COALESCE(p_ok,false) THEN
     RAISE EXCEPTION 'P127 ASSERTION FAILED: %',p_label;
   END IF;
-END $$;
+END $;
+REVOKE ALL ON FUNCTION p127_test.assert(boolean,text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION p127_test.assert(boolean,text) TO authenticated;
 
 -- Every one of the 27 original restrictive SELECT gates is now routed through
 -- the P127 recovery helper, and no extra or missing target is accepted.
