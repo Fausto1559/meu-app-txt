@@ -981,13 +981,13 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run public landing, login and webhook browser audit
-        if: !contains(github.ref, 'p127-recovery-tests-2026-12-29')
+        if: ${{ !contains(github.ref, 'p127-recovery-tests-2026-12-29') }}
         env:
           HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
         run: node tests/e2e/homologation-browser-audit.mjs
 
       - name: Invoke Supabase Edge Function health endpoint over HTTP
-        if: !contains(github.ref, 'p127-recovery-tests-2026-12-29')
+        if: ${{ !contains(github.ref, 'p127-recovery-tests-2026-12-29') }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1028,7 +1028,7 @@ jobs:
       - name: Verify versioned Supabase Edge source and 12-route map
         run: npm run check:supabase-edge-source
       - name: Verify all Supabase Edge API routes fail closed and CORS works in Brazil
-        if: !contains(github.ref, 'p127-recovery-tests-2026-12-29')
+        if: ${{ !contains(github.ref, 'p127-recovery-tests-2026-12-29') }}
         env:
           SUPABASE_EDGE_BASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api
         run: npm run check:supabase-edge-routes
