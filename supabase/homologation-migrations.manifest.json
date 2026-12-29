@@ -2,7 +2,7 @@
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
   "verifiedAgainstDatabaseOn": "2026-12-22",
-  "note": "CI allowlist for isolated P127 homologation project only. Includes the 2026-12-22 Asaas lifecycle and terminal-refund entitlement corrections applied to Supabase project eerqeimqzkgdpvutjfhm. Does not execute SQL. Production remains outside this runner.",
+  "note": "CI allowlist for isolated P127 homologation project only. Includes the reviewed restricted data-recovery migration. The PostgreSQL 17 integration test runs against a disposable CI database; no Supabase project is contacted. Production remains outside this runner.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -263,6 +263,11 @@
       "version": "20261222195732",
       "name": "suspend_access_after_refund_on_terminal_subscription",
       "filename": "20261222195732_suspend_access_after_refund_on_terminal_subscription.sql"
+    },
+    {
+      "version": "20261229130000",
+      "name": "allow_restricted_data_recovery_during_suspension",
+      "filename": "20261229130000_allow_restricted_data_recovery_during_suspension.sql"
     }
   ]
 }

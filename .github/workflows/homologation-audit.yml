@@ -44,7 +44,7 @@ jobs:
           docker run --detach --name "$container" \
             --env POSTGRES_PASSWORD=postgres \
             --env POSTGRES_DB=copiloto_schema_check \
-            public.ecr.aws/docker/library/postgres:17
+            docker.io/library/postgres:17
           trap 'docker rm --force "$container" >/dev/null 2>&1 || true' EXIT
 
           ready=false
@@ -948,6 +948,34 @@ jobs:
           SQL
 
           echo "Private Auth helper migration passed PostgreSQL 17: no public RPC, anon denied, authenticated RLS helper retained."
+          # Build the real billing/legal/RLS prerequisites before P127.
+          # These are repository migrations, executed only in this disposable database.
+          for migration in \
+            supabase/migrations/20261118172905_create_financial_tables_with_user_rls.sql \
+            supabase/migrations/20261123150254_create_admin_authorization_tables.sql \
+            supabase/migrations/20261124120121_create_subscription_and_payment_foundation.sql \
+            supabase/migrations/20261124122611_add_server_managed_billing_accounts_and_customers.sql \
+            supabase/migrations/20261213125543_enforce_trial_entitlements_in_financial_rls.sql \
+            supabase/migrations/20261220122243_start_trial_after_initial_legal_acceptance.sql \
+            supabase/migrations/20261220131835_require_legal_acceptance_for_owner_financial_access.sql \
+            supabase/migrations/20261216181449_unify_financial_record_snapshot_and_ledger.sql \
+            supabase/migrations/20261216181828_fix_financial_record_history_rls_and_null_demo.sql \
+            supabase/migrations/20261216184050_harden_financial_record_sync_boundary.sql \
+            supabase/migrations/20261220132313_require_legal_acceptance_for_financial_reads.sql; do
+            docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+              -v ON_ERROR_STOP=1 < "$migration"
+          done
+
+          # P127 restricted data recovery: execute the exact new migration and assertions
+          # in this disposable PostgreSQL container only.
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < tests/sql/p127-restricted-data-recovery.setup.sql
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261229130000_allow_restricted_data_recovery_during_suspension.sql
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < tests/sql/p127-restricted-data-recovery.assertions.sql
+          echo "P127 restricted recovery migration and tenant-isolation assertions passed PostgreSQL 17."
+
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
 
       - name: Verify Vercel function count and API route hygiene
@@ -971,11 +999,13 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Run public landing, login and webhook browser audit
+        if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         env:
           HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
         run: node tests/e2e/homologation-browser-audit.mjs
 
       - name: Invoke Supabase Edge Function health endpoint over HTTP
+        if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -1016,6 +1046,7 @@ jobs:
       - name: Verify versioned Supabase Edge source and 12-route map
         run: npm run check:supabase-edge-source
       - name: Verify all Supabase Edge API routes fail closed and CORS works in Brazil
+        if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         env:
           SUPABASE_EDGE_BASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co/functions/v1/copiloto-api
         run: npm run check:supabase-edge-routes

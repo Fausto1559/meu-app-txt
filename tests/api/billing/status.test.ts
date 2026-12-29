@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   mockResetBillingAccount();
 });
@@ -68,6 +69,11 @@ function createResponse() {
 }
 
 describe('GET /api/billing/status', () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-20T00:00:00.000Z'));
+  });
+
   it('rejects requests without a bearer session before accessing privileged Supabase config', async () => {
     const req = { method: 'GET', headers: {} } as any;
     const res = createResponse();
