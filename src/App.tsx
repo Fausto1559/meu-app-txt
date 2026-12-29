@@ -2399,7 +2399,7 @@ export default function App() {
   }
 
   /* v8 ignore start */
-  if (isTrialExpiredDay31 && !canRenderOwnerReportsEntry) {
+  if (isTrialExpiredDay31 && activeNav !== 'perfil' && !canRenderOwnerReportsEntry) {
     return (
       <div
         data-testid="trial-expired-paywall"
@@ -2421,6 +2421,13 @@ export default function App() {
               <strong className="text-white">{userEmail}</strong> estão salvos.
               Escolha um dos 3 planos abaixo para liberar seu acesso após a confirmação do pagamento:
             </p>
+            <button
+              type="button"
+              onClick={() => setActiveNav('perfil')}
+              className="rounded-xl border border-sky-500/50 bg-sky-500/10 px-4 py-3 text-sm font-bold text-sky-100 hover:bg-sky-500/20"
+            >
+              Acessar cobrança, regularização e exportar meus dados
+            </button>
             <p
               role="status"
               data-testid="expired-features-notice"
@@ -2843,25 +2850,28 @@ export default function App() {
 
           {/* Zone 2: Navigation Links */}
           <nav aria-label="Navegação principal do aplicativo" className="premium-app-nav flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300">
-            {[
-              { id: 'per', label: 'P.E.R. Agora', icon: Target },
-              { id: 'painel', label: 'Painel', icon: LayoutGrid },
-              { id: 'calculadora', label: 'Calculadora', icon: Calculator },
-              { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
-              { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-              { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
-              ...(isAdminAuthorized
-                ? [
-                    ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
-                    {
-                      id: 'webhooks',
-                      label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação (Equipe)',
-                      icon: Webhook,
-                    },
-                  ]
-                : []),
-              { id: 'perfil', label: 'Perfil', icon: User },
-            ].map((item) => {
+            {(isTrialExpiredDay31
+              ? [{ id: 'perfil', label: 'Perfil · Cobrança e dados', icon: User }]
+              : [
+                  { id: 'per', label: 'P.E.R. Agora', icon: Target },
+                  { id: 'painel', label: 'Painel', icon: LayoutGrid },
+                  { id: 'calculadora', label: 'Calculadora', icon: Calculator },
+                  { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
+                  { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
+                  { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
+                  ...(isAdminAuthorized
+                    ? [
+                        ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
+                        {
+                          id: 'webhooks',
+                          label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação (Equipe)',
+                          icon: Webhook,
+                        },
+                      ]
+                    : []),
+                  { id: 'perfil', label: 'Perfil', icon: User },
+                ]
+            ).map((item) => {
               const Icon = item.icon;
               const isActive = activeNav === item.id;
               return (
@@ -3980,15 +3990,17 @@ export default function App() {
               >
                 ☁️ Exportar lançamentos e simulações (.JSON)
               </button>
-              <label className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 rounded-lg border border-indigo-500/40 cursor-pointer">
-                <span>🔄 Restaurar / Sincronizar Backup (.JSON)</span>
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={handleImportMultiDeviceBackup}
-                  className="hidden"
-                />
-              </label>
+              {!isTrialExpiredDay31 && (
+                <label className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 rounded-lg border border-indigo-500/40 cursor-pointer">
+                  <span>🔄 Restaurar / Sincronizar Backup (.JSON)</span>
+                  <input
+                    type="file"
+                    accept=".json,application/json"
+                    onChange={handleImportMultiDeviceBackup}
+                    className="hidden"
+                  />
+                </label>
+              )}
               <button
                 type="button"
                 onClick={handleReviewLgpdModal}
