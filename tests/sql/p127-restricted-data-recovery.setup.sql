@@ -5,6 +5,7 @@
 
 CREATE SCHEMA p127_test;
 REVOKE ALL ON SCHEMA p127_test FROM PUBLIC, anon, authenticated;
+GRANT USAGE ON SCHEMA p127_test TO authenticated;
 
 CREATE TABLE p127_test.expected_tables (tablename text PRIMARY KEY);
 INSERT INTO p127_test.expected_tables(tablename) VALUES
@@ -87,6 +88,8 @@ SELECT pg_get_functiondef(p.oid) AS definition,
        coalesce(p.proacl::text,'<default>') AS acl
 FROM pg_proc p
 WHERE p.oid='private.has_current_financial_access()'::regprocedure;
+
+GRANT EXECUTE ON FUNCTION p127_test.assert(boolean,text) TO authenticated;
 
 -- Use isolated identities that do not overlap the other CI fixtures.
 INSERT INTO auth.users(id) VALUES
