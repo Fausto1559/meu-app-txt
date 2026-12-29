@@ -36,6 +36,79 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund
 
+      - name: Run full dependency audit
+        continue-on-error: true
+        run: |
+          npm audit --json > npm-audit-full.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('npm-audit-full.json', 'utf8'));
+          const counts = report.metadata?.vulnerabilities ?? {};
+          console.log('FULL AUDIT COUNTS:', JSON.stringify(counts));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(JSON.stringify({
+              name,
+              severity: item.severity,
+              direct: item.isDirect,
+              range: item.range,
+              fixAvailable: item.fixAvailable,
+              via: item.via.map(v => typeof v === 'string' ? v : {
+                name: v.name, title: v.title, range: v.range, url: v.url
+              })
+            }));
+          }
+          NODE
+
+      - name: Run production dependency audit
+        continue-on-error: true
+        run: |
+          npm audit --omit=dev --json > npm-audit-production.json || true
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const report = JSON.parse(fs.readFileSync('npm-audit-production.json', 'utf8'));
+          console.log('PRODUCTION AUDIT COUNTS:', JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+          for (const [name, item] of Object.entries(report.vulnerabilities ?? {})) {
+            console.log(JSON.stringify({name, severity:item.severity, direct:item.isDirect, range:item.range, fixAvailable:item.fixAvailable}));
+          }
+          NODE
+
+      - name: Enforce zero dependency vulnerabilities
+        if: always()
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const files = ['npm-audit-full.json', 'npm-audit-production.json'];
+          let failed = false;
+          for (const file of files) {
+            if (!fs.existsSync(file)) {
+              console.error('Missing audit report:', file);
+              failed = true;
+              continue;
+            }
+            let report;
+            try {
+              report = JSON.parse(fs.readFileSync(file, 'utf8'));
+            } catch {
+              console.error('Invalid audit report:', file);
+              failed = true;
+              continue;
+            }
+            const counts = report.metadata?.vulnerabilities;
+            if (!counts || typeof counts.total !== 'number') {
+              console.error('Audit report has no vulnerability summary:', file);
+              failed = true;
+              continue;
+            }
+            console.log(file + ':', JSON.stringify(counts));
+            if (counts.total > 0) failed = true;
+          }
+          if (failed) {
+            console.error('CI blocked: dependency vulnerabilities or incomplete audit results detected.');
+            process.exit(1);
+          }
+          console.log('Dependency audit gate passed: zero vulnerabilities in full and production trees.');
+          NODE
+
       - name: Validate financial schema proposal on disposable PostgreSQL 17
         shell: bash
         run: |
