@@ -664,7 +664,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Exportar lançamentos e simulações/i })).toBeInTheDocument();
-    expect(screen.queryByText(/Restaurar \\/ Sincronizar Backup/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Restaurar \/ Sincronizar Backup/i)).not.toBeInTheDocument();
   });
 
   it('não exibe a Central administrativa quando /api/admin/me falha, mesmo para o e-mail conhecido', async () => {
