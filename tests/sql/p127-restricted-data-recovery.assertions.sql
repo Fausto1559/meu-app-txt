@@ -6,12 +6,11 @@ RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog
-AS $
-BEGIN
+AS 'BEGIN
   IF NOT COALESCE(p_ok,false) THEN
-    RAISE EXCEPTION 'P127 ASSERTION FAILED: %',p_label;
+    RAISE EXCEPTION ''P127 ASSERTION FAILED: %'',p_label;
   END IF;
-END $;
+END';
 REVOKE ALL ON FUNCTION p127_test.assert(boolean,text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION p127_test.assert(boolean,text) TO authenticated;
 
