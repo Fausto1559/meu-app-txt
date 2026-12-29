@@ -45,28 +45,28 @@ SELECT public.p127_assert(
 
 -- Each eligible state can read exactly its own preserved row.
 SET ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',false);
 SELECT public.p127_assert((SELECT count(*)=1 AND min(payload)='suspended' FROM public.p127_recovery_test_records),'suspended owner reads own data only');
-SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2',false);
 SELECT public.p127_assert((SELECT count(*)=1 AND min(payload)='expired' FROM public.p127_recovery_test_records),'expired owner reads own data only');
-SELECT set_config('request.jwt.claim.sub','30000000-0000-4000-8000-000000000003',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa3',false);
 SELECT public.p127_assert((SELECT count(*)=1 AND min(payload)='past_due' FROM public.p127_recovery_test_records),'past_due owner reads own data only');
-SELECT set_config('request.jwt.claim.sub','40000000-0000-4000-8000-000000000004',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa4',false);
 SELECT public.p127_assert((SELECT count(*)=1 AND min(payload)='trial' FROM public.p127_recovery_test_records),'trial owner reads own data only');
-SELECT set_config('request.jwt.claim.sub','50000000-0000-4000-8000-000000000005',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa5',false);
 SELECT public.p127_assert((SELECT count(*)=1 AND min(payload)='active' FROM public.p127_recovery_test_records),'active owner reads own data only');
-SELECT set_config('request.jwt.claim.sub','70000000-0000-4000-8000-000000000007',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7',false);
 SELECT public.p127_assert((SELECT count(*)=1 AND min(payload)='admin-owner' FROM public.p127_recovery_test_records),'active administrative owner can read own data');
-SELECT set_config('request.jwt.claim.sub','60000000-0000-4000-8000-000000000006',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa6',false);
 SELECT public.p127_assert((SELECT count(*)=0 FROM public.p127_recovery_test_records),'missing legal acceptance blocks reads');
 
 -- Suspended user may not perform financial writes despite recovery SELECT access.
-SELECT set_config('request.jwt.claim.sub','10000000-0000-4000-8000-000000000001',false);
+SELECT set_config('request.jwt.claim.sub','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',false);
 DO $$
 BEGIN
   BEGIN
     INSERT INTO public.p127_recovery_test_records(id,user_id,payload)
-    VALUES (99,'10000000-0000-4000-8000-000000000001','must-not-write');
+    VALUES (99,'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1','must-not-write');
     RAISE EXCEPTION 'P127 ASSERTION FAILED: financial INSERT unexpectedly succeeded';
   EXCEPTION WHEN insufficient_privilege THEN
     NULL;
