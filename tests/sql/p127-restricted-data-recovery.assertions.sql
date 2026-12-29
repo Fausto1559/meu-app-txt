@@ -28,17 +28,12 @@ SELECT public.p127_assert(
   'permissive own-user SELECT policy remains'
 );
 SELECT public.p127_assert(
-  NOT EXISTS (
-    SELECT 1 FROM pg_proc p
-    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
-    WHERE p.oid='private.has_current_data_recovery_access()'::regprocedure
-      AND a.grantee=0 AND a.privilege_type='EXECUTE'
-  )
+NOT has_function_privilege('anon','private.has_current_data_recovery_access()','EXECUTE')
   AND NOT EXISTS (
     SELECT 1 FROM pg_proc p
-    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl
     WHERE p.oid='private.has_current_data_recovery_access()'::regprocedure
-      AND a.grantee=0 AND a.privilege_type='EXECUTE'
+      AND acl.grantee=0 AND acl.privilege_type='EXECUTE'
   )
   AND has_function_privilege('authenticated','private.has_current_data_recovery_access()','EXECUTE'),
   'helper is executable by authenticated but not anon/PUBLIC'
