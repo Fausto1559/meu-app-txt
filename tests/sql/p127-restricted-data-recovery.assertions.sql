@@ -27,7 +27,12 @@ SELECT public.p127_assert(
   'permissive own-user SELECT policy remains'
 );
 SELECT public.p127_assert(
-  NOT function_acl_has_public_execute('private.has_current_data_recovery_access()'::regprocedure)
+  NOT EXISTS (
+    SELECT 1 FROM pg_proc p
+    CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+    WHERE p.oid='private.has_current_data_recovery_access()'::regprocedure
+      AND a.grantee=0 AND a.privilege_type='EXECUTE'
+  )
   AND NOT EXISTS (
     SELECT 1 FROM pg_proc p
     CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
