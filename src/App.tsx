@@ -1676,7 +1676,7 @@ export default function App() {
           ]
         : []),
     ];
-    const lockCustomerModules = isTrialExpiredDay31 && !isAdminOwner;
+    const lockCustomerModules = isTrialExpiredDay31;
 
     return (
       <div data-testid="app-navigation-groups" className="flex flex-col gap-2">
@@ -2499,7 +2499,7 @@ export default function App() {
   }
 
   /* v8 ignore start */
-  if (isTrialExpiredDay31 && activeNav !== 'perfil' && !canRenderOwnerReportsEntry) {
+  if (isTrialExpiredDay31 && !['perfil', 'webhooks', 'escala', 'relatorios-saas'].includes(activeNav)) {
     return (
       <div
         data-testid="trial-expired-paywall"
