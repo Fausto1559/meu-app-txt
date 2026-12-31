@@ -184,6 +184,7 @@ export default function App() {
   const isAuthorizedAdministrativeNav =
     (activeNav === 'webhooks' && isAdminAuthorized) ||
     ((activeNav === 'escala' || activeNav === 'relatorios-saas') && isAdminOwner);
+  const hasCustomerFinancialEntitlement = ['trial', 'active'].includes(billingAccessStatus);
   const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
@@ -1681,7 +1682,7 @@ export default function App() {
         { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
       );
     }
-    const lockCustomerModules = billingAccessStatus !== 'trial' && billingAccessStatus !== 'active';
+    const lockCustomerModules = !hasCustomerFinancialEntitlement;
 
     return (
       <div data-testid="app-navigation-groups" className="flex flex-col gap-2">
@@ -3830,7 +3831,18 @@ export default function App() {
           <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando relatórios administrativos…</div>}>
           <AdministrativeReportsCenter
             todayISO={todayISO}
-            financeReports={cloudReadyUserId === authUserId ? (
+            financeReports={!hasCustomerFinancialEntitlement ? (
+              <div
+                role="status"
+                data-testid="admin-finance-reports-locked"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100"
+              >
+                <strong className="block">Relatórios financeiros bloqueados</strong>
+                <span>
+                  A administração SaaS continua disponível, mas os relatórios financeiros da conta exigem período gratuito válido ou assinatura ativa confirmada pelo servidor. O papel administrativo não substitui esse direito de acesso.
+                </span>
+              </div>
+            ) : cloudReadyUserId === authUserId ? (
               <React.Suspense fallback={<div role="status" className="sr-only">Carregando relatórios financeiros…</div>}>
 <LazyReportsSection
               userId={authUserId}
