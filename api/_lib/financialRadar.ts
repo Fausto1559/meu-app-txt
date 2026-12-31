@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import { parseBankStatementFile } from '../../src/utils/bankStatementParser.js';
 import { parseCardStatementCsv } from '../../src/utils/cardStatementParser.js';
-import { hasFinancialMutationAccess } from './financeRecovery.js';
+import { hasCurrentFinancialEntitlement } from './financeRecovery.js';
 
 type AnyClient = any;
 function fail(res: VercelResponse, status: number, error: string) { res.status(status).json({ ok: false, error }); }
@@ -332,7 +332,7 @@ export async function handleFinancialRadarAction(req:VercelRequest,res:VercelRes
   const action=textValue(body.action,64);
   if(!action||!action.startsWith('finance_'))return false;
   try {
-    if(!(await hasFinancialMutationAccess(supabase,userId))) {
+    if(!(await hasCurrentFinancialEntitlement(supabase,userId))) {
       fail(res,403,'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
       return true;
     }
@@ -575,6 +575,16 @@ export async function handleFinancialRadarRead(
   res: VercelResponse,
   context: { supabase: AnyClient; user: { id: string } },
 ) {
+  let hasAccess = false;
+  try {
+    hasAccess = await hasCurrentFinancialEntitlement(context.supabase, context.user.id);
+  } catch (error) {
+    console.error('Falha ao validar acesso ao Radar financeiro:', error instanceof Error ? error.message : 'erro desconhecido');
+    return fail(res, 503, 'Não foi possível validar o acesso financeiro.');
+  }
+  if (!hasAccess) {
+    return fail(res, 403, 'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
+  }
   try {
     const radar=await loadFinancialRadar(context.supabase,context.user.id);
     return res.status(200).json({ok:true,...radar});
