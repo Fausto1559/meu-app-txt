@@ -14,7 +14,7 @@ function responseMock() {
 
 function contextMock(
   rpcResult: { data?: unknown; error?: unknown } = { data: { id: 'customer-1' } },
-  access: 'trial' | 'expired' | 'owner' | 'owner_expired' = 'trial',
+  access: 'trial' | 'expired' | 'owner' | 'owner_expired' | 'paid' | 'owner_paid' = 'trial',
 ) {
   const rpc = vi.fn(async () => rpcResult);
   const from = vi.fn((table: string) => {
@@ -23,13 +23,18 @@ function contextMock(
       eq: vi.fn(() => builder),
       maybeSingle: vi.fn(async () => {
         if (table === 'admin_memberships') {
-          return { data: access === 'owner' || access === 'owner_expired' ? { user_id: 'authenticated-user-1' } : null, error: null };
+          return { data: access === 'owner' || access === 'owner_expired' || access === 'owner_paid' ? { user_id: 'authenticated-user-1' } : null, error: null };
+        }
+        if (table === 'subscriptions') {
+          return { data: access === 'paid' || access === 'owner_paid'
+            ? { status: 'active', current_period_end: '2099-01-01T00:00:00.000Z', metadata: {} }
+            : null, error: null };
         }
         if (table === 'billing_accounts') {
           return {
             data: access === 'expired' || access === 'owner_expired'
               ? { access_status: 'trial', trial_ends_at: '2020-01-01T00:00:00.000Z', current_subscription_id: null }
-              : { access_status: 'trial', trial_ends_at: '2099-01-01T00:00:00.000Z', current_subscription_id: null },
+              : { access_status: access === 'paid' || access === 'owner_paid' ? 'active' : 'trial', trial_ends_at: '2099-01-01T00:00:00.000Z', current_subscription_id: access === 'paid' || access === 'owner_paid' ? 'paid-subscription-1' : null },
             error: null,
           };
         }
@@ -154,6 +159,30 @@ describe('finance recovery API actions', () => {
     });
     expect(res.statusCode).toBe(403);
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('allows a regular user with a current paid subscription to write financial data', async () => {
+    const { context, rpc } = contextMock({ data: { sale_id: 'sale-paid', receivable_id: 'rec-paid' } }, 'paid');
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado', customerId: 'customer-1', description: 'Venda com assinatura paga',
+      amount: 100, dueDate: '2026-12-20', paymentMethod: 'pix', idempotencyKey: 'paid-user-key-01',
+    });
+    expect(res.statusCode).toBe(201);
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith('finance_create_fiado_sale', expect.objectContaining({ p_user_id: 'authenticated-user-1' }));
+  });
+
+  it('allows an administrative owner with a current paid subscription to write financial data', async () => {
+    const { context, rpc } = contextMock({ data: { sale_id: 'sale-owner-paid', receivable_id: 'rec-owner-paid' } }, 'owner_paid');
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_create_fiado', customerId: 'customer-1', description: 'Venda owner com assinatura paga',
+      amount: 100, dueDate: '2026-12-20', paymentMethod: 'pix', idempotencyKey: 'paid-owner-key-01',
+    });
+    expect(res.statusCode).toBe(201);
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith('finance_create_fiado_sale', expect.objectContaining({ p_user_id: 'authenticated-user-1' }));
   });
 
 });
