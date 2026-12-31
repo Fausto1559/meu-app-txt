@@ -140,20 +140,20 @@ describe('finance recovery API actions', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('allows an active owner even when the billing trial is expired', async () => {
-    const { context, rpc } = contextMock({ data: { sale_id: 'sale-owner', receivable_id: 'rec-owner' } }, 'owner');
+  it('blocks an administrative owner when the billing trial is expired', async () => {
+    const { context, rpc } = contextMock({ data: { sale_id: 'sale-owner', receivable_id: 'rec-owner' } }, 'expired');
     const res = responseMock();
     await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
       action: 'finance_create_fiado',
       customerId: 'customer-1',
-      description: 'Venda do owner',
+      description: 'Venda do owner sem assinatura',
       amount: 100,
       dueDate: '2026-12-20',
       paymentMethod: 'pix',
       idempotencyKey: 'owner-sale-key-01',
     });
-    expect(res.statusCode).toBe(201);
-    expect(rpc).toHaveBeenCalledOnce();
+    expect(res.statusCode).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
   });
 
 });
