@@ -591,6 +591,8 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByText(/Validação temporariamente indisponível/i)).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('admin-nav-relatorios-saas'));
     expect(await screen.findByRole('heading', { name: /Central Administrativa de Relatórios SaaS/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Relatórios financeiros/i }));
+    expect(await screen.findByTestId('admin-finance-reports-locked')).toHaveTextContent(/assinatura ativa confirmada pelo servidor/i);
     expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
   });
 
@@ -627,6 +629,9 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('admin-nav-relatorios-saas'));
     expect(await screen.findByRole('heading', { name: /Central Administrativa de Relatórios SaaS/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Relatórios financeiros/i }));
+    expect(await screen.findByTestId('admin-finance-reports-locked')).toHaveTextContent(/papel administrativo não substitui/i);
+    expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
     expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
   });
 
