@@ -1706,7 +1706,7 @@ export default function App() {
                     ? 'Não foi possível validar sua assinatura. O acesso a este módulo permanece bloqueado até a confirmação do servidor.'
                     : billingAccessStatus === 'loading'
                       ? 'Validando assinatura. Este módulo ficará bloqueado até a confirmação do servidor.'
-                      : 'Assinatura sem direito de acesso ou período encerrado. Acesse Perfil para regularizar. O servidor continua bloqueando este módulo.'
+                      : 'Assinatura expirada ou sem direito de acesso. Acesse Perfil para regularizar. O servidor continua bloqueando este módulo.'
                   : item.label}
                 onClick={() => setActiveNav(item.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
