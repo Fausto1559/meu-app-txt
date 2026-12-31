@@ -22,16 +22,7 @@ function dateOnly(value: unknown): string | null {
 }
 const methods = new Set(['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia']);
 
-export async function hasFinancialMutationAccess(supabase: any, userId: string): Promise<boolean> {
-  const owner = await supabase.from('admin_memberships')
-    .select('user_id')
-    .eq('user_id', userId)
-    .eq('role', 'owner')
-    .eq('is_active', true)
-    .maybeSingle();
-  if (owner.error) throw owner.error;
-  if (owner.data) return true;
-
+export async function hasCurrentFinancialEntitlement(supabase: any, userId: string): Promise<boolean> {
   const accountResult = await supabase.from('billing_accounts')
     .select('access_status,trial_ends_at,current_subscription_id')
     .eq('user_id', userId)
@@ -77,6 +68,14 @@ export async function hasFinancialMutationAccess(supabase: any, userId: string):
 
 export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelResponse, context: FinanceContext) {
   const { supabase, user } = context;
+  let hasAccess = false;
+  try {
+    hasAccess = await hasCurrentFinancialEntitlement(supabase, user.id);
+  } catch (error) {
+    console.error('Falha ao validar acesso financeiro para leitura:', error instanceof Error ? error.message : 'erro desconhecido');
+    return fail(res, 503, 'Não foi possível validar o acesso financeiro. Nenhum dado operacional foi consultado.');
+  }
+  if (!hasAccess) return fail(res, 403, 'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
   const [settingsResult, customersResult, receivablesResult] = await Promise.all([
     supabase.from('per_user_settings').select('fixed_monthly_costs,contribution_per_sale,fiado_global_limit,fiado_alert_threshold_percent,fiado_limit_policy').eq('user_id', user.id).maybeSingle(),
     supabase.from('customers').select('id,name,phone,email,individual_credit_limit,alert_threshold_percent,created_at').eq('user_id', user.id).is('archived_at', null).order('name'),
@@ -121,7 +120,7 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
   if (!action || !action.startsWith('finance_')) return fail(res, 400, 'Operação financeira não reconhecida.');
   let hasAccess = false;
   try {
-    hasAccess = await hasFinancialMutationAccess(supabase, user.id);
+    hasAccess = await hasCurrentFinancialEntitlement(supabase, user.id);
   } catch (error) {
     console.error('Falha ao validar acesso financeiro:', error instanceof Error ? error.message : 'erro desconhecido');
     return fail(res, 503, 'Não foi possível validar o acesso financeiro. Nenhuma alteração foi realizada.');
