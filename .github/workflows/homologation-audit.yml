@@ -990,6 +990,18 @@ jobs:
             if pg_get_functiondef('private.has_current_financial_access()'::regprocedure) like '%admin_memberships%' then
               raise exception 'P128 ASSERTION FAILED: admin membership still appears in financial entitlement helper';
             end if;
+            perform set_config('request.jwt.claim.sub', v_owner::text, true);
+            if private.has_current_financial_access() then
+              raise exception 'P128 ASSERTION FAILED: owner without billing entitlement received financial access';
+            end if;
+            perform set_config('request.jwt.claim.sub', v_trial::text, true);
+            if not private.has_current_financial_access() then
+              raise exception 'P128 ASSERTION FAILED: valid trial account lost financial access';
+            end if;
+            perform set_config('request.jwt.claim.sub', v_suspended::text, true);
+            if private.has_current_financial_access() then
+              raise exception 'P128 ASSERTION FAILED: suspended account received financial access';
+            end if;
             if has_function_privilege('anon','private.has_current_financial_access()','EXECUTE') then
               raise exception 'P128 ASSERTION FAILED: anon can execute financial entitlement helper';
             end if;
