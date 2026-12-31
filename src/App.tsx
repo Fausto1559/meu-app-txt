@@ -109,6 +109,7 @@ import {
 type NavTab =
   | 'per'
   | 'painel'
+  | 'fiado'
   | 'calculadora'
   | 'fechamento'
   | 'contador'
@@ -117,6 +118,12 @@ type NavTab =
   | 'relatorios-saas'
   | 'webhooks'
   | 'perfil';
+
+type AppNavigationItem = {
+  id: NavTab;
+  label: string;
+  icon: typeof LayoutGrid;
+};
 
 export const STORAGE_KEY_RECORDS = 'copiloto_financeiro_records_v1';
 export const STORAGE_KEY_MACHINES = 'copiloto_financeiro_machines_v1';
@@ -1647,6 +1654,99 @@ export default function App() {
     setPendingReportsScroll(false);
   }, [activeNav, pendingReportsScroll]);
 
+  const renderAppNavigation = () => {
+    const mainNavItems: AppNavigationItem[] = [
+      { id: 'painel', label: 'Painel', icon: LayoutGrid },
+      { id: 'per', label: 'P.E.R. Agora', icon: Target },
+      { id: 'fiado', label: 'Fiado', icon: DollarSign },
+      { id: 'calculadora', label: 'Calculadora', icon: Calculator },
+      { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
+      { id: 'contador', label: 'Central do Contador', icon: ShieldCheck },
+      { id: 'openfinance', label: 'Taxas e Extratos', icon: Cpu },
+      { id: 'perfil', label: 'Perfil', icon: User },
+    ];
+    const adminNavItems: AppNavigationItem[] = [
+      ...(isAdminAuthorized
+        ? [{ id: 'webhooks', label: 'Conexões e Conciliação Asaas', icon: Webhook }]
+        : []),
+      ...(isAdminOwner
+        ? [
+            { id: 'escala', label: 'Escala & Uso', icon: Crown },
+            { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
+          ]
+        : []),
+    ];
+    const lockCustomerModules = isTrialExpiredDay31 && !isAdminOwner;
+
+    return (
+      <div data-testid="app-navigation-groups" className="flex flex-col gap-2">
+        <nav
+          aria-label="Navegação principal do aplicativo"
+          data-testid="main-app-navigation"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300"
+        >
+          {mainNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeNav === item.id;
+            const isLocked = lockCustomerModules && item.id !== 'perfil';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`nav-${item.id}`}
+                aria-label={isLocked ? `${item.label} — bloqueado por assinatura expirada` : item.label}
+                aria-current={isActive ? 'page' : undefined}
+                title={isLocked
+                  ? 'Assinatura expirada. Acesse Perfil para regularizar. O servidor continua bloqueando este módulo.'
+                  : item.label}
+                onClick={() => setActiveNav(item.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-[#17233d]'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
+                <span>{item.label}</span>
+                {isLocked && <span aria-hidden="true" className="text-amber-300">🔒</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {adminNavItems.length > 0 && (
+          <nav
+            aria-label="Controles administrativos"
+            data-testid="admin-app-navigation"
+            className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-t border-amber-500/20 pt-2 text-xs font-medium text-amber-100"
+          >
+            {adminNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`admin-nav-${item.id}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setActiveNav(item.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                      : 'border border-amber-500/25 text-amber-100 hover:bg-amber-500/10'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </div>
+    );
+  };
+
   if (isAuthLoading) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center" role="status" aria-live="polite">
@@ -2403,8 +2503,18 @@ export default function App() {
     return (
       <div
         data-testid="trial-expired-paywall"
-        className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10"
+        className="min-h-screen bg-[#0a0f1d] text-slate-100"
       >
+        <header className="border-b border-[#1e2d4a] bg-[#0b101b] px-4 py-4 no-print">
+          <div className="mx-auto max-w-[1360px] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm font-extrabold text-white">Copiloto Financeiro</strong>
+              <span className="text-[11px] text-rose-200">Módulos visíveis · acesso condicionado à assinatura</span>
+            </div>
+            {renderAppNavigation()}
+          </div>
+        </header>
+        <main className="flex justify-center px-4 py-8 sm:py-10">
         <div className="w-full max-w-4xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col items-center text-center space-y-2">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
@@ -2547,6 +2657,7 @@ export default function App() {
             </button>
           </div>
         </div>
+        </main>
         {checkoutPlan && (
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
@@ -2848,58 +2959,7 @@ export default function App() {
             </a>
           </div>
 
-          {/* Zone 2: Navigation Links */}
-          <nav aria-label="Navegação principal do aplicativo" className="premium-app-nav flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300">
-            {(isTrialExpiredDay31
-              ? [{ id: 'perfil', label: 'Perfil · Cobrança e dados', icon: User }]
-              : [
-                  { id: 'per', label: 'P.E.R. Agora', icon: Target },
-                  { id: 'painel', label: 'Painel', icon: LayoutGrid },
-                  { id: 'calculadora', label: 'Calculadora', icon: Calculator },
-                  { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
-                  { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-                  { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
-                  ...(isAdminAuthorized
-                    ? [
-                        ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
-                        {
-                          id: 'webhooks',
-                          label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação (Equipe)',
-                          icon: Webhook,
-                        },
-                      ]
-                    : []),
-                  { id: 'perfil', label: 'Perfil', icon: User },
-                ]
-            ).map((item) => {
-              const Icon = item.icon;
-              const isActive = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => setActiveNav(item.id as NavTab)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
-                    isActive
-                      ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-[#17233d]'
-                  }`}
-                >
-                  <Icon
-                    className={`w-3.5 h-3.5 ${
-                      isActive
-                        ? 'text-slate-950'
-                        : item.id === 'openfinance'
-                        ? 'text-amber-400'
-                        : 'text-slate-400'
-                    }`}
-                  />
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+          {renderAppNavigation()}
 
           {/* Zone 3: Primary Action */}
           <div className="flex items-center gap-2 shrink-0">
@@ -3657,6 +3717,30 @@ export default function App() {
                   <div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-emerald-300">03 · Agir Agora</p><h2 className="mt-1 text-lg font-extrabold text-white">Toda pendência precisa de um próximo passo</h2><p className="mt-1 max-w-3xl text-xs leading-relaxed text-slate-400">Abra a Central de Ações para definir prazo, responsável indicado, acompanhamento e resultado com evidência. O sistema não inventa acesso para terceiros nem contabiliza recuperação sem comprovação.</p></div><a href="#per-central-acoes" className="inline-flex items-center justify-center rounded-xl bg-emerald-500 px-4 py-3 text-xs font-extrabold text-slate-950 transition-colors hover:bg-emerald-400">Abrir Central de Ações P.E.R.</a></div>
                 </section>
               </>
+            )}
+          </main>
+        )}
+
+        {activeNav === 'fiado' && (
+          <main data-testid="fiado-workspace" className="space-y-5">
+            <section className="rounded-2xl border border-emerald-500/25 bg-[#111a2e] p-5 sm:p-6">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Controle de recebíveis</p>
+              <h1 className="mt-1 text-xl font-extrabold text-white">Fiado</h1>
+              <p className="mt-1 text-sm text-slate-300">
+                Clientes, limites, valores em aberto e recebimentos parciais. O controle também permanece integrado ao P.E.R.
+              </p>
+            </section>
+            {isFinancialCloudReady ? (
+              <React.Suspense fallback={<div role="status" className="rounded-xl border border-[#263653] p-4 text-xs text-slate-400">Carregando controle de fiado…</div>}>
+                <LazyFiadoRecoveryPanel key={authUserId ?? 'fiado'} userId={authUserId} />
+              </React.Suspense>
+            ) : (
+              <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+                <p>{cloudLoadError || 'O controle de fiado aguarda a sincronização segura dos dados desta conta.'}</p>
+                <button type="button" onClick={() => setCloudRefreshCounter((value) => value + 1)} className="mt-3 rounded-lg border border-amber-300/40 px-3 py-2 text-xs font-bold hover:bg-amber-500/10">
+                  Tentar sincronizar novamente
+                </button>
+              </section>
             )}
           </main>
         )}
