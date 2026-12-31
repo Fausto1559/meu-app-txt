@@ -987,13 +987,7 @@ jobs:
             v_trial uuid := '91000000-0000-4000-8000-000000000004';
             v_suspended uuid := '91000000-0000-4000-8000-000000000001';
           begin
-            if private.has_current_financial_access_for_user is not null then
-              null;
-            end if;
-            if exists (
-              select 1 from pg_get_functiondef('private.has_current_financial_access()'::regprocedure) as d
-              where d like '%admin_memberships%'
-            ) then
+            if pg_get_functiondef('private.has_current_financial_access()'::regprocedure) like '%admin_memberships%' then
               raise exception 'P128 ASSERTION FAILED: admin membership still appears in financial entitlement helper';
             end if;
             if has_function_privilege('anon','private.has_current_financial_access()','EXECUTE') then
