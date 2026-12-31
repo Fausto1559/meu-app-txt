@@ -125,7 +125,7 @@ describe('finance recovery API actions', () => {
     expect(res.statusCode).toBe(400);
   });
   it('blocks all writes when the server confirms the trial expired', async () => {
-    const { context, rpc } = contextMock({ data: { id: 'customer-1' } }, 'owner_expired');
+    const { context, rpc } = contextMock({ data: { id: 'customer-1' } }, 'expired');
     const res = responseMock();
     await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
       action: 'finance_create_fiado',
@@ -141,7 +141,7 @@ describe('finance recovery API actions', () => {
   });
 
   it('blocks an administrative owner when the billing trial is expired', async () => {
-    const { context, rpc } = contextMock({ data: { sale_id: 'sale-owner', receivable_id: 'rec-owner' } }, 'expired');
+    const { context, rpc } = contextMock({ data: { sale_id: 'sale-owner', receivable_id: 'rec-owner' } }, 'owner_expired');
     const res = responseMock();
     await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
       action: 'finance_create_fiado',
