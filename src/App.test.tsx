@@ -279,7 +279,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: /Acessar Versão Administrador \(Webhooks SaaS\)/i })).not.toBeInTheDocument();
     expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Conexões e Conciliação Asaas \(Admin\)/i }));
+    const adminNavigation = screen.getByRole('navigation', { name: 'Controles administrativos' });
+    expect(within(adminNavigation).getByTestId('admin-nav-webhooks')).toBeInTheDocument();
+    expect(within(adminNavigation).getByTestId('admin-nav-escala')).toBeInTheDocument();
+    expect(within(adminNavigation).getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
+    fireEvent.click(within(adminNavigation).getByTestId('admin-nav-webhooks'));
     await screen.findByRole('heading', { name: /Conexões e Conciliação Asaas · Homologação/i });
 
     const leftActions = await screen.findByRole('complementary', { name: 'Ações administrativas Asaas' });
@@ -357,7 +361,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await waitForAppReady();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: /Conexões e Conciliação Asaas \(Admin\)/i,
+      name: /Conexões e Conciliação Asaas/i,
     }));
 
     await screen.findByRole('heading', {
@@ -805,7 +809,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       ).not.toBeInTheDocument();
 
       fireEvent.click(await screen.findByRole('button', {
-        name: /Conexões e Conciliação Asaas \(Equipe\)/i,
+        name: /Conexões e Conciliação Asaas/i,
       }));
 
       await screen.findByRole('heading', {
@@ -843,7 +847,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: /Conexões e Conciliação Asaas \(Admin\)/i,
+      name: /Conexões e Conciliação Asaas/i,
     }));
 
     await screen.findByRole('heading', {
