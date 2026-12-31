@@ -180,8 +180,10 @@ export default function App() {
   const [isAdminOwner, setIsAdminOwner] = useState<boolean>(false);
   const [adminRole, setAdminRole] = useState<'owner' | 'admin' | 'support' | 'analyst' | null>(null);
   const [adminValidationVersion, setAdminValidationVersion] = useState(0);
-  // A exceção de cobrança depende exclusivamente do papel owner validado pelo servidor.
-  const canRenderOwnerReportsEntry = isAdminOwner;
+  // Only server-validated administrative roles may access admin routes independently of customer subscription status.
+  const isAuthorizedAdministrativeNav =
+    (activeNav === 'webhooks' && isAdminAuthorized) ||
+    ((activeNav === 'escala' || activeNav === 'relatorios-saas') && isAdminOwner);
   const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
@@ -1679,7 +1681,7 @@ export default function App() {
         { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
       );
     }
-    const lockCustomerModules = isTrialExpiredDay31;
+    const lockCustomerModules = billingAccessStatus !== 'trial' && billingAccessStatus !== 'active';
 
     return (
       <div data-testid="app-navigation-groups" className="flex flex-col gap-2">
@@ -1700,7 +1702,11 @@ export default function App() {
                 aria-label={isLocked ? `${item.label} — bloqueado por assinatura expirada` : item.label}
                 aria-current={isActive ? 'page' : undefined}
                 title={isLocked
-                  ? 'Assinatura expirada. Acesse Perfil para regularizar. O servidor continua bloqueando este módulo.'
+                  ? billingAccessStatus === 'unavailable'
+                    ? 'Não foi possível validar sua assinatura. O acesso a este módulo permanece bloqueado até a confirmação do servidor.'
+                    : billingAccessStatus === 'loading'
+                      ? 'Validando assinatura. Este módulo ficará bloqueado até a confirmação do servidor.'
+                      : 'Assinatura sem direito de acesso ou período encerrado. Acesse Perfil para regularizar. O servidor continua bloqueando este módulo.'
                   : item.label}
                 onClick={() => setActiveNav(item.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
@@ -2420,7 +2426,7 @@ export default function App() {
   }
   /* v8 ignore stop */
 
-  if (authUserId && billingAccessStatus === 'loading' && !canRenderOwnerReportsEntry && activeNav !== 'webhooks') {
+  if (authUserId && billingAccessStatus === 'loading' && !isAuthorizedAdministrativeNav) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4">
         <div className="rounded-2xl border border-[#1e2d4a] bg-[#111a2e] px-8 py-7 text-center space-y-3">
@@ -2432,10 +2438,12 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'unavailable' && !canRenderOwnerReportsEntry && activeNav !== 'webhooks') {
+  if (authUserId && billingAccessStatus === 'unavailable' && !isAuthorizedAdministrativeNav) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
+        <div className="w-full max-w-5xl space-y-6">
+          {renderAppNavigation()}
+          <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-300">
             <ShieldCheck className="h-7 w-7" />
           </div>
@@ -2496,13 +2504,14 @@ export default function App() {
           <p className="text-[11px] text-slate-500">
             Seus lançamentos não foram apagados. A contratação continua bloqueada até a sessão e o status da conta serem validados pelo servidor.
           </p>
+          </div>
         </div>
       </div>
     );
   }
 
   /* v8 ignore start */
-  if (isTrialExpiredDay31 && !['perfil', 'webhooks', 'escala', 'relatorios-saas'].includes(activeNav)) {
+  if (isTrialExpiredDay31 && activeNav !== 'perfil' && !isAuthorizedAdministrativeNav) {
     return (
       <div
         data-testid="trial-expired-paywall"
