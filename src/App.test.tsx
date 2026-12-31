@@ -188,6 +188,14 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(within(recoveryNavigation).getByRole('link', { name: /Recebíveis/i })).toHaveAttribute('href', '#per-receivables');
   });
 
+  it('abre Fiado como módulo próprio sem retirar o controle integrado ao P.E.R.', async () => {
+    render(<App />);
+    await waitForAppReady();
+    fireEvent.click(screen.getByTestId('nav-fiado'));
+    expect(screen.getByTestId('fiado-workspace')).toBeInTheDocument();
+    expect(await screen.findByTestId('fiado-recovery-panel')).toBeInTheDocument();
+  });
+
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
     render(<App />);
 
@@ -651,17 +659,17 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByTestId('expired-features-notice')).toHaveTextContent(/Central do Contador/);
     expect(screen.getByTestId('expired-features-notice')).toHaveTextContent(/P\.E\.R\./);
     expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Painel/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-contador')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-painel')).toHaveTextContent('🔒');
     expect(screen.getByRole('button', { name: /Escolher Essencial/i })).toBeInTheDocument();
     expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Acessar cobrança, regularização e exportar meus dados/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Acessar cobrança, regularização e exportar meus dados/i }));
     expect(screen.queryByTestId('trial-expired-paywall')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Perfil · Cobrança e dados/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /P\\.E\\.R\\. Agora/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-perfil')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-per')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-contador')).toHaveAttribute('title', expect.stringMatching(/assinatura expirada/i));
     expect(screen.getByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Exportar lançamentos e simulações/i })).toBeInTheDocument();
     expect(screen.queryByText(/Restaurar \/ Sincronizar Backup/i)).not.toBeInTheDocument();
