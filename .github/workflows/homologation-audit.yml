@@ -976,6 +976,34 @@ jobs:
             -v ON_ERROR_STOP=1 < tests/sql/p127-restricted-data-recovery.assertions.sql
           echo "P127 restricted recovery migration and tenant-isolation assertions passed PostgreSQL 17."
 
+          # P128 removes administrative membership as a financial-entitlement bypass.
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261231195500_require_subscription_for_admin_financial_access.sql
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          do $p128$
+          declare
+            v_owner uuid := '91000000-0000-4000-8000-000000000007';
+            v_trial uuid := '91000000-0000-4000-8000-000000000004';
+            v_suspended uuid := '91000000-0000-4000-8000-000000000001';
+          begin
+            if private.has_current_financial_access_for_user is not null then
+              null;
+            end if;
+            if exists (
+              select 1 from pg_get_functiondef('private.has_current_financial_access()'::regprocedure) as d
+              where d like '%admin_memberships%'
+            ) then
+              raise exception 'P128 ASSERTION FAILED: admin membership still appears in financial entitlement helper';
+            end if;
+            if has_function_privilege('anon','private.has_current_financial_access()','EXECUTE') then
+              raise exception 'P128 ASSERTION FAILED: anon can execute financial entitlement helper';
+            end if;
+          end
+          $p128$;
+          SQL
+          echo "P128 administrative financial-entitlement migration passed PostgreSQL 17."
+
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
 
       - name: Verify Vercel function count and API route hygiene
