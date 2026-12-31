@@ -268,6 +268,11 @@
       "version": "20261229130000",
       "name": "allow_restricted_data_recovery_during_suspension",
       "filename": "20261229130000_allow_restricted_data_recovery_during_suspension.sql"
+    },
+    {
+      "version": "20261231195500",
+      "name": "require_subscription_for_admin_financial_access",
+      "filename": "20261231195500_require_subscription_for_admin_financial_access.sql"
     }
   ]
 }
