@@ -14,7 +14,7 @@ function responseMock() {
 
 function contextMock(
   rpcResult: { data?: unknown; error?: unknown } = { data: { id: 'customer-1' } },
-  access: 'trial' | 'expired' | 'owner' = 'trial',
+  access: 'trial' | 'expired' | 'owner' | 'owner_expired' = 'trial',
 ) {
   const rpc = vi.fn(async () => rpcResult);
   const from = vi.fn((table: string) => {
@@ -23,11 +23,11 @@ function contextMock(
       eq: vi.fn(() => builder),
       maybeSingle: vi.fn(async () => {
         if (table === 'admin_memberships') {
-          return { data: access === 'owner' ? { user_id: 'authenticated-user-1' } : null, error: null };
+          return { data: access === 'owner' || access === 'owner_expired' ? { user_id: 'authenticated-user-1' } : null, error: null };
         }
         if (table === 'billing_accounts') {
           return {
-            data: access === 'expired'
+            data: access === 'expired' || access === 'owner_expired'
               ? { access_status: 'trial', trial_ends_at: '2020-01-01T00:00:00.000Z', current_subscription_id: null }
               : { access_status: 'trial', trial_ends_at: '2099-01-01T00:00:00.000Z', current_subscription_id: null },
             error: null,
@@ -125,7 +125,7 @@ describe('finance recovery API actions', () => {
     expect(res.statusCode).toBe(400);
   });
   it('blocks all writes when the server confirms the trial expired', async () => {
-    const { context, rpc } = contextMock({ data: { id: 'customer-1' } }, 'expired');
+    const { context, rpc } = contextMock({ data: { id: 'customer-1' } }, 'owner_expired');
     const res = responseMock();
     await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
       action: 'finance_create_fiado',
