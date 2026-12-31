@@ -427,7 +427,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     });
-    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
   });
 
   it('bloqueia a rota direta de Conexões e Conciliação quando a validação administrativa falha', async () => {
