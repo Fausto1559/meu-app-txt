@@ -332,7 +332,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmação obrigatória dos documentos/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirmar documentos e continuar/i }));
     await waitFor(() => expect(mockCloudLoadResolvers.current.length).toBe(2));
-    fireEvent.click(await screen.findByRole('button', { name: /Central Contador/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Central do Contador/i }));
     expect(screen.getByText(/aguarda a sincronização dos lançamentos desta conta/i)).toBeInTheDocument();
     expect(screen.queryAllByText('R$ 100,00')).toHaveLength(0);
 
@@ -1176,7 +1176,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Calculadora/i }));
     fireEvent.click(screen.getByRole('button', { name: /Fechamento Diário/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Central do Contador/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Taxas e extratos/i }));
     expect(screen.getByRole('heading', { name: /Auditoria por extratos — sem Open Finance/i })).toBeInTheDocument();
