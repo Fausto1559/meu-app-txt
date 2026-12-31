@@ -157,7 +157,12 @@ describe('financial Radar API tenant access', () => {
           range: vi.fn(async () => ({ data: [], error: null })),
           is: vi.fn(() => builder),
           in: vi.fn(() => builder),
-          maybeSingle: vi.fn(async () => ({ data: null, error: null })),
+          maybeSingle: vi.fn(async () => ({
+            data: table === 'billing_accounts'
+              ? { access_status: 'trial', trial_ends_at: '2099-01-01T00:00:00.000Z', current_subscription_id: null }
+              : null,
+            error: null,
+          })),
           then: (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) =>
             Promise.resolve({ data: [], error: null }).then(resolve, reject),
         };
