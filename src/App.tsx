@@ -2512,6 +2512,26 @@ export default function App() {
               <span className="text-[11px] text-rose-200">Módulos visíveis · acesso condicionado à assinatura</span>
             </div>
             {renderAppNavigation()}
+            <div aria-label="Ações complementares" className="flex flex-wrap items-center gap-2 border-t border-[#1e2d4a] pt-3">
+              <button type="button" disabled title="Assinatura expirada. Regularize para criar lançamentos." className="inline-flex items-center gap-1.5 rounded-lg bg-slate-700 px-3 py-2 text-xs font-bold text-slate-300 opacity-70">
+                <Plus className="h-3.5 w-3.5" /> Novo Lançamento 🔒
+              </button>
+              <button type="button" onClick={() => setIsPlansModalOpen(true)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">
+                Planos e Contratação
+              </button>
+              <button type="button" onClick={() => setIsGrowthHubOpen(true)} className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200">
+                Demonstração
+              </button>
+              <a href="https://wa.me/?text=Ol%C3%A1!%20Conhe%C3%A7a%20o%20Copiloto%20Financeiro%3A%20https%3A%2F%2Fcopilotofinanc.app.br" target="_blank" rel="noopener noreferrer" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">
+                WhatsApp
+              </a>
+              <button type="button" onClick={toggleSupportModal} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
+                Suporte
+              </button>
+              <button type="button" onClick={handleLogout} className="ml-auto rounded-lg border border-[#2b3b59] px-3 py-2 text-xs font-semibold text-slate-300">
+                Sair
+              </button>
+            </div>
           </div>
         </header>
         <main className="flex justify-center px-4 py-8 sm:py-10">
