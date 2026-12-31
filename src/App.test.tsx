@@ -585,14 +585,13 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+      expect(screen.getByTestId('admin-nav-escala')).toBeInTheDocument();
+      expect(screen.getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
     });
-    expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
-    expect(screen.getByTestId('admin-nav-escala')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
-    expect(screen.getByRole('button', {
-      name: /Relatórios SaaS/i,
-    })).toBeInTheDocument();
+    expect(screen.getByText(/Validação temporariamente indisponível/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('admin-nav-relatorios-saas'));
+    expect(await screen.findByRole('heading', { name: /Central Administrativa de Relatórios SaaS/i })).toBeInTheDocument();
+    expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
   });
 
   it('mantém o acesso administrativo do owner quando a assinatura está expirada, sem liberar o estado pago', async () => {
@@ -623,9 +622,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
-    });
+    expect(await screen.findByTestId('trial-expired-paywall')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-escala')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('admin-nav-relatorios-saas'));
+    expect(await screen.findByRole('heading', { name: /Central Administrativa de Relatórios SaaS/i })).toBeInTheDocument();
     expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
   });
 
