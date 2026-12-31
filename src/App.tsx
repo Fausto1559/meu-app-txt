@@ -184,7 +184,6 @@ export default function App() {
   const isAuthorizedAdministrativeNav =
     (activeNav === 'webhooks' && isAdminAuthorized) ||
     ((activeNav === 'escala' || activeNav === 'relatorios-saas') && isAdminOwner);
-  const hasCustomerFinancialEntitlement = ['trial', 'active'].includes(billingAccessStatus);
   const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
@@ -462,6 +461,7 @@ export default function App() {
   // O plano ativo sempre é confirmado pelo servidor; localStorage não concede acesso.
   const [activePlan, setActivePlan] = useState<string | null>(null);
   const [billingAccessStatus, setBillingAccessStatus] = useState<'loading' | 'trial' | 'active' | 'expired' | 'past_due' | 'suspended' | 'unavailable'>('loading');
+  const hasCustomerFinancialEntitlement = ['trial', 'active'].includes(billingAccessStatus);
   const [billingValidationError, setBillingValidationError] = useState<string | null>(null);
   const [billingRefreshCounter, setBillingRefreshCounter] = useState(0);
   const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionReportDetails | null>(null);
