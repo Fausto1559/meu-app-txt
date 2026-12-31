@@ -1665,17 +1665,20 @@ export default function App() {
       { id: 'openfinance', label: 'Taxas e Extratos', icon: Cpu },
       { id: 'perfil', label: 'Perfil', icon: User },
     ];
-    const adminNavItems: AppNavigationItem[] = [
-      ...(isAdminAuthorized
-        ? [{ id: 'webhooks', label: 'Conexões e Conciliação Asaas', icon: Webhook }]
-        : []),
-      ...(isAdminOwner
-        ? [
-            { id: 'escala', label: 'Escala & Uso', icon: Crown },
-            { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
-          ]
-        : []),
-    ];
+    const adminNavItems: AppNavigationItem[] = [];
+    if (isAdminAuthorized) {
+      adminNavItems.push({
+        id: 'webhooks',
+        label: 'Conexões e Conciliação Asaas',
+        icon: Webhook,
+      });
+    }
+    if (isAdminOwner) {
+      adminNavItems.push(
+        { id: 'escala', label: 'Escala & Uso', icon: Crown },
+        { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
+      );
+    }
     const lockCustomerModules = isTrialExpiredDay31;
 
     return (
