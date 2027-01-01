@@ -6,6 +6,13 @@ import { buildManualWhatsAppReminderUrl } from '../utils/fiadoReminder';
 import { apiFetch } from '../utils/apiTransport';
 
 type Customer = { id: string; name: string; phone: string | null; individual_credit_limit: number | null; alert_threshold_percent: number | null };
+type PaymentReversal = { id: string; gross_amount_reversed: number; fee_reversed: number; net_amount_reversed: number; reversed_at: string; reason: string };
+type PaymentHistory = {
+  id: string; receivable_id: string; gross_amount_received: number; fee_withheld: number | null; net_amount_received: number | null;
+  received_at: string | null; created_at: string; payment_method: string; status: string; notes: string | null;
+  reversals: PaymentReversal[]; reversed_gross_amount: number; reversed_fee_amount: number;
+  remaining_gross_amount: number; remaining_fee_amount: number;
+};
 type Receivable = {
   id: string; customer_id: string; amount_due: number; due_date: string; payment_method: string;
   origin_description: string; balance: { open_balance: number; confirmed_gross_received: number; balance_status: string };
@@ -13,7 +20,7 @@ type Receivable = {
 };
 type Snapshot = {
   settings: { fiado_global_limit: number | null; fiado_alert_threshold_percent: number | null; fiado_limit_policy: string };
-  globalExposure: number; customers: Customer[]; receivables: Receivable[];
+  globalExposure: number; customers: Customer[]; receivables: Receivable[]; paymentHistory: PaymentHistory[];
 };
 const METHODS = [
   ['pix','Pix'],['dinheiro','Dinheiro'],['transferencia','Transferência'],
@@ -52,7 +59,11 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   const [editCustomerPhone, setEditCustomerPhone] = useState('');
   const [editIndividualLimit, setEditIndividualLimit] = useState('');
   const [editCustomerAlert, setEditCustomerAlert] = useState('');
-
+  const [reversalTarget, setReversalTarget] = useState<PaymentHistory | null>(null);
+  const [reversalGrossAmount, setReversalGrossAmount] = useState('');
+  const [reversalFee, setReversalFee] = useState('0');
+  const [reversalReason, setReversalReason] = useState('');
+  const [reversalIdempotencyKey, setReversalIdempotencyKey] = useState(() => globalThis.crypto.randomUUID());
 
   const request = useCallback(async (method: 'GET' | 'POST', body?: Record<string, unknown>) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -101,6 +112,15 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
     }
     return totals;
   }, [snapshot]);
+  const paymentHistoryByReceivable = useMemo(() => {
+    const grouped = new Map<string, PaymentHistory[]>();
+    for (const payment of snapshot?.paymentHistory || []) {
+      const rows = grouped.get(payment.receivable_id) || [];
+      rows.push(payment);
+      grouped.set(payment.receivable_id, rows);
+    }
+    return grouped;
+  }, [snapshot]);
   const customerWarnings = useMemo(() => (snapshot?.customers || []).filter(customer => {
     const limit = Number(customer.individual_credit_limit || 0);
     if (limit <= 0) return false;
@@ -134,6 +154,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
           <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-amber-300">Recuperação de recebimentos · Fiado</p>
           <h2 className="mt-1 text-lg font-extrabold text-white">Clientes, limites e pagamentos</h2>
           <p className="mt-1 text-xs text-slate-400">Saldo em aberto considera somente pagamentos confirmados. Abrir WhatsApp não significa cobrança enviada.</p>
+          <p className="mt-1 text-xs text-slate-500">Estornos corrigem o livro financeiro e preservam o pagamento original; não executam devolução bancária.</p>
         </div>
         <button type="button" onClick={() => void refresh()} disabled={loading || busy} className="rounded-lg border border-[#344663] px-3 py-2 text-xs font-bold text-slate-200 disabled:opacity-50">Atualizar</button>
       </div>
@@ -221,6 +242,32 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
                 <button type="button" onClick={()=>{setPaymentTarget(r);setPaymentAmount(String(open));setPaymentFee('0');setPaymentMethod(r.payment_method);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}} className="rounded-lg border border-emerald-500/40 px-3 py-2 text-xs font-bold text-emerald-200">Registrar pagamento</button>
                 {reminderUrl ? <a href={reminderUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-sky-500/40 px-3 py-2 text-xs font-bold text-sky-200">Preparar mensagem no WhatsApp</a> : <span className="text-[10px] text-slate-500">Cadastre um telefone válido para preparar a mensagem.</span>}
               </>}</div>
+              {(() => {
+                const payments = paymentHistoryByReceivable.get(r.id) || [];
+                return payments.length ? <div data-testid={`fiado-payment-history-${r.id}`} className="sm:col-span-2 space-y-2 rounded-lg border border-[#263653] bg-[#080e1a] p-3">
+                  <h4 className="text-xs font-bold text-slate-200">Histórico de pagamentos</h4>
+                  {payments.map(payment => {
+                    const remaining = Number(payment.remaining_gross_amount || 0);
+                    return <div key={payment.id} className="space-y-2 border-t border-[#263653] pt-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div><p className="text-xs font-semibold text-white">Pagamento {payment.status === 'confirmed' ? 'confirmado' : payment.status} · {formatShortDateBR(payment.received_at || payment.created_at)}</p>
+                          <p className="text-[10px] text-slate-400">Bruto {formatBRL(payment.gross_amount_received)} · Taxa {formatBRL(Number(payment.fee_withheld || 0))} · Líquido {formatBRL(Number(payment.net_amount_received || 0))}</p>
+                          {Number(payment.reversed_gross_amount || 0)>0 && <p className="text-[10px] text-amber-200">Já estornado {formatBRL(payment.reversed_gross_amount)} · Ainda reversível {formatBRL(remaining)}</p>}
+                        </div>
+                        {payment.status==='confirmed' && remaining>0 && <button type="button" disabled={busy} onClick={()=>{
+                          setReversalTarget(payment); setReversalGrossAmount(String(remaining)); setReversalFee(String(payment.remaining_fee_amount || 0));
+                          setReversalReason(''); setReversalIdempotencyKey(globalThis.crypto.randomUUID()); setError(null);
+                        }} className="rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-200 disabled:opacity-50">Registrar estorno</button>}
+                      </div>
+                      {payment.reversals.map(reversal=><div key={reversal.id} className="rounded-md bg-rose-500/5 px-3 py-2 text-[10px] text-slate-300">
+                        <p className="font-semibold text-rose-200">Estorno · {formatShortDateBR(reversal.reversed_at)}</p>
+                        <p>Bruto {formatBRL(reversal.gross_amount_reversed)} · Taxa {formatBRL(reversal.fee_reversed)} · Líquido {formatBRL(reversal.net_amount_reversed)}</p>
+                        <p>Motivo: {reversal.reason}</p>
+                      </div>)}
+                    </div>;
+                  })}
+                </div> : null;
+              })()}
             </article>;
           })}
         </div>
@@ -249,6 +296,17 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
             <button type="button" disabled={busy} onClick={() => setEditingCustomer(null)} className="flex-1 rounded-lg border border-[#344663] px-3 py-2 text-xs text-white disabled:opacity-50">Cancelar</button>
             <button disabled={busy} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Salvar alterações</button>
           </div>
+        </form>
+      </div>}
+      {reversalTarget && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-reversal-title">
+        <form className="w-full max-w-md space-y-3 rounded-2xl border border-rose-500/30 bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_reverse_payment',{paymentId:reversalTarget.id,grossAmount:reversalGrossAmount,feeReversed:reversalFee,reason:reversalReason,idempotencyKey:reversalIdempotencyKey},'Estorno compensatório registrado. O pagamento original foi preservado e o saldo atualizado.').then(ok=>{if(ok){setReversalTarget(null);setReversalGrossAmount('');setReversalFee('0');setReversalReason('');setReversalIdempotencyKey(globalThis.crypto.randomUUID());}});}}>
+          <h3 id="fiado-reversal-title" className="text-base font-extrabold text-white">Registrar estorno compensatório</h3>
+          <p className="text-xs text-slate-400">Original {formatBRL(reversalTarget.gross_amount_received)} · Já estornado {formatBRL(reversalTarget.reversed_gross_amount)} · Disponível {formatBRL(reversalTarget.remaining_gross_amount)}</p>
+          <label className={labelClass}>Valor bruto estornado (R$)<input className={inputClass} type="number" min="0.01" max={reversalTarget.remaining_gross_amount} step="0.01" required value={reversalGrossAmount} onChange={e=>{setReversalGrossAmount(e.target.value);setReversalIdempotencyKey(globalThis.crypto.randomUUID());}} /></label>
+          <label className={labelClass}>Taxa revertida (R$)<input className={inputClass} type="number" min="0" max={Math.min(Number(reversalGrossAmount||0),Number(reversalTarget.remaining_fee_amount||0))} step="0.01" required value={reversalFee} onChange={e=>{setReversalFee(e.target.value);setReversalIdempotencyKey(globalThis.crypto.randomUUID());}} /></label>
+          <label className={labelClass}>Motivo do estorno<textarea className={inputClass} required minLength={3} maxLength={500} rows={3} value={reversalReason} onChange={e=>{setReversalReason(e.target.value);setReversalIdempotencyKey(globalThis.crypto.randomUUID());}} placeholder="Ex.: recebimento duplicado ou valor lançado incorretamente..." /></label>
+          <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-[10px] text-amber-100">Altera somente o livro financeiro e a auditoria. Não devolve dinheiro nem solicita estorno ao banco, Pix, cartão ou adquirente.</p>
+          <div className="flex gap-2"><button type="button" disabled={busy} onClick={()=>setReversalTarget(null)} className="flex-1 rounded-lg border border-[#344663] px-3 py-2 text-xs text-white">Cancelar</button><button disabled={busy} className="flex-1 rounded-lg bg-rose-700 px-3 py-2 text-xs font-bold text-white">Confirmar estorno</button></div>
         </form>
       </div>}
       {paymentTarget && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-payment-title">
