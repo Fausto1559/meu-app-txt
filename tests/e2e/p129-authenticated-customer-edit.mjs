@@ -3,8 +3,8 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
 import { chromium } from 'playwright';
 
-const BASE_URL = (process.env.P129_E2E_BASE_URL || '').replace(/\\/$/, '');
-const SUPABASE_URL = (process.env.P129_E2E_SUPABASE_URL || '').replace(/\\/$/, '');
+const BASE_URL = (process.env.P129_E2E_BASE_URL || '').replace(/\/$/, '');
+const SUPABASE_URL = (process.env.P129_E2E_SUPABASE_URL || '').replace(/\/$/, '');
 const SUPABASE_ANON_KEY = process.env.P129_E2E_SUPABASE_ANON_KEY || '';
 const SUPABASE_SECRET_KEY = process.env.P129_E2E_SUPABASE_SECRET_KEY || '';
 const TEST_EMAIL = process.env.P129_E2E_USER_EMAIL || '';
