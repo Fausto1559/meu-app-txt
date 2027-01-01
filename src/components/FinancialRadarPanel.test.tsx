@@ -273,7 +273,7 @@ describe('FinancialRadarPanel — bank statement flow', () => {
         evidenceNote: 'Contrato homologação 001',
       });
     });
-    expect(await screen.findByText(/Stone · debito · 1x · contrato 1,3900%/)).toBeInTheDocument();
+    expect(await screen.findByText(/Stone · debito · 1x · contrato 1\.3900%/)).toBeInTheDocument();
     expect(audit).toBeInTheDocument();
   });
 
