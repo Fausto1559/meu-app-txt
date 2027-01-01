@@ -415,6 +415,9 @@ jobs:
             v_first_payment_id uuid;
             v_second_payment_id uuid;
             v_open_balance numeric;
+            v_gross_received numeric;
+            v_net_received numeric;
+            v_balance_status text;
             v_reversed_count integer;
             v_audit_count integer;
             v_original_payment_count integer;
@@ -525,15 +528,14 @@ jobs:
             );
 
             select open_balance,confirmed_gross_received,confirmed_net_received,balance_status
-              into v_open_balance,v_payment,v_sale_retry
+              into v_open_balance,v_gross_received,v_net_received,v_balance_status
             from public.receivable_balances
             where user_id=v_user and receivable_id=v_receivable_id;
             perform public.schema_test_assert(
               v_open_balance=10
-              and (v_payment::text)::numeric=90
-              and (v_sale_retry::text)::numeric=87.30
-              and (select balance_status from public.receivable_balances
-                   where user_id=v_user and receivable_id=v_receivable_id)='partially_paid',
+              and v_gross_received=90
+              and v_net_received=87.30
+              and v_balance_status='partially_paid',
               'partial reversal restores the correct receivable balance and net amount'
             );
 
@@ -584,15 +586,14 @@ jobs:
             );
 
             select open_balance,confirmed_gross_received,confirmed_net_received,balance_status
-              into v_open_balance,v_payment,v_sale_retry
+              into v_open_balance,v_gross_received,v_net_received,v_balance_status
             from public.receivable_balances
             where user_id=v_user and receivable_id=v_receivable_id;
             perform public.schema_test_assert(
               v_open_balance=100
-              and (v_payment::text)::numeric=0
-              and (v_sale_retry::text)::numeric=0
-              and (select balance_status from public.receivable_balances
-                   where user_id=v_user and receivable_id=v_receivable_id)='open',
+              and v_gross_received=0
+              and v_net_received=0
+              and v_balance_status='open',
               'full reversal restores the complete original open balance'
             );
 
