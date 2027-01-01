@@ -229,6 +229,8 @@ describe('PerFinanceRecovery — account settings synchronization', () => {
       />,
     );
 
+    expect(screen.getByRole('spinbutton', { name: 'Custos fixos mensais' })).toHaveValue(700);
+    expect(screen.getByRole('spinbutton', { name: 'Contribuição média por venda' })).toHaveValue(14);
     await new Promise((resolve) => window.setTimeout(resolve, 600));
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
     expect(JSON.parse(window.localStorage.getItem('copiloto_per_settings_v1:' + USER_B) || '{}')).toEqual({
