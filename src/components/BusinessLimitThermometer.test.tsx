@@ -95,7 +95,7 @@ describe('BusinessLimitThermometer — account isolation and aggregate consent',
     window.localStorage.setItem(storageKey(USER_A), JSON.stringify({
       classification: 'mei',
       businessStartDate: '2027-01-01',
-      externalGrossRevenue: '90000',
+      externalGrossRevenue: '100000',
       shareAggregate: false,
     }));
     mockGetUser.mockResolvedValue(session(USER_A));
