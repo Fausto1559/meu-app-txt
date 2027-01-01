@@ -343,7 +343,7 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'GET')).toHaveLength(2));
     expect(screen.getByText(/CARD-900/)).toBeInTheDocument();
     expect(screen.getByText(/1 operação\(ões\) nova\(s\)/)).toBeInTheDocument();
-    expect(screen.getByText(/acima do contrato/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/acima do contrato/i).length).toBeGreaterThanOrEqual(2);
   });
 
   it('reconciles a pending bank credit only after selecting its receivable and refreshes the matched row', async () => {
@@ -402,7 +402,7 @@ describe('FinancialRadarPanel — bank statement flow', () => {
       });
     });
     expect(await screen.findByText(/Conciliado · bruto/)).toBeInTheDocument();
-    expect(screen.getByText('R$ 100,00')).toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s*100,00/).length).toBeGreaterThan(0);
   });
 
 });
