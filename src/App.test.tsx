@@ -1295,7 +1295,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(mockSupabaseAuth.signInWithOAuth).toHaveBeenCalled();
     });
     const oauthOptions = mockSupabaseAuth.signInWithOAuth.mock.calls.at(-1)?.[0];
-    expect(new URL(oauthOptions.options.redirectTo).searchParams.get('lgpd')).toBe('1');
+    const oauthRedirect = new URL(oauthOptions.options.redirectTo);
+    expect(oauthRedirect.pathname).toBe('/');
+    expect(oauthRedirect.searchParams.get('app')).toBeNull();
+    expect(oauthRedirect.searchParams.get('lgpd')).toBe('1');
   });
 
   it('mostra LGPD após OAuth mesmo com consentimento salvo e validação de cobrança pendente', async () => {
@@ -1440,12 +1443,16 @@ describe('App.tsx - 100% Cobertura Total', () => {
         email: 'faustoefiscal@gmail.com',
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/?app=1`,
+          emailRedirectTo: `${window.location.origin}/`,
         },
       });
     });
 
     expect(screen.getByRole('status')).toHaveTextContent('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.');
+    const sentMagicLinkOptions = mockSupabaseAuth.signInWithOtp.mock.calls.at(-1)?.[0];
+    const magicLinkRedirect = new URL(sentMagicLinkOptions.options.emailRedirectTo);
+    expect(magicLinkRedirect.pathname).toBe('/');
+    expect(magicLinkRedirect.searchParams.get('app')).toBeNull();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(mockSupabaseAuth.signInWithPassword).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
