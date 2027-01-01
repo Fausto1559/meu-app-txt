@@ -125,17 +125,51 @@ try {
   record(landing?.status() === 200, 'P129 Vercel Preview responds HTTP 200');
   record(!BASE_URL.includes('genbxhvhmrgyflptnrpi'), 'Preview URL is isolated from Production');
 
-  // If this is a new identity, record the mandatory legal acknowledgement through the real UI/API.
-  const legalCheckbox = page.getByRole('checkbox');
-  if (await legalCheckbox.count()) {
-    await legalCheckbox.first().waitFor({ state: 'visible', timeout: 15000 });
-    await legalCheckbox.first().check();
-    await page.getByRole('button', { name: /Confirmar documentos e continuar/i }).click();
-    record(true, 'Dedicated test user completes mandatory legal acceptance through the real UI');
+  // Wait until the asynchronous server-side legal lookup has selected a definitive UI state.
+  // A zero checkbox count during the initial loading screen does not mean consent already exists.
+  const legalHeading = page.getByRole('heading', {
+    name: /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados \(LGPD\)/i,
+  });
+  const mainNavigation = page.getByTestId('main-app-navigation');
+  await page.waitForFunction(() => {
+    const navigation = document.querySelector('[data-testid="main-app-navigation"]');
+    const legal = Array.from(document.querySelectorAll('h1')).some((heading) =>
+      /Termo de Privacidade, Sigilo Financeiro e Proteção de Dados/i.test(heading.textContent || '')
+    );
+    return Boolean(navigation || legal);
+  }, { timeout: 60000 });
+
+  if (await legalHeading.isVisible().catch(() => false)) {
+    const requiredLegalCheckbox = page.getByRole('checkbox', {
+      name: /Confirmação obrigatória dos documentos/i,
+    });
+    await requiredLegalCheckbox.waitFor({ state: 'visible', timeout: 15000 });
+    await requiredLegalCheckbox.check();
+
+    const acceptLegalButton = page.getByRole('button', {
+      name: /Confirmar documentos e continuar/i,
+    });
+    await acceptLegalButton.waitFor({ state: 'visible', timeout: 15000 });
+    await acceptLegalButton.click();
+
+    // Surface the server/UI error immediately instead of timing out on navigation.
+    await page.waitForFunction(() => {
+      return Boolean(document.querySelector('[data-testid="main-app-navigation"]')) ||
+        Boolean(document.querySelector('[role="alert"]'));
+    }, { timeout: 60000 });
+    if (!(await mainNavigation.isVisible().catch(() => false))) {
+      const legalErrors = await page.getByRole('alert').allTextContents().catch(() => []);
+      throw new Error(
+        'The real UI did not complete the mandatory legal acceptance: ' +
+        (legalErrors.join(' | ') || 'no application navigation appeared after confirmation')
+      );
+    }
+    record(true, 'Dedicated test user completes mandatory legal acceptance through the real UI and server');
   } else {
+    await mainNavigation.waitFor({ state: 'visible', timeout: 15000 });
     record(true, 'Dedicated test user already has the current legal acceptance on record');
   }
-  await page.getByTestId('main-app-navigation').waitFor({ timeout: 60000 });
+  await mainNavigation.waitFor({ state: 'visible', timeout: 15000 });
   record(true, 'Authenticated user reaches the application navigation after legal validation');
 
   const fiadoNav = page.getByTestId('nav-fiado');
