@@ -22,16 +22,7 @@ function dateOnly(value: unknown): string | null {
 }
 const methods = new Set(['pix','credito_vista','credito_parcelado','debito','dinheiro','boleto','transferencia']);
 
-export async function hasFinancialMutationAccess(supabase: any, userId: string): Promise<boolean> {
-  const owner = await supabase.from('admin_memberships')
-    .select('user_id')
-    .eq('user_id', userId)
-    .eq('role', 'owner')
-    .eq('is_active', true)
-    .maybeSingle();
-  if (owner.error) throw owner.error;
-  if (owner.data) return true;
-
+export async function hasCurrentFinancialEntitlement(supabase: any, userId: string): Promise<boolean> {
   const accountResult = await supabase.from('billing_accounts')
     .select('access_status,trial_ends_at,current_subscription_id')
     .eq('user_id', userId)
@@ -77,6 +68,14 @@ export async function hasFinancialMutationAccess(supabase: any, userId: string):
 
 export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelResponse, context: FinanceContext) {
   const { supabase, user } = context;
+  let hasAccess = false;
+  try {
+    hasAccess = await hasCurrentFinancialEntitlement(supabase, user.id);
+  } catch (error) {
+    console.error('Falha ao validar acesso financeiro para leitura:', error instanceof Error ? error.message : 'erro desconhecido');
+    return fail(res, 503, 'Não foi possível validar o acesso financeiro. Nenhum dado operacional foi consultado.');
+  }
+  if (!hasAccess) return fail(res, 403, 'Seu período de acesso financeiro terminou. Consulte Planos e contratação para continuar.');
   const [settingsResult, customersResult, receivablesResult] = await Promise.all([
     supabase.from('per_user_settings').select('fixed_monthly_costs,contribution_per_sale,fiado_global_limit,fiado_alert_threshold_percent,fiado_limit_policy').eq('user_id', user.id).maybeSingle(),
     supabase.from('customers').select('id,name,phone,email,individual_credit_limit,alert_threshold_percent,created_at').eq('user_id', user.id).is('archived_at', null).order('name'),
@@ -121,7 +120,7 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
   if (!action || !action.startsWith('finance_')) return fail(res, 400, 'Operação financeira não reconhecida.');
   let hasAccess = false;
   try {
-    hasAccess = await hasFinancialMutationAccess(supabase, user.id);
+    hasAccess = await hasCurrentFinancialEntitlement(supabase, user.id);
   } catch (error) {
     console.error('Falha ao validar acesso financeiro:', error instanceof Error ? error.message : 'erro desconhecido');
     return fail(res, 503, 'Não foi possível validar o acesso financeiro. Nenhuma alteração foi realizada.');
@@ -200,6 +199,44 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
       return fail(res, 400, 'Não foi possível cadastrar o cliente. Confira os dados.');
     }
     return res.status(201).json({ ok: true, customer: data });
+  }
+  if (action === 'finance_update_customer') {
+    const customerId = text(body.customerId, 36);
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const name = text(body.name, 120);
+    const phone = body.phone === '' || body.phone == null ? null : text(body.phone, 30);
+    const individualLimit = body.individualLimit === '' || body.individualLimit == null
+      ? null : amount(body.individualLimit, true);
+    const threshold = body.alertThreshold === '' || body.alertThreshold == null
+      ? null : amount(body.alertThreshold, true);
+
+    if (!customerId || !uuidPattern.test(customerId)) return fail(res, 400, 'Cliente inválido.');
+    if (!name || name.length < 2) return fail(res, 400, 'Informe o nome do cliente.');
+    if (body.phone && !phone) return fail(res, 400, 'Telefone inválido.');
+    if (body.individualLimit !== '' && body.individualLimit != null && individualLimit === null) {
+      return fail(res, 400, 'Limite individual inválido.');
+    }
+    if (body.alertThreshold !== '' && body.alertThreshold != null &&
+        (threshold === null || threshold > 100)) {
+      return fail(res, 400, 'Alerta individual deve ficar entre 0 e 100%.');
+    }
+
+    const { data, error } = await supabase.rpc('finance_update_customer', {
+      p_user_id: user.id,
+      p_customer_id: customerId,
+      p_name: name,
+      p_phone: phone,
+      p_individual_credit_limit: individualLimit,
+      p_alert_threshold_percent: threshold,
+    });
+    if (error) {
+      if (error.code === '23505') return fail(res, 409, 'Já existe um cliente ativo com esse telefone.');
+      if (error.code === 'P0002') return fail(res, 404, 'Cliente não encontrado nesta conta.');
+      if (error.code === '22023' || error.code === '22P02') return fail(res, 400, 'Dados do cliente inválidos.');
+      console.error('Falha ao atualizar cliente:', error.message);
+      return fail(res, 503, 'Não foi possível atualizar o cliente.');
+    }
+    return res.status(200).json({ ok: true, customer: data });
   }
   if (action === 'finance_create_fiado') {
     const customerId = text(body.customerId, 64);

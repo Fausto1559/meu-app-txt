@@ -83,7 +83,7 @@ const AdministrativeReportsCenter = React.lazy(() =>
 const BillingCheckoutModal = React.lazy(() =>
   import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
 );
-import { shouldForcePublicEntry, isAuthCallbackUrl } from './utils/authEntry';
+import { shouldForcePublicEntry, isAuthCallbackUrl, resolveAuthRedirectUrl } from './utils/authEntry';
 import { supabase, supabaseConfigurationReady } from './supabaseClient';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
@@ -109,6 +109,7 @@ import {
 type NavTab =
   | 'per'
   | 'painel'
+  | 'fiado'
   | 'calculadora'
   | 'fechamento'
   | 'contador'
@@ -117,6 +118,12 @@ type NavTab =
   | 'relatorios-saas'
   | 'webhooks'
   | 'perfil';
+
+type AppNavigationItem = {
+  id: NavTab;
+  label: string;
+  icon: typeof LayoutGrid;
+};
 
 export const STORAGE_KEY_RECORDS = 'copiloto_financeiro_records_v1';
 export const STORAGE_KEY_MACHINES = 'copiloto_financeiro_machines_v1';
@@ -173,8 +180,10 @@ export default function App() {
   const [isAdminOwner, setIsAdminOwner] = useState<boolean>(false);
   const [adminRole, setAdminRole] = useState<'owner' | 'admin' | 'support' | 'analyst' | null>(null);
   const [adminValidationVersion, setAdminValidationVersion] = useState(0);
-  // A exceção de cobrança depende exclusivamente do papel owner validado pelo servidor.
-  const canRenderOwnerReportsEntry = isAdminOwner;
+  // Only server-validated administrative roles may access admin routes independently of customer subscription status.
+  const isAuthorizedAdministrativeNav =
+    (activeNav === 'webhooks' && isAdminAuthorized) ||
+    ((activeNav === 'escala' || activeNav === 'relatorios-saas') && isAdminOwner);
   const canShowAdministrativeReportsEntry = isAdminOwner;
   const [cloudReadyUserId, setCloudReadyUserId] = useState<string | null>(null);
   const [cloudLoadError, setCloudLoadError] = useState<string | null>(null);
@@ -452,6 +461,7 @@ export default function App() {
   // O plano ativo sempre é confirmado pelo servidor; localStorage não concede acesso.
   const [activePlan, setActivePlan] = useState<string | null>(null);
   const [billingAccessStatus, setBillingAccessStatus] = useState<'loading' | 'trial' | 'active' | 'expired' | 'past_due' | 'suspended' | 'unavailable'>('loading');
+  const hasCustomerFinancialEntitlement = ['trial', 'active'].includes(billingAccessStatus);
   const [billingValidationError, setBillingValidationError] = useState<string | null>(null);
   const [billingRefreshCounter, setBillingRefreshCounter] = useState(0);
   const [subscriptionDetails, setSubscriptionDetails] = useState<SubscriptionReportDetails | null>(null);
@@ -871,13 +881,16 @@ export default function App() {
     setAuthNotice(null);
     setIsAuthBusy(true);
     try {
-      const oauthRedirect = new URL(window.location.origin);
       const currentQuery = new URLSearchParams(window.location.search);
+      const oauthRedirect = new URL(resolveAuthRedirectUrl(
+        (import.meta as any).env?.VITE_AUTH_REDIRECT_URL,
+        window.location.origin,
+      ));
       if (currentQuery.get('tab') === 'webhooks') {
         oauthRedirect.searchParams.set('tab', 'webhooks');
       }
-      // Qualquer autenticação iniciada na LP deve voltar ao painel após o callback.
-      oauthRedirect.searchParams.set('app', '1');
+      // Do not force ?app=1: after an unsuccessful callback the public landing
+      // (with the approved 15-second video) must remain the fallback entry.
       if (currentQuery.get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
         try {
@@ -928,10 +941,13 @@ export default function App() {
     try {
       const currentQuery = new URLSearchParams(window.location.search);
       const requestedWebhookView = currentQuery.get('tab') === 'webhooks';
-      const emailRedirect = new URL(window.location.origin);
+      const emailRedirect = new URL(resolveAuthRedirectUrl(
+        (import.meta as any).env?.VITE_AUTH_REDIRECT_URL,
+        window.location.origin,
+      ));
       if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
-      // O link mágico emitido pela LP precisa retornar diretamente ao aplicativo.
-      emailRedirect.searchParams.set('app', '1');
+      // The magic link returns to the stable public Preview origin. Do not force
+      // ?app=1, which would show the dedicated no-video login screen on failure.
       if (currentQuery.get('lgpd') === '1') emailRedirect.searchParams.set('lgpd', '1');
       const { error } = await supabase.auth.signInWithOtp({
         email,
@@ -1114,7 +1130,9 @@ export default function App() {
   }, [records, authUserId, cloudReadyUserId]);
 
   useEffect(() => {
-    if (!authUserId) {
+    // RLS blocks private financial snapshots until the server confirms the initial legal acceptance.
+    // Do not query or initialize these records before that server-side consent exists.
+    if (!authUserId || !lgpdAcceptedAt) {
       setCloudReadyUserId(null);
       setCloudLoadError(null);
       return;
@@ -1179,7 +1197,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authUserId, cloudRefreshCounter]);
+  }, [authUserId, cloudRefreshCounter, lgpdAcceptedAt]);
 
   const isFinancialCloudReady = Boolean(
     authUserId && cloudReadyUserId === authUserId && !cloudLoadError
@@ -1646,6 +1664,106 @@ export default function App() {
     scrollToReportsSection();
     setPendingReportsScroll(false);
   }, [activeNav, pendingReportsScroll]);
+
+  const renderAppNavigation = () => {
+    const mainNavItems: AppNavigationItem[] = [
+      { id: 'painel', label: 'Painel', icon: LayoutGrid },
+      { id: 'per', label: 'P.E.R. Agora', icon: Target },
+      { id: 'fiado', label: 'Fiado', icon: DollarSign },
+      { id: 'calculadora', label: 'Calculadora', icon: Calculator },
+      { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
+      { id: 'contador', label: 'Central do Contador', icon: ShieldCheck },
+      { id: 'openfinance', label: 'Taxas e Extratos', icon: Cpu },
+      { id: 'perfil', label: 'Perfil', icon: User },
+    ];
+    const adminNavItems: AppNavigationItem[] = [];
+    if (isAdminAuthorized) {
+      adminNavItems.push({
+        id: 'webhooks',
+        label: 'Conexões e Conciliação Asaas',
+        icon: Webhook,
+      });
+    }
+    if (isAdminOwner) {
+      adminNavItems.push(
+        { id: 'escala', label: 'Escala & Uso', icon: Crown },
+        { id: 'relatorios-saas', label: 'Relatórios SaaS', icon: FileSpreadsheet },
+      );
+    }
+    const lockCustomerModules = !hasCustomerFinancialEntitlement;
+
+    return (
+      <div data-testid="app-navigation-groups" className="flex flex-col gap-2">
+        <nav
+          aria-label="Navegação principal do aplicativo"
+          data-testid="main-app-navigation"
+          className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300"
+        >
+          {mainNavItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = activeNav === item.id;
+            const isLocked = lockCustomerModules && item.id !== 'perfil';
+            return (
+              <button
+                key={item.id}
+                type="button"
+                data-testid={`nav-${item.id}`}
+                aria-label={isLocked ? `${item.label} — bloqueado por assinatura expirada` : item.label}
+                aria-current={isActive ? 'page' : undefined}
+                title={isLocked
+                  ? billingAccessStatus === 'unavailable'
+                    ? 'Não foi possível validar sua assinatura. O acesso a este módulo permanece bloqueado até a confirmação do servidor.'
+                    : billingAccessStatus === 'loading'
+                      ? 'Validando assinatura. Este módulo ficará bloqueado até a confirmação do servidor.'
+                      : 'Assinatura expirada ou sem direito de acesso. Acesse Perfil para regularizar. O servidor continua bloqueando este módulo.'
+                  : item.label}
+                onClick={() => setActiveNav(item.id)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
+                    : 'text-slate-300 hover:text-white hover:bg-[#17233d]'
+                }`}
+              >
+                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-slate-950' : 'text-slate-400'}`} />
+                <span>{item.label}</span>
+                {isLocked && <span aria-hidden="true" className="text-amber-300">🔒</span>}
+              </button>
+            );
+          })}
+        </nav>
+
+        {adminNavItems.length > 0 && (
+          <nav
+            aria-label="Controles administrativos"
+            data-testid="admin-app-navigation"
+            className="flex flex-wrap items-center gap-1.5 sm:gap-2 border-t border-amber-500/20 pt-2 text-xs font-medium text-amber-100"
+          >
+            {adminNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeNav === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-testid={`admin-nav-${item.id}`}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setActiveNav(item.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
+                    isActive
+                      ? 'bg-amber-400 text-slate-950 font-bold shadow-sm'
+                      : 'border border-amber-500/25 text-amber-100 hover:bg-amber-500/10'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        )}
+      </div>
+    );
+  };
 
   if (isAuthLoading) {
     return (
@@ -2317,7 +2435,7 @@ export default function App() {
   }
   /* v8 ignore stop */
 
-  if (authUserId && billingAccessStatus === 'loading' && !canRenderOwnerReportsEntry && activeNav !== 'webhooks') {
+  if (authUserId && billingAccessStatus === 'loading' && !isAuthorizedAdministrativeNav) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4">
         <div className="rounded-2xl border border-[#1e2d4a] bg-[#111a2e] px-8 py-7 text-center space-y-3">
@@ -2329,10 +2447,12 @@ export default function App() {
     );
   }
 
-  if (authUserId && billingAccessStatus === 'unavailable' && !canRenderOwnerReportsEntry && activeNav !== 'webhooks') {
+  if (authUserId && billingAccessStatus === 'unavailable' && !isAuthorizedAdministrativeNav) {
     return (
       <div className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
+        <div className="w-full max-w-5xl space-y-6">
+          {renderAppNavigation()}
+          <div className="w-full max-w-xl rounded-2xl border border-amber-500/30 bg-[#111a2e] p-6 sm:p-8 space-y-5 text-center">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-500/30 bg-amber-500/10 text-amber-300">
             <ShieldCheck className="h-7 w-7" />
           </div>
@@ -2393,18 +2513,49 @@ export default function App() {
           <p className="text-[11px] text-slate-500">
             Seus lançamentos não foram apagados. A contratação continua bloqueada até a sessão e o status da conta serem validados pelo servidor.
           </p>
+          </div>
         </div>
       </div>
     );
   }
 
   /* v8 ignore start */
-  if (isTrialExpiredDay31 && activeNav !== 'perfil' && !canRenderOwnerReportsEntry) {
+  if (isTrialExpiredDay31 && activeNav !== 'perfil' && !isAuthorizedAdministrativeNav) {
     return (
       <div
         data-testid="trial-expired-paywall"
-        className="min-h-screen bg-[#0a0f1d] text-slate-100 flex items-center justify-center px-4 py-10"
+        className="min-h-screen bg-[#0a0f1d] text-slate-100"
       >
+        <header className="border-b border-[#1e2d4a] bg-[#0b101b] px-4 py-4 no-print">
+          <div className="mx-auto max-w-[1360px] space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm font-extrabold text-white">Copiloto Financeiro</strong>
+              <span className="text-[11px] text-rose-200">Módulos visíveis · acesso condicionado à assinatura</span>
+            </div>
+            {renderAppNavigation()}
+            <div aria-label="Ações complementares" className="flex flex-wrap items-center gap-2 border-t border-[#1e2d4a] pt-3">
+              <button type="button" disabled title="Assinatura expirada. Regularize para criar lançamentos." className="inline-flex items-center gap-1.5 rounded-lg bg-slate-700 px-3 py-2 text-xs font-bold text-slate-300 opacity-70">
+                <Plus className="h-3.5 w-3.5" /> Novo Lançamento 🔒
+              </button>
+              <button type="button" onClick={() => setIsPlansModalOpen(true)} className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">
+                Planos e Contratação
+              </button>
+              <button type="button" onClick={() => setIsGrowthHubOpen(true)} className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-200">
+                Demonstração
+              </button>
+              <a href="https://wa.me/?text=Ol%C3%A1!%20Conhe%C3%A7a%20o%20Copiloto%20Financeiro%3A%20https%3A%2F%2Fcopilotofinanc.app.br" target="_blank" rel="noopener noreferrer" className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-200">
+                WhatsApp
+              </a>
+              <button type="button" onClick={toggleSupportModal} className="rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs font-bold text-sky-200">
+                Suporte
+              </button>
+              <button type="button" onClick={handleLogout} className="ml-auto rounded-lg border border-[#2b3b59] px-3 py-2 text-xs font-semibold text-slate-300">
+                Sair
+              </button>
+            </div>
+          </div>
+        </header>
+        <main className="flex justify-center px-4 py-8 sm:py-10">
         <div className="w-full max-w-4xl bg-[#111a2e] border border-[#1e2d4a] rounded-2xl p-6 sm:p-8 space-y-6">
           <div className="flex flex-col items-center text-center space-y-2">
             <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400">
@@ -2547,6 +2698,7 @@ export default function App() {
             </button>
           </div>
         </div>
+        </main>
         {checkoutPlan && (
           <React.Suspense fallback={<div role="status" className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 text-sm text-slate-300">Preparando checkout seguro…</div>}>
             <BillingCheckoutModal
@@ -2797,6 +2949,15 @@ export default function App() {
               <span role="img" aria-label="Vídeo">🎬</span>
               <span>Apresentação / Demo (15s)</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveNav('painel')}
+              className="px-3 py-1.5 rounded-lg border border-[#24334a] text-slate-300 font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              title="Abrir o Painel do Copiloto Financeiro"
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Painel</span>
+            </button>
             {/* v8 ignore stop */}
             <a
               href="https://wa.me/?text=Ol%C3%A1!%20Conhe%C3%A7a%20o%20Copiloto%20Financeiro%20para%20controlar%20Vendas%2C%20Contas%20a%20Receber%2C%20Contas%20a%20Pagar%20e%20Taxas%20de%20Maquininha%20por%20voz%20(Relat%C3%B3rios%20Di%C3%A1rio%2C%20Semanal%20e%20Mensal).%20Acesse%20gr%C3%A1tis%3A%20https%3A%2F%2Fcopilotofinanc.app.br"
@@ -2848,58 +3009,7 @@ export default function App() {
             </a>
           </div>
 
-          {/* Zone 2: Navigation Links */}
-          <nav aria-label="Navegação principal do aplicativo" className="premium-app-nav flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-medium text-slate-300">
-            {(isTrialExpiredDay31
-              ? [{ id: 'perfil', label: 'Perfil · Cobrança e dados', icon: User }]
-              : [
-                  { id: 'per', label: 'P.E.R. Agora', icon: Target },
-                  { id: 'painel', label: 'Painel', icon: LayoutGrid },
-                  { id: 'calculadora', label: 'Calculadora', icon: Calculator },
-                  { id: 'fechamento', label: 'Fechamento Diário', icon: FileText },
-                  { id: 'contador', label: 'Central Contador', icon: ShieldCheck },
-                  { id: 'openfinance', label: 'Taxas e extratos', icon: Cpu },
-                  ...(isAdminAuthorized
-                    ? [
-                        ...(isAdminOwner ? [{ id: 'escala', label: '📊 Escala & Uso (Admin)', icon: Crown }] : []),
-                        {
-                          id: 'webhooks',
-                          label: isAdminOwner ? 'Conexões & Conciliação (Admin)' : 'Conexões & Conciliação (Equipe)',
-                          icon: Webhook,
-                        },
-                      ]
-                    : []),
-                  { id: 'perfil', label: 'Perfil', icon: User },
-                ]
-            ).map((item) => {
-              const Icon = item.icon;
-              const isActive = activeNav === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  aria-current={isActive ? 'page' : undefined}
-                  onClick={() => setActiveNav(item.id as NavTab)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl transition-colors whitespace-nowrap cursor-pointer ${
-                    isActive
-                      ? 'bg-amber-500 text-slate-950 font-bold shadow-sm'
-                      : 'text-slate-300 hover:text-white hover:bg-[#17233d]'
-                  }`}
-                >
-                  <Icon
-                    className={`w-3.5 h-3.5 ${
-                      isActive
-                        ? 'text-slate-950'
-                        : item.id === 'openfinance'
-                        ? 'text-amber-400'
-                        : 'text-slate-400'
-                    }`}
-                  />
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+          {renderAppNavigation()}
 
           {/* Zone 3: Primary Action */}
           <div className="flex items-center gap-2 shrink-0">
@@ -3661,6 +3771,30 @@ export default function App() {
           </main>
         )}
 
+        {activeNav === 'fiado' && (
+          <main data-testid="fiado-workspace" className="space-y-5">
+            <section className="rounded-2xl border border-emerald-500/25 bg-[#111a2e] p-5 sm:p-6">
+              <p className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300">Controle de recebíveis</p>
+              <h1 className="mt-1 text-xl font-extrabold text-white">Fiado</h1>
+              <p className="mt-1 text-sm text-slate-300">
+                Clientes, limites, valores em aberto e recebimentos parciais. O controle também permanece integrado ao P.E.R.
+              </p>
+            </section>
+            {isFinancialCloudReady ? (
+              <React.Suspense fallback={<div role="status" className="rounded-xl border border-[#263653] p-4 text-xs text-slate-400">Carregando controle de fiado…</div>}>
+                <LazyFiadoRecoveryPanel key={authUserId ?? 'fiado'} userId={authUserId} />
+              </React.Suspense>
+            ) : (
+              <section role={cloudLoadError ? 'alert' : 'status'} className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100">
+                <p>{cloudLoadError || 'O controle de fiado aguarda a sincronização segura dos dados desta conta.'}</p>
+                <button type="button" onClick={() => setCloudRefreshCounter((value) => value + 1)} className="mt-3 rounded-lg border border-amber-300/40 px-3 py-2 text-xs font-bold hover:bg-amber-500/10">
+                  Tentar sincronizar novamente
+                </button>
+              </section>
+            )}
+          </main>
+        )}
+
         {/* SECONDARY NAV VIEWS */}
         {activeNav === 'calculadora' && (
           isFinancialCloudReady ? (
@@ -3705,7 +3839,18 @@ export default function App() {
           <React.Suspense fallback={<div role="status" className="p-4 text-xs text-slate-400">Carregando relatórios administrativos…</div>}>
           <AdministrativeReportsCenter
             todayISO={todayISO}
-            financeReports={cloudReadyUserId === authUserId ? (
+            financeReports={!hasCustomerFinancialEntitlement ? (
+              <div
+                role="status"
+                data-testid="admin-finance-reports-locked"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-100"
+              >
+                <strong className="block">Relatórios financeiros bloqueados</strong>
+                <span>
+                  A administração SaaS continua disponível, mas os relatórios financeiros da conta exigem período gratuito válido ou assinatura ativa confirmada pelo servidor. O papel administrativo não substitui esse direito de acesso.
+                </span>
+              </div>
+            ) : cloudReadyUserId === authUserId ? (
               <React.Suspense fallback={<div role="status" className="sr-only">Carregando relatórios financeiros…</div>}>
 <LazyReportsSection
               userId={authUserId}

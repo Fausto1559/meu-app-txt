@@ -52,19 +52,22 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
   const storageKey = `copiloto_per_settings_v1:${userId || 'local'}`;
   const [settings, setSettings] = useState<PerSettings>(() => readSettings(storageKey));
   const [settingsReady, setSettingsReady] = useState(!userId);
+  const [settingsLoadedForUserId, setSettingsLoadedForUserId] = useState<string | null>(null);
   const [settingsSyncError, setSettingsSyncError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const localSettings = readSettings(storageKey);
+    setSettingsReady(false);
+    setSettingsLoadedForUserId(null);
     if (!userId) {
       setSettings(localSettings);
+      setSettingsLoadedForUserId(null);
       setSettingsReady(true);
       setSettingsSyncError(false);
       return () => { cancelled = true; };
     }
 
-    setSettingsReady(false);
     const load = async () => {
       try {
         const { data, error: sessionError } = await supabase.auth.getSession();
@@ -86,7 +89,6 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
         if (cancelled) return;
         setSettings(merged);
         setSettingsSyncError(false);
-        setSettingsReady(true);
 
         // Importa valores locais apenas quando ainda não há valores da conta.
         if (remote.fixedMonthlyCosts == null || remote.contributionPerSale == null) {
@@ -105,10 +107,14 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
           const savePayload = await saveResponse.json().catch(() => ({}));
           if (!saveResponse.ok || !savePayload.ok) throw new Error(savePayload.error || 'Falha ao migrar parâmetros locais.');
         }
+        if (cancelled) return;
+        setSettingsLoadedForUserId(userId);
+        setSettingsReady(true);
       } catch {
         if (cancelled) return;
         setSettings(localSettings);
         setSettingsSyncError(true);
+        setSettingsLoadedForUserId(userId);
         setSettingsReady(true);
       }
     };
@@ -117,7 +123,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
   }, [storageKey, userId]);
 
   useEffect(() => {
-    if (!settingsReady) return;
+    if (!settingsReady || settingsLoadedForUserId !== userId) return;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(settings));
     } catch {
@@ -155,14 +161,16 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [settings, settingsReady, settingsSyncError, storageKey, userId]);
+  }, [settings, settingsLoadedForUserId, settingsReady, settingsSyncError, storageKey, userId]);
+
+  const activeSettings = settingsLoadedForUserId === userId ? settings : readSettings(storageKey);
 
   const analysis = useMemo(
     () => buildPerAnalysis(records, referenceDate),
     [records, referenceDate],
   );
-  const fixedMonthlyCosts = parsePositiveNumber(settings.fixedMonthlyCosts);
-  const contributionPerSale = parsePositiveNumber(settings.contributionPerSale);
+  const fixedMonthlyCosts = parsePositiveNumber(activeSettings.fixedMonthlyCosts);
+  const contributionPerSale = parsePositiveNumber(activeSettings.contributionPerSale);
   const breakEven = calculateBreakEven(
     fixedMonthlyCosts,
     contributionPerSale,
@@ -350,7 +358,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 type="number"
                 min="0"
                 step="0.01"
-                value={settings.fixedMonthlyCosts}
+                value={activeSettings.fixedMonthlyCosts}
                 onChange={(event) => setSettings((current) => ({ ...current, fixedMonthlyCosts: event.target.value }))}
                 className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
                 placeholder="Ex.: 3500"
@@ -363,7 +371,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 type="number"
                 min="0"
                 step="0.01"
-                value={settings.contributionPerSale}
+                value={activeSettings.contributionPerSale}
                 onChange={(event) => setSettings((current) => ({ ...current, contributionPerSale: event.target.value }))}
                 className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
                 placeholder="Ex.: 35"

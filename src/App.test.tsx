@@ -188,6 +188,14 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(within(recoveryNavigation).getByRole('link', { name: /Recebíveis/i })).toHaveAttribute('href', '#per-receivables');
   });
 
+  it('abre Fiado como módulo próprio sem retirar o controle integrado ao P.E.R.', async () => {
+    render(<App />);
+    await waitForAppReady();
+    fireEvent.click(screen.getByTestId('nav-fiado'));
+    expect(screen.getByTestId('fiado-workspace')).toBeInTheDocument();
+    expect(await screen.findByTestId('fiado-recovery-panel')).toBeInTheDocument();
+  });
+
   it('abre a Central SaaS pelo botão localizado dentro do Painel autenticado', async () => {
     render(<App />);
 
@@ -271,7 +279,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByRole('button', { name: /Acessar Versão Administrador \(Webhooks SaaS\)/i })).not.toBeInTheDocument();
     expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
-    fireEvent.click(await screen.findByRole('button', { name: /Conexões & Conciliação \(Admin\)/i }));
+    const adminNavigation = screen.getByRole('navigation', { name: 'Controles administrativos' });
+    expect(within(adminNavigation).getByTestId('admin-nav-webhooks')).toBeInTheDocument();
+    expect(within(adminNavigation).getByTestId('admin-nav-escala')).toBeInTheDocument();
+    expect(within(adminNavigation).getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
+    fireEvent.click(within(adminNavigation).getByTestId('admin-nav-webhooks'));
     await screen.findByRole('heading', { name: /Conexões e Conciliação Asaas · Homologação/i });
 
     const leftActions = await screen.findByRole('complementary', { name: 'Ações administrativas Asaas' });
@@ -324,7 +336,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: /Confirmação obrigatória dos documentos/i }));
     fireEvent.click(screen.getByRole('button', { name: /Confirmar documentos e continuar/i }));
     await waitFor(() => expect(mockCloudLoadResolvers.current.length).toBe(2));
-    fireEvent.click(await screen.findByRole('button', { name: /Central Contador/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Central do Contador/i }));
     expect(screen.getByText(/aguarda a sincronização dos lançamentos desta conta/i)).toBeInTheDocument();
     expect(screen.queryAllByText('R$ 100,00')).toHaveLength(0);
 
@@ -349,7 +361,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await waitForAppReady();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: /Conexões & Conciliação \(Admin\)/i,
+      name: /Conexões e Conciliação Asaas/i,
     }));
 
     await screen.findByRole('heading', {
@@ -401,7 +413,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(await screen.findByText('Vendas Hoje')).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: /Conexões & Conciliação/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Conexões e Conciliação Asaas/i })).not.toBeInTheDocument();
       expect(screen.queryByTestId('open-webhooks-reconciliation')).not.toBeInTheDocument();
       expect(screen.queryByRole('region', {
         name: /Acesso rápido às conexões e conciliação Asaas/i,
@@ -419,7 +431,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     await screen.findByRole('heading', {
       name: /Conexões e Conciliação Asaas · Homologação/i,
     });
-    expect(screen.getByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /TESTAR CONEXÃO/i })).toBeInTheDocument();
   });
 
   it('bloqueia a rota direta de Conexões e Conciliação quando a validação administrativa falha', async () => {
@@ -457,7 +469,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.queryByRole('heading', {
         name: /Conexões e Conciliação Asaas · Homologação/i,
       })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Conexões & Conciliação/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Conexões e Conciliação Asaas/i })).not.toBeInTheDocument();
       expect(screen.queryByTestId('open-webhooks-reconciliation')).not.toBeInTheDocument();
       expect(screen.queryByRole('region', {
         name: /Acesso rápido às conexões e conciliação Asaas/i,
@@ -573,14 +585,15 @@ describe('App.tsx - 100% Cobertura Total', () => {
     render(<App />);
 
     await waitFor(() => {
-      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
+      expect(screen.getByTestId('admin-nav-escala')).toBeInTheDocument();
+      expect(screen.getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
     });
-    expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Escala & Uso \(Admin\)/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
-    expect(screen.getByRole('button', {
-      name: /Relatórios Diário, Semanal e Mensal de Quem Usa o App \(Escala\)/i,
-    })).toBeInTheDocument();
+    expect(screen.getByText(/Validação temporariamente indisponível/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('admin-nav-relatorios-saas'));
+    expect(await screen.findByRole('heading', { name: /Central Administrativa de Relatórios SaaS/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Relatórios financeiros/i }));
+    expect(await screen.findByTestId('admin-finance-reports-locked')).toHaveTextContent(/assinatura ativa confirmada pelo servidor/i);
+    expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
   });
 
   it('mantém o acesso administrativo do owner quando a assinatura está expirada, sem liberar o estado pago', async () => {
@@ -611,9 +624,14 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     render(<App />);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('open-admin-saas-reports')).toBeInTheDocument();
-    });
+    expect(await screen.findByTestId('trial-expired-paywall')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-escala')).toBeInTheDocument();
+    expect(screen.getByTestId('admin-nav-relatorios-saas')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('admin-nav-relatorios-saas'));
+    expect(await screen.findByRole('heading', { name: /Central Administrativa de Relatórios SaaS/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Relatórios financeiros/i }));
+    expect(await screen.findByTestId('admin-finance-reports-locked')).toHaveTextContent(/papel administrativo não substitui/i);
+    expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
     expect(screen.queryByText(/Período Gratuito de 30 Dias Encerrado/i)).not.toBeInTheDocument();
   });
 
@@ -651,17 +669,17 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.getByTestId('expired-features-notice')).toHaveTextContent(/Central do Contador/);
     expect(screen.getByTestId('expired-features-notice')).toHaveTextContent(/P\.E\.R\./);
     expect(screen.queryByText('Vendas Hoje')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Painel/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-contador')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-painel')).toHaveTextContent('🔒');
     expect(screen.getByRole('button', { name: /Escolher Essencial/i })).toBeInTheDocument();
     expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Acessar cobrança, regularização e exportar meus dados/i })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Acessar cobrança, regularização e exportar meus dados/i }));
     expect(screen.queryByTestId('trial-expired-paywall')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Perfil · Cobrança e dados/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /P\\.E\\.R\\. Agora/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Central Contador/i })).not.toBeInTheDocument();
+    expect(screen.getByTestId('nav-perfil')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-per')).toBeInTheDocument();
+    expect(screen.getByTestId('nav-contador')).toHaveAttribute('title', expect.stringMatching(/assinatura expirada/i));
     expect(screen.getByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Exportar lançamentos e simulações/i })).toBeInTheDocument();
     expect(screen.queryByText(/Restaurar \/ Sincronizar Backup/i)).not.toBeInTheDocument();
@@ -727,10 +745,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.getByText('Vendas Hoje')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('open-admin-saas-reports')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Escala & Uso \(Admin\)/i })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('admin-nav-escala')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Perfil' }));
     expect(screen.queryByRole('button', {
-      name: /Relatórios Diário, Semanal e Mensal de Quem Usa o App \(Escala\)/i,
+      name: /Relatórios SaaS/i,
     })).not.toBeInTheDocument();
   });
 
@@ -793,11 +811,11 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
       expect(
-        screen.queryByRole('button', { name: /Escala & Uso \(Admin\)/i }),
+        screen.queryByRole('button', { name: /Escala & Uso/i }),
       ).not.toBeInTheDocument();
 
       fireEvent.click(await screen.findByRole('button', {
-        name: /Conexões & Conciliação \(Equipe\)/i,
+        name: /Conexões e Conciliação Asaas/i,
       }));
 
       await screen.findByRole('heading', {
@@ -835,7 +853,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     expect(screen.queryByText('ADM WEBHOOK')).not.toBeInTheDocument();
 
     fireEvent.click(await screen.findByRole('button', {
-      name: /Conexões & Conciliação \(Admin\)/i,
+      name: /Conexões e Conciliação Asaas/i,
     }));
 
     await screen.findByRole('heading', {
@@ -861,7 +879,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
       expect(
         screen.queryByRole('button', {
-          name: /Escala & Uso \(Admin\)/i,
+          name: /Escala & Uso/i,
         }),
       ).not.toBeInTheDocument();
     });
@@ -1168,7 +1186,7 @@ describe('App.tsx - 100% Cobertura Total', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /Calculadora/i }));
     fireEvent.click(screen.getByRole('button', { name: /Fechamento Diário/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Central Contador/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Central do Contador/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Taxas e extratos/i }));
     expect(screen.getByRole('heading', { name: /Auditoria por extratos — sem Open Finance/i })).toBeInTheDocument();
@@ -1277,7 +1295,10 @@ describe('App.tsx - 100% Cobertura Total', () => {
       expect(mockSupabaseAuth.signInWithOAuth).toHaveBeenCalled();
     });
     const oauthOptions = mockSupabaseAuth.signInWithOAuth.mock.calls.at(-1)?.[0];
-    expect(new URL(oauthOptions.options.redirectTo).searchParams.get('lgpd')).toBe('1');
+    const oauthRedirect = new URL(oauthOptions.options.redirectTo);
+    expect(oauthRedirect.pathname).toBe('/');
+    expect(oauthRedirect.searchParams.get('app')).toBeNull();
+    expect(oauthRedirect.searchParams.get('lgpd')).toBe('1');
   });
 
   it('mostra LGPD após OAuth mesmo com consentimento salvo e validação de cobrança pendente', async () => {
@@ -1422,12 +1443,16 @@ describe('App.tsx - 100% Cobertura Total', () => {
         email: 'faustoefiscal@gmail.com',
         options: {
           shouldCreateUser: true,
-          emailRedirectTo: `${window.location.origin}/?app=1`,
+          emailRedirectTo: `${window.location.origin}/`,
         },
       });
     });
 
     expect(screen.getByRole('status')).toHaveTextContent('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.');
+    const sentMagicLinkOptions = mockSupabaseAuth.signInWithOtp.mock.calls.at(-1)?.[0];
+    const magicLinkRedirect = new URL(sentMagicLinkOptions.options.emailRedirectTo);
+    expect(magicLinkRedirect.pathname).toBe('/');
+    expect(magicLinkRedirect.searchParams.get('app')).toBeNull();
     expect(mockSupabaseAuth.signUp).not.toHaveBeenCalled();
     expect(mockSupabaseAuth.signInWithPassword).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'ENTRAR' })).not.toBeInTheDocument();
@@ -1470,4 +1495,143 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     window.history.replaceState({}, '', '/');
   });
+
+  it('homologa os oito módulos do cliente ativo e mantém os controles administrativos em navegação separada', async () => {
+    render(<App />);
+    await waitForAppReady();
+
+    const mainNavigation = screen.getByRole('navigation', { name: 'Navegação principal do aplicativo' });
+    const expectedModules = [
+      ['nav-painel', 'Painel'],
+      ['nav-per', 'P.E.R. Agora'],
+      ['nav-fiado', 'Fiado'],
+      ['nav-calculadora', 'Calculadora'],
+      ['nav-fechamento', 'Fechamento Diário'],
+      ['nav-contador', 'Central do Contador'],
+      ['nav-openfinance', 'Taxas e Extratos'],
+      ['nav-perfil', 'Perfil'],
+    ] as const;
+
+    expect(within(mainNavigation).getAllByRole('button')).toHaveLength(8);
+    for (const [testId, label] of expectedModules) {
+      const button = within(mainNavigation).getByTestId(testId);
+      expect(button).toBeVisible();
+      expect(button).toHaveTextContent(label);
+      expect(button).not.toHaveTextContent('🔒');
+    }
+    await waitFor(() => {
+      expect(screen.getByTestId('nav-painel')).toHaveAttribute('title', 'Painel');
+    });
+
+    const adminNavigation = screen.getByRole('navigation', { name: 'Controles administrativos' });
+    expect(within(adminNavigation).getAllByRole('button')).toHaveLength(3);
+    expect(within(adminNavigation).getByTestId('admin-nav-webhooks')).toBeVisible();
+    expect(within(adminNavigation).getByTestId('admin-nav-escala')).toBeVisible();
+    expect(within(adminNavigation).getByTestId('admin-nav-relatorios-saas')).toBeVisible();
+    expect(within(mainNavigation).queryByTestId('admin-nav-webhooks')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-painel'));
+    expect(await screen.findByRole('heading', { name: /Relatórios Diários, Semanais e Mensais/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-per'));
+    expect(await screen.findByTestId('per-workspace')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-fiado'));
+    expect(await screen.findByTestId('fiado-workspace')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fiado' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-calculadora'));
+    expect(await screen.findByRole('heading', { name: /Calculadora de Taxas de Maquininha e Margem Líquida/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-fechamento'));
+    expect(await screen.findByRole('heading', { name: /Fechamento Diário de Caixa/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-contador'));
+    expect(await screen.findByRole('heading', { name: /Central do Contador — Resumo Gerencial e CSV/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-openfinance'));
+    expect(await screen.findByRole('heading', { name: /Auditoria por extratos — sem Open Finance/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-perfil'));
+    expect(await screen.findByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
+  });
+
+  it('mantém os oito módulos visíveis e bloqueados para usuário comum expirado, liberando somente Perfil', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: false, json: async () => ({ ok: false, error: 'Não autorizado.' }) };
+      }
+      if (String(url).includes('initial-legal-acceptance')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            accepted: true,
+            acceptance: {
+              acceptedAt: '2026-12-01T00:00:00.000Z',
+              termsVersion: '2026-12-13',
+              privacyVersion: '2026-12-13',
+            },
+          }),
+        };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: {
+              accessStatus: 'expired',
+              trialStartedAt: new Date(Date.now() - 61 * 86400000).toISOString(),
+              trialEndsAt: new Date(Date.now() - 31 * 86400000).toISOString(),
+              planName: null,
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    expect(await screen.findByTestId('trial-expired-paywall')).toBeInTheDocument();
+    const mainNavigation = screen.getByRole('navigation', { name: 'Navegação principal do aplicativo' });
+    const financialModules = [
+      'nav-painel',
+      'nav-per',
+      'nav-fiado',
+      'nav-calculadora',
+      'nav-fechamento',
+      'nav-contador',
+      'nav-openfinance',
+    ];
+    expect(within(mainNavigation).getAllByRole('button')).toHaveLength(8);
+    for (const testId of [...financialModules, 'nav-perfil']) {
+      expect(within(mainNavigation).getByTestId(testId)).toBeVisible();
+    }
+    for (const testId of financialModules) {
+      const button = within(mainNavigation).getByTestId(testId);
+      expect(button).toHaveTextContent('🔒');
+      expect(button).toHaveAttribute('aria-label', expect.stringMatching(/bloqueado por assinatura expirada/i));
+    }
+    expect(within(mainNavigation).getByTestId('nav-perfil')).not.toHaveTextContent('🔒');
+    expect(screen.queryByRole('navigation', { name: 'Controles administrativos' })).not.toBeInTheDocument();
+
+    for (const testId of financialModules) {
+      fireEvent.click(within(mainNavigation).getByTestId(testId));
+      expect(screen.getByTestId('trial-expired-paywall')).toBeInTheDocument();
+      expect(screen.getByTestId('expired-features-notice')).toBeInTheDocument();
+      expect(screen.queryByTestId('per-workspace')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('fiado-workspace')).not.toBeInTheDocument();
+    }
+
+    fireEvent.click(within(mainNavigation).getByTestId('nav-perfil'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('trial-expired-paywall')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Exportar lançamentos e simulações/i })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Controles administrativos' })).not.toBeInTheDocument();
+  });
+
 });

@@ -976,6 +976,48 @@ jobs:
             -v ON_ERROR_STOP=1 < tests/sql/p127-restricted-data-recovery.assertions.sql
           echo "P127 restricted recovery migration and tenant-isolation assertions passed PostgreSQL 17."
 
+          # P128 removes administrative membership as a financial-entitlement bypass.
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20261231195500_require_subscription_for_admin_financial_access.sql
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          do $p128$
+          declare
+            v_owner uuid := '91000000-0000-4000-8000-000000000007';
+            v_trial uuid := '91000000-0000-4000-8000-000000000004';
+            v_suspended uuid := '91000000-0000-4000-8000-000000000001';
+          begin
+            if pg_get_functiondef('private.has_current_financial_access()'::regprocedure) like '%admin_memberships%' then
+              raise exception 'P128 ASSERTION FAILED: admin membership still appears in financial entitlement helper';
+            end if;
+            perform set_config('request.jwt.claim.sub', v_owner::text, true);
+            if private.has_current_financial_access() then
+              raise exception 'P128 ASSERTION FAILED: owner without billing entitlement received financial access';
+            end if;
+            perform set_config('request.jwt.claim.sub', v_trial::text, true);
+            if not private.has_current_financial_access() then
+              raise exception 'P128 ASSERTION FAILED: valid trial account lost financial access';
+            end if;
+            perform set_config('request.jwt.claim.sub', v_suspended::text, true);
+            if private.has_current_financial_access() then
+              raise exception 'P128 ASSERTION FAILED: suspended account received financial access';
+            end if;
+            if has_function_privilege('anon','private.has_current_financial_access()','EXECUTE') then
+              raise exception 'P128 ASSERTION FAILED: anon can execute financial entitlement helper';
+            end if;
+          end
+          $p128$;
+          SQL
+          echo "P128 administrative financial-entitlement migration passed PostgreSQL 17."
+
+          # P129: customer profile editing is isolated to homologation and tested
+          # against the disposable PostgreSQL database, including tenant and audit guarantees.
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < supabase/migrations/20270101130000_add_finance_update_customer_rpc.sql
+          docker exec -i "$container" psql -U postgres -d copiloto_schema_check \
+            -v ON_ERROR_STOP=1 < tests/sql/p129-customer-update.sql
+          echo "P129 customer update RPC, tenant isolation, phone uniqueness, audit and history checks passed PostgreSQL 17."
+
           echo "Financial schema proposal passed PostgreSQL 17 DDL, RLS, view and tenant-FK checks."
 
       - name: Verify Vercel function count and API route hygiene
@@ -1001,8 +1043,21 @@ jobs:
       - name: Run public landing, login and webhook browser audit
         if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         env:
-          HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
+          HOMOLOGATION_BASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app' || 'https://sandbox-hook.copilotofinanc.app.br' }}
+          HOMOLOGATION_EXPECT_PUBLIC_LANDING_REDIRECT: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01' }}
+          HOMOLOGATION_SUPABASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://eerqeimqzkgdpvutjfhm.supabase.co' || '' }}
         run: node tests/e2e/homologation-browser-audit.mjs
+
+      - name: Run authenticated P129 customer-edit end-to-end test
+        if: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' }}
+        env:
+          P129_E2E_BASE_URL: https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app
+          P129_E2E_SUPABASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co
+          P129_E2E_SUPABASE_ANON_KEY: ${{ secrets.P129_E2E_SUPABASE_ANON_KEY }}
+          P129_E2E_SUPABASE_SECRET_KEY: ${{ secrets.P129_E2E_SUPABASE_SECRET_KEY }}
+          P129_E2E_USER_EMAIL: ${{ secrets.P129_E2E_USER_EMAIL }}
+          P129_E2E_USER_PASSWORD: ${{ secrets.P129_E2E_USER_PASSWORD }}
+        run: node tests/e2e/p129-authenticated-customer-edit.mjs
 
       - name: Invoke Supabase Edge Function health endpoint over HTTP
         if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}

@@ -21,7 +21,7 @@ function createResponse() {
   };
 }
 
-function createSupabase() {
+function createSupabase(options: { users?: any[]; adminMemberships?: any[] } = {}) {
   const rows: Record<string, any[]> = {
     subscriptions: [
       {
@@ -131,7 +131,7 @@ function createSupabase() {
       { user_id: 'user-1', customer_name: 'Fausto', customer_email: 'fallback@example.com' },
       { user_id: 'user-2', customer_name: 'Cliente Teste', customer_email: 'cliente@example.com' },
     ],
-    admin_memberships: [
+    admin_memberships: options.adminMemberships ?? [
       { user_id: 'user-1', role: 'owner', is_active: true },
     ],
     saas_usage_consents: [
@@ -145,6 +145,8 @@ function createSupabase() {
       const query: any = {
         select() { return query; },
         eq() { return query; },
+        gte() { return query; },
+        lt() { return query; },
         order() { return query; },
         range() { return query; },
         maybeSingle() { return Promise.resolve({ data: rows[table]?.[0] ?? null, error: null }); },
@@ -162,7 +164,10 @@ function createSupabase() {
         : { data: { user: null }, error: new Error('Invalid token') }),
       admin: {
         listUsers: vi.fn(async () => ({
-          data: { users: [{ id: 'user-1', email: 'fallback@example.com' }, { id: 'user-2', email: 'two@example.com' }] },
+          data: { users: options.users ?? [
+            { id: 'user-1', email: 'fallback@example.com' },
+            { id: 'user-2', email: 'two@example.com' },
+          ] },
           error: null,
         })),
       },
@@ -246,6 +251,145 @@ describe('GET /api/admin/saas-reports', () => {
     expect(res.body.subscriptions.every((item: any) => Boolean(item.providerSubscriptionId))).toBe(true);
     expect(res.body.completeness.complete).toBe(true);
     expect(res.body.completeness.counts.adminMemberships).toBe(1);
+  });
+
+
+  it('excludes active admin staff and suppresses portfolio categories with fewer than five consenting customers', async () => {
+    const makeOptIn = (id: string, classification: string, actualAtOrAbove80: boolean, actualBand: string, projectedAtOrAbove80: boolean) => ({
+      id,
+      email: id + '@private.invalid',
+      user_metadata: {
+        business_limit_monitor: {
+          version: 1,
+          year: 2027,
+          classification,
+          shareAggregate: true,
+          actualAtOrAbove80,
+          actualBand,
+          projectedAtOrAbove80,
+          // These individual fields must never be copied into the portfolio response.
+          externalGrossRevenue: 987654.32,
+          businessStartDate: '2027-01-01',
+        },
+      },
+    });
+    const users = [
+      makeOptIn('mei-1', 'mei', true, 'atOrAbove100', true),
+      makeOptIn('mei-2', 'mei', true, '90to99', true),
+      makeOptIn('mei-3', 'mei', false, 'below60', false),
+      makeOptIn('mei-4', 'mei', false, 'below60', true),
+      makeOptIn('mei-5', 'mei', false, 'below60', false),
+      makeOptIn('epp-1', 'epp', true, '90to99', true),
+      makeOptIn('epp-2', 'epp', false, 'below60', false),
+      makeOptIn('admin-owner', 'mei', true, 'atOrAbove100', true),
+      makeOptIn('admin-support', 'epp', true, 'atOrAbove100', true),
+    ];
+    const adminMemberships = [
+      { user_id: 'admin-owner', role: 'owner', is_active: true },
+      { user_id: 'admin-support', role: 'support', is_active: true },
+    ];
+    mockGetAdminSupabase.mockReturnValue(createSupabase({ users, adminMemberships }));
+    const res = createResponse();
+
+    await handler({
+      method: 'GET',
+      headers: {},
+      query: { view: 'usage', period: 'mensal', referenceDate: '2027-01-01' },
+    } as any, res as any);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.businessLimitPortfolio).toMatchObject({
+      year: 2027,
+      optedInAccounts: 5,
+      suppressed: false,
+      suppressedClassifications: ['epp'],
+      byClassification: {
+        mei: {
+          participants: 5,
+          actualAtOrAbove80: 2,
+          actualAtOrAbove100: 1,
+          projectedAtOrAbove80: 3,
+        },
+        epp: {
+          participants: 0,
+          actualAtOrAbove80: 0,
+          actualAtOrAbove100: 0,
+          projectedAtOrAbove80: 0,
+        },
+      },
+    });
+
+    const portfolioJson = JSON.stringify(res.body.businessLimitPortfolio);
+    expect(portfolioJson).not.toContain('mei-1');
+    expect(portfolioJson).not.toContain('admin-owner');
+    expect(portfolioJson).not.toContain('@private.invalid');
+    expect(portfolioJson).not.toContain('externalGrossRevenue');
+    expect(portfolioJson).not.toContain('businessStartDate');
+    expect(portfolioJson).not.toContain('987654.32');
+  });
+
+  it('suppresses the entire portfolio when fewer than five customer accounts opted in', async () => {
+    const users = ['one', 'two', 'three'].map((id) => ({
+      id,
+      email: id + '@private.invalid',
+      user_metadata: {
+        business_limit_monitor: {
+          version: 1,
+          year: 2027,
+          classification: 'mei',
+          shareAggregate: true,
+          actualAtOrAbove80: true,
+          actualBand: 'atOrAbove100',
+          projectedAtOrAbove80: true,
+        },
+      },
+    }));
+    mockGetAdminSupabase.mockReturnValue(createSupabase({
+      users: [
+        ...users,
+        {
+          id: 'admin-only',
+          email: 'admin-only@private.invalid',
+          user_metadata: {
+            business_limit_monitor: {
+              version: 1,
+              year: 2027,
+              classification: 'mei',
+              shareAggregate: true,
+              actualAtOrAbove80: true,
+              actualBand: 'atOrAbove100',
+              projectedAtOrAbove80: true,
+            },
+          },
+        },
+      ],
+      adminMemberships: [{ user_id: 'admin-only', role: 'owner', is_active: true }],
+    }));
+    const res = createResponse();
+
+    await handler({
+      method: 'GET',
+      headers: {},
+      query: { view: 'usage', period: 'mensal', referenceDate: '2027-01-01' },
+    } as any, res as any);
+
+    expect(res.statusCode).toBe(200);
+    expect(res.body.businessLimitPortfolio).toMatchObject({
+      year: 2027,
+      optedInAccounts: 0,
+      suppressed: true,
+      suppressedClassifications: ['autonomo', 'nanoempreendedor', 'mei', 'me', 'epp'],
+      incompleteProfiles: 0,
+      incompleteProfilesSuppressed: true,
+      byClassification: {
+        mei: {
+          participants: 0,
+          actualAtOrAbove80: 0,
+          actualAtOrAbove100: 0,
+          projectedAtOrAbove80: 0,
+        },
+      },
+    });
   });
 
   it('rejects an invalid reference date', async () => {

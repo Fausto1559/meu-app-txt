@@ -116,9 +116,34 @@ try {
   await page.getByText('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.').waitFor({ timeout: 10000 });
 
   record(otpRequests.length === 1 && otpRequests[0].method === 'POST', 'Valid email submits exactly one OTP request to the mocked Auth endpoint');
+  const p129PublicLandingRedirect = process.env.HOMOLOGATION_EXPECT_PUBLIC_LANDING_REDIRECT === 'true';
+  const otpRedirectTo = otpRequests.length === 1
+    ? new URL(otpRequests[0].url).searchParams.get('redirect_to')
+    : null;
+  let otpRedirectMatchesPublicRoot = false;
+  if (otpRedirectTo) {
+    try {
+      const actualRedirect = new URL(otpRedirectTo);
+      const expectedLanding = new URL(baseUrl);
+      otpRedirectMatchesPublicRoot =
+        actualRedirect.origin === expectedLanding.origin &&
+        actualRedirect.pathname === '/' &&
+        actualRedirect.search === '' &&
+        actualRedirect.hash === '' &&
+        !actualRedirect.searchParams.has('app');
+    } catch {
+      otpRedirectMatchesPublicRoot = false;
+    }
+  }
   record(
-    otpRequests.length === 1 && String(otpRequests[0].url).includes('redirect_to=') && decodeURIComponent(otpRequests[0].url).includes('app=1'),
-    'Magic-link request keeps the explicit app entry intent',
+    otpRequests.length === 1 &&
+      String(otpRequests[0].url).includes('redirect_to=') &&
+      (p129PublicLandingRedirect
+        ? otpRedirectMatchesPublicRoot
+        : decodeURIComponent(otpRequests[0].url).includes('app=1')),
+    p129PublicLandingRedirect
+      ? 'P129 magic-link request returns to the same public landing root without app=1'
+      : 'Magic-link request keeps the explicit app entry intent',
   );
   record(
     otpRequests.length === 1 && String(otpRequests[0].body?.email || '').toLowerCase() === 'e2e-homologacao@example.invalid',
@@ -148,11 +173,29 @@ try {
   record(mobile.headingVisible && mobile.emailVisible, 'Mobile login keeps the heading and email field visible');
   record(browserErrors.length === 0, 'Login and OTP UI have no JavaScript console or page errors');
 
-  // Public webhook HTTP checks: method policy and rejection of invalid credentials.
-  const getWebhook = await page.request.get(baseUrl + '/api/webhook');
-  record(getWebhook.status() === 405 && getWebhook.headers()['allow'] === 'POST', 'Published webhook accepts POST only');
-  const invalidTokenPost = await page.request.post(baseUrl + '/api/webhook', {
-    headers: { 'asaas-access-token': 'invalid-e2e-token', 'content-type': 'application/json' },
+  // P129 serves billing/webhook APIs through the Supabase Edge gateway.
+  // Older homologation branches continue to use the legacy Vercel route.
+  const supabaseUrl = (process.env.HOMOLOGATION_SUPABASE_URL || '').replace(/\/$/, '');
+  const webhookUrl = supabaseUrl
+    ? `${supabaseUrl}/functions/v1/copiloto-api/api/webhook`
+    : `${baseUrl}/api/webhook`;
+  const webhookHeaders = supabaseUrl ? { 'x-region': 'sa-east-1' } : {};
+
+  const getWebhook = await page.request.get(webhookUrl, { headers: webhookHeaders });
+  record(
+    getWebhook.status() === 405 && getWebhook.headers()['allow'] === 'POST',
+    supabaseUrl
+      ? 'P129 Supabase Edge webhook accepts POST only'
+      : 'Published webhook accepts POST only',
+    { status: getWebhook.status(), allow: getWebhook.headers()['allow'] || null, endpoint: webhookUrl },
+  );
+
+  const invalidTokenPost = await page.request.post(webhookUrl, {
+    headers: {
+      ...webhookHeaders,
+      'asaas-access-token': 'invalid-e2e-token',
+      'content-type': 'application/json',
+    },
     data: {
       id: 'evt-invalid-e2e-auth',
       event: 'PAYMENT_CREATED',
@@ -160,10 +203,16 @@ try {
       payment: { id: 'pay-invalid-e2e-auth' },
     },
   });
-  const invalidTokenBody = await invalidTokenPost.json();
+  const invalidTokenText = await invalidTokenPost.text();
+  let invalidTokenBody;
+  try { invalidTokenBody = JSON.parse(invalidTokenText); }
+  catch { invalidTokenBody = { raw: invalidTokenText.slice(0, 1000) }; }
   record(
     invalidTokenPost.status() === 401 && invalidTokenBody?.error === 'Unauthorized',
-    'Published webhook rejects invalid tokens before processing',
+    supabaseUrl
+      ? 'P129 Supabase Edge webhook rejects invalid tokens before processing'
+      : 'Published webhook rejects invalid tokens before processing',
+    { status: invalidTokenPost.status(), body: invalidTokenBody, endpoint: webhookUrl },
   );
 
   record(failures.length === 0, 'Every homologation browser assertion passes');

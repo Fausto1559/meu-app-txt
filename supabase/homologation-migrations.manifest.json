@@ -1,8 +1,8 @@
 {
   "profile": "homologation",
   "projectRef": "eerqeimqzkgdpvutjfhm",
-  "verifiedAgainstDatabaseOn": "2026-12-22",
-  "note": "CI allowlist for isolated P127 homologation project only. Includes the reviewed restricted data-recovery migration. The PostgreSQL 17 integration test runs against a disposable CI database; no Supabase project is contacted. Production remains outside this runner.",
+  "verifiedAgainstDatabaseOn": "2026-12-31",
+  "note": "CI allowlist for the isolated P128 homologation project only. PostgreSQL 17 integration tests run against a disposable CI database; no production project is contacted.",
   "migrations": [
     {
       "version": "20261118172905",
@@ -268,6 +268,21 @@
       "version": "20261229130000",
       "name": "allow_restricted_data_recovery_during_suspension",
       "filename": "20261229130000_allow_restricted_data_recovery_during_suspension.sql"
+    },
+    {
+      "version": "20261231195500",
+      "name": "require_subscription_for_admin_financial_access",
+      "filename": "20261231195500_require_subscription_for_admin_financial_access.sql"
+    },
+    {
+      "version": "20261231203653",
+      "name": "require_subscription_for_admin_financial_access",
+      "filename": "20261231203653_require_subscription_for_admin_financial_access.sql"
+    },
+    {
+      "version": "20270101130000",
+      "name": "add_finance_update_customer_rpc",
+      "filename": "20270101130000_add_finance_update_customer_rpc.sql"
     }
   ]
 }
