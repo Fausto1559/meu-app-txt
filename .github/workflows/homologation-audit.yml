@@ -488,7 +488,7 @@ jobs:
             );
 
             v_payment := public.finance_confirm_receivable_payment(
-              v_user,v_receivable_id,60,0,v_received_at,'dinheiro',
+              v_user,v_receivable_id,60,1.80,v_received_at,'dinheiro',
               'rpc-payment-key-02','segunda parcela'
             );
             perform public.schema_test_assert(
@@ -499,7 +499,7 @@ jobs:
             v_error_seen := false;
             begin
               perform public.finance_confirm_receivable_payment(
-                v_user,v_receivable_id,60,0,v_received_at,'pix',
+                v_user,v_receivable_id,60,1.80,v_received_at,'pix',
                 'rpc-payment-key-02','segunda parcela'
               );
             exception when unique_violation then v_error_seen := true;
