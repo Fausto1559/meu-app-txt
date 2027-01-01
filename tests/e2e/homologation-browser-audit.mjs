@@ -116,9 +116,34 @@ try {
   await page.getByText('Enviaremos um link seguro para seu e-mail. Abra a mensagem e clique no link para entrar. Confira também o spam.').waitFor({ timeout: 10000 });
 
   record(otpRequests.length === 1 && otpRequests[0].method === 'POST', 'Valid email submits exactly one OTP request to the mocked Auth endpoint');
+  const p129PublicLandingRedirect = process.env.HOMOLOGATION_EXPECT_PUBLIC_LANDING_REDIRECT === 'true';
+  const otpRedirectTo = otpRequests.length === 1
+    ? new URL(otpRequests[0].url).searchParams.get('redirect_to')
+    : null;
+  let otpRedirectMatchesPublicRoot = false;
+  if (otpRedirectTo) {
+    try {
+      const actualRedirect = new URL(otpRedirectTo);
+      const expectedLanding = new URL(baseUrl);
+      otpRedirectMatchesPublicRoot =
+        actualRedirect.origin === expectedLanding.origin &&
+        actualRedirect.pathname === '/' &&
+        actualRedirect.search === '' &&
+        actualRedirect.hash === '' &&
+        !actualRedirect.searchParams.has('app');
+    } catch {
+      otpRedirectMatchesPublicRoot = false;
+    }
+  }
   record(
-    otpRequests.length === 1 && String(otpRequests[0].url).includes('redirect_to=') && decodeURIComponent(otpRequests[0].url).includes('app=1'),
-    'Magic-link request keeps the explicit app entry intent',
+    otpRequests.length === 1 &&
+      String(otpRequests[0].url).includes('redirect_to=') &&
+      (p129PublicLandingRedirect
+        ? otpRedirectMatchesPublicRoot
+        : decodeURIComponent(otpRequests[0].url).includes('app=1')),
+    p129PublicLandingRedirect
+      ? 'P129 magic-link request returns to the same public landing root without app=1'
+      : 'Magic-link request keeps the explicit app entry intent',
   );
   record(
     otpRequests.length === 1 && String(otpRequests[0].body?.email || '').toLowerCase() === 'e2e-homologacao@example.invalid',
