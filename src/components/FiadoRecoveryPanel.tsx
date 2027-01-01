@@ -189,7 +189,7 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
         </div>
 
 
-        <div className="space-y-2 rounded-xl border border-[#263653] bg-[#0b1120] p-4">
+        <div data-testid="fiado-customers-list" className="space-y-2 rounded-xl border border-[#263653] bg-[#0b1120] p-4">
           <h3 className="text-sm font-bold text-white">Clientes cadastrados</h3>
           {snapshot.customers.length === 0
             ? <p className="text-xs text-slate-400">Nenhum cliente cadastrado.</p>
