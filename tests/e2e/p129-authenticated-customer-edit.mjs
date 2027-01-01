@@ -294,7 +294,7 @@ try {
   record(await persistedDialog.getByLabel('Alerta individual (%)').inputValue() === '90', 'Persisted alert threshold is reloaded from the database');
 
   await persistedDialog.getByRole('button', { name: 'Cancelar' }).click();
-  record(browserErrors.length === 0, 'Authenticated P129 flow has no browser JavaScript errors');
+  record(browserErrors.length === 0, 'Authenticated P129 flow has no browser JavaScript errors', browserErrors.join(' | '));
 
   console.log(JSON.stringify({
     baseUrl: BASE_URL,
