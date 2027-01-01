@@ -83,7 +83,7 @@ const AdministrativeReportsCenter = React.lazy(() =>
 const BillingCheckoutModal = React.lazy(() =>
   import('./components/BillingCheckoutModal').then((module) => ({ default: module.BillingCheckoutModal }))
 );
-import { shouldForcePublicEntry, isAuthCallbackUrl } from './utils/authEntry';
+import { shouldForcePublicEntry, isAuthCallbackUrl, resolveAuthRedirectUrl } from './utils/authEntry';
 import { supabase, supabaseConfigurationReady } from './supabaseClient';
 import { getSaasTelemetryConsent, setSaasTelemetryConsent, trackSaasEvent, trackSaasSessionStart } from './utils/saasTelemetry';
 import {
@@ -881,13 +881,16 @@ export default function App() {
     setAuthNotice(null);
     setIsAuthBusy(true);
     try {
-      const oauthRedirect = new URL(window.location.origin);
       const currentQuery = new URLSearchParams(window.location.search);
+      const oauthRedirect = new URL(resolveAuthRedirectUrl(
+        (import.meta as any).env?.VITE_AUTH_REDIRECT_URL,
+        window.location.origin,
+      ));
       if (currentQuery.get('tab') === 'webhooks') {
         oauthRedirect.searchParams.set('tab', 'webhooks');
       }
-      // Qualquer autenticação iniciada na LP deve voltar ao painel após o callback.
-      oauthRedirect.searchParams.set('app', '1');
+      // Do not force ?app=1: after an unsuccessful callback the public landing
+      // (with the approved 15-second video) must remain the fallback entry.
       if (currentQuery.get('lgpd') === '1') {
         oauthRedirect.searchParams.set('lgpd', '1');
         try {
@@ -938,10 +941,13 @@ export default function App() {
     try {
       const currentQuery = new URLSearchParams(window.location.search);
       const requestedWebhookView = currentQuery.get('tab') === 'webhooks';
-      const emailRedirect = new URL(window.location.origin);
+      const emailRedirect = new URL(resolveAuthRedirectUrl(
+        (import.meta as any).env?.VITE_AUTH_REDIRECT_URL,
+        window.location.origin,
+      ));
       if (requestedWebhookView) emailRedirect.searchParams.set('tab', 'webhooks');
-      // O link mágico emitido pela LP precisa retornar diretamente ao aplicativo.
-      emailRedirect.searchParams.set('app', '1');
+      // The magic link returns to the stable public Preview origin. Do not force
+      // ?app=1, which would show the dedicated no-video login screen on failure.
       if (currentQuery.get('lgpd') === '1') emailRedirect.searchParams.set('lgpd', '1');
       const { error } = await supabase.auth.signInWithOtp({
         email,
