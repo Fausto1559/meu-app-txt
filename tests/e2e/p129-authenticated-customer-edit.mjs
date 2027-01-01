@@ -102,7 +102,17 @@ try {
   const browserErrors = [];
   page.on('pageerror', (error) => browserErrors.push(error.message));
   page.on('console', (message) => {
-    if (message.type() === 'error') browserErrors.push(message.text());
+    if (message.type() === 'error') {
+      const location = message.location();
+      browserErrors.push(`console.error: ${message.text()} (${location.url || 'sem URL'}:${location.lineNumber || 0})`);
+    }
+  });
+  // Preserve HTTP failure evidence with the exact resource URL. A generic
+  // Chromium "Failed to load resource" message is not enough to diagnose 403s.
+  page.on('response', (response) => {
+    if (response.status() >= 400) {
+      browserErrors.push(`HTTP ${response.status()} ${response.request().method()} ${response.url()}`);
+    }
   });
 
   // Inject only the session returned by Supabase Auth; no mocked auth or API responses.
