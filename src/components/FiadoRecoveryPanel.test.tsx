@@ -227,6 +227,59 @@ describe('FiadoRecoveryPanel — CRUD financeiro e sincronização da conta', ()
     expect(mockApiFetch).toHaveBeenCalledTimes(3);
   });
 
+
+  it('edits a customer profile and refreshes the snapshot without changing receivables', async () => {
+    mockApiFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return response({ ok: true, customer: { id: CUSTOMER.id } });
+      return response(snapshot());
+    });
+    renderPanel();
+
+    await screen.findByTestId('fiado-recovery-panel');
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar cliente' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar cliente' });
+    fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: 'Cliente Renomeado' } });
+    fireEvent.change(within(dialog).getByLabelText('Telefone (opcional)'), { target: { value: '11988887777' } });
+    fireEvent.change(within(dialog).getByLabelText('Limite individual (R$)'), { target: { value: '900' } });
+    fireEvent.change(within(dialog).getByLabelText('Alerta individual (%)'), { target: { value: '90' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar alterações' }));
+
+    await waitFor(() => {
+      const call = mockApiFetch.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(JSON.parse(call![1].body as string)).toMatchObject({
+        action: 'finance_update_customer',
+        customerId: CUSTOMER.id,
+        name: 'Cliente Renomeado',
+        phone: '11988887777',
+        individualLimit: '900',
+        alertThreshold: '90',
+      });
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Cadastro do cliente atualizado.');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText('Cliente Teste · Compra de teste')).toBeInTheDocument();
+    expect(mockApiFetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the customer edit dialog open when the server rejects a duplicate phone', async () => {
+    mockApiFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') return response({ ok: false, error: 'Já existe um cliente ativo com esse telefone.' }, 409);
+      return response(snapshot());
+    });
+    renderPanel();
+
+    await screen.findByTestId('fiado-recovery-panel');
+    fireEvent.click(await screen.findByRole('button', { name: 'Editar cliente' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Editar cliente' });
+    fireEvent.change(within(dialog).getByLabelText('Nome'), { target: { value: 'Cliente Renomeado' } });
+    fireEvent.change(within(dialog).getByLabelText('Telefone (opcional)'), { target: { value: '11999990001' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Salvar alterações' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Já existe um cliente ativo');
+    expect(screen.getByRole('dialog', { name: 'Editar cliente' })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Nome')).toHaveValue('Cliente Renomeado');
+  });
+
   it('não envia operação financeira quando a sessão Supabase pertence a outra conta', async () => {
     mockGetSession.mockResolvedValue({
       data: { session: { access_token: 'other-token', user: { id: 'another-user' } } },
