@@ -47,6 +47,12 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
   const [saleIdempotencyKey, setSaleIdempotencyKey] = useState(() => globalThis.crypto.randomUUID());
   const [paymentIdempotencyKey, setPaymentIdempotencyKey] = useState(() => globalThis.crypto.randomUUID());
   const [paymentMethod, setPaymentMethod] = useState('pix');
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [editCustomerName, setEditCustomerName] = useState('');
+  const [editCustomerPhone, setEditCustomerPhone] = useState('');
+  const [editIndividualLimit, setEditIndividualLimit] = useState('');
+  const [editCustomerAlert, setEditCustomerAlert] = useState('');
+
 
   const request = useCallback(async (method: 'GET' | 'POST', body?: Record<string, unknown>) => {
     const { data, error: sessionError } = await supabase.auth.getSession();
@@ -182,6 +188,28 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
           </form>
         </div>
 
+
+        <div className="space-y-2 rounded-xl border border-[#263653] bg-[#0b1120] p-4">
+          <h3 className="text-sm font-bold text-white">Clientes cadastrados</h3>
+          {snapshot.customers.length === 0
+            ? <p className="text-xs text-slate-400">Nenhum cliente cadastrado.</p>
+            : snapshot.customers.map(customer => (
+              <div key={customer.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-[#263653] py-2">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-white">{customer.name}</p>
+                  <p className="text-[10px] text-slate-400">{customer.phone || 'Sem telefone'} · Limite {customer.individual_credit_limit == null ? 'não configurado' : formatBRL(customer.individual_credit_limit)}</p>
+                </div>
+                <button type="button" disabled={busy} onClick={() => {
+                  setEditingCustomer(customer);
+                  setEditCustomerName(customer.name);
+                  setEditCustomerPhone(customer.phone || '');
+                  setEditIndividualLimit(customer.individual_credit_limit == null ? '' : String(customer.individual_credit_limit));
+                  setEditCustomerAlert(customer.alert_threshold_percent == null ? '' : String(customer.alert_threshold_percent));
+                  setError(null);
+                }} className="rounded-lg border border-sky-500/40 px-3 py-2 text-xs font-bold text-sky-200 disabled:opacity-50">Editar cliente</button>
+              </div>
+            ))}
+        </div>
         <div className="space-y-2">
           <h3 className="text-sm font-bold text-white">Contas de fiado e recebimentos parciais</h3>
           {snapshot.receivables.length===0 ? <p className="rounded-lg border border-[#263653] p-3 text-xs text-slate-400">Nenhum fiado registrado nesta conta.</p> : snapshot.receivables.map(r=>{
@@ -197,6 +225,32 @@ export const FiadoRecoveryPanel: React.FC<{ userId: string }> = ({ userId }) => 
           })}
         </div>
       </>}
+
+      {editingCustomer && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-edit-customer-title">
+        <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e => {
+          e.preventDefault();
+          void runAction('finance_update_customer', {
+            customerId: editingCustomer.id,
+            name: editCustomerName,
+            phone: editCustomerPhone,
+            individualLimit: editIndividualLimit,
+            alertThreshold: editCustomerAlert,
+          }, 'Cadastro do cliente atualizado.').then(ok => { if (ok) setEditingCustomer(null); });
+        }}>
+          <h3 id="fiado-edit-customer-title" className="text-base font-extrabold text-white">Editar cliente</h3>
+          <p className="text-xs text-slate-400">Atualiza somente o cadastro e os limites. Vendas, recebíveis e pagamentos permanecem intactos.</p>
+          <label className={labelClass}>Nome<input className={inputClass} required minLength={2} maxLength={120} value={editCustomerName} onChange={e => setEditCustomerName(e.target.value)} /></label>
+          <label className={labelClass}>Telefone (opcional)<input className={inputClass} value={editCustomerPhone} onChange={e => setEditCustomerPhone(e.target.value)} placeholder="DDD + número" /></label>
+          <div className="grid grid-cols-2 gap-2">
+            <label className={labelClass}>Limite individual (R$)<input className={inputClass} type="number" min="0" step="0.01" value={editIndividualLimit} onChange={e => setEditIndividualLimit(e.target.value)} placeholder="Opcional" /></label>
+            <label className={labelClass}>Alerta individual (%)<input className={inputClass} type="number" min="0" max="100" step="0.01" value={editCustomerAlert} onChange={e => setEditCustomerAlert(e.target.value)} placeholder="Opcional" /></label>
+          </div>
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => setEditingCustomer(null)} className="flex-1 rounded-lg border border-[#344663] px-3 py-2 text-xs text-white disabled:opacity-50">Cancelar</button>
+            <button disabled={busy} className="flex-1 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Salvar alterações</button>
+          </div>
+        </form>
+      </div>}
       {paymentTarget && <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/70 p-4" role="dialog" aria-modal="true" aria-labelledby="fiado-payment-title">
         <form className="w-full max-w-md space-y-3 rounded-2xl border border-[#344663] bg-[#101a2d] p-5" onSubmit={e=>{e.preventDefault();void runAction('finance_confirm_payment',{receivableId:paymentTarget.id,amount:paymentAmount,feeWithheld:paymentFee,paymentMethod,idempotencyKey:paymentIdempotencyKey},'Pagamento confirmado e saldo atualizado.').then(ok=>{if(ok){setPaymentTarget(null);setPaymentIdempotencyKey(globalThis.crypto.randomUUID());}});}}>
           <h3 id="fiado-payment-title" className="text-base font-extrabold text-white">Confirmar recebimento</h3>
