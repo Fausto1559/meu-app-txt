@@ -1,14 +1,27 @@
 -- P129 PostgreSQL 17 integration checks. Run only in the disposable CI database.
+-- Use dedicated identities because an earlier private-evidence test deletes its own fixture user.
 begin;
 
+insert into auth.users(id) values
+  ('30000000-0000-4000-8000-000000000003'),
+  ('40000000-0000-4000-8000-000000000004');
+
 insert into public.customers(id,user_id,name,phone,phone_normalized)
-values (
-  'a7000000-0000-4000-8000-000000000007',
-  '10000000-0000-4000-8000-000000000001',
-  'Cliente A duplicado',
-  '11911112222',
-  '11911112222'
-);
+values
+  ('a7100000-0000-4000-8000-000000000001','30000000-0000-4000-8000-000000000003','Cliente A',null,null),
+  ('a7200000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000003','Cliente A duplicado','11911112222','11911112222'),
+  ('b8100000-0000-4000-8000-000000000002','40000000-0000-4000-8000-000000000004','Cliente B',null,null);
+
+insert into public.sales(id,user_id,customer_id,description,sale_date,total_amount) values
+  ('a7300000-0000-4000-8000-000000000003','30000000-0000-4000-8000-000000000003','a7100000-0000-4000-8000-000000000001','Venda A',now(),100),
+  ('b8200000-0000-4000-8000-000000000004','40000000-0000-4000-8000-000000000004','b8100000-0000-4000-8000-000000000002','Venda B',now(),200);
+
+insert into public.receivables(
+  id,user_id,sale_id,customer_id,receivable_type,payment_method,
+  amount_due,due_date,origin_description
+) values
+  ('a7400000-0000-4000-8000-000000000005','30000000-0000-4000-8000-000000000003','a7300000-0000-4000-8000-000000000003','a7100000-0000-4000-8000-000000000001','customer_credit','pix',100,current_date,'Fiado teste A'),
+  ('b8300000-0000-4000-8000-000000000006','40000000-0000-4000-8000-000000000004','b8200000-0000-4000-8000-000000000004','b8100000-0000-4000-8000-000000000002','customer_credit','pix',200,current_date,'Fiado teste B');
 
 set role service_role;
 
@@ -24,13 +37,13 @@ declare
   v_duplicate_phone_blocked boolean := false;
 begin
   select count(*) into v_before_sales from public.sales
-   where user_id='10000000-0000-4000-8000-000000000001';
+   where user_id='30000000-0000-4000-8000-000000000003';
   select count(*) into v_before_receivables from public.receivables
-   where user_id='10000000-0000-4000-8000-000000000001';
+   where user_id='30000000-0000-4000-8000-000000000003';
 
   v_result := public.finance_update_customer(
-    '10000000-0000-4000-8000-000000000001',
-    'a1000000-0000-4000-8000-000000000001',
+    '30000000-0000-4000-8000-000000000003',
+    'a7100000-0000-4000-8000-000000000001',
     'Cliente A atualizado',
     '(11) 99999-0000',
     750,
@@ -45,8 +58,8 @@ begin
 
   begin
     perform public.finance_update_customer(
-      '10000000-0000-4000-8000-000000000001',
-      'b2000000-0000-4000-8000-000000000002',
+      '30000000-0000-4000-8000-000000000003',
+      'b8100000-0000-4000-8000-000000000002',
       'Tentativa cross-account',
       null,100,80
     );
@@ -59,8 +72,8 @@ begin
 
   begin
     perform public.finance_update_customer(
-      '10000000-0000-4000-8000-000000000001',
-      'a1000000-0000-4000-8000-000000000001',
+      '30000000-0000-4000-8000-000000000003',
+      'a7100000-0000-4000-8000-000000000001',
       'Cliente A atualizado',
       '11911112222',
       750,85
@@ -74,9 +87,9 @@ begin
 
   select count(*) into v_audit_count
     from public.financial_audit_events
-   where user_id='10000000-0000-4000-8000-000000000001'
+   where user_id='30000000-0000-4000-8000-000000000003'
      and entity_type='customer'
-     and entity_id='a1000000-0000-4000-8000-000000000001'
+     and entity_id='a7100000-0000-4000-8000-000000000001'
      and event_type='customer_updated'
      and before_data->>'name'='Cliente A'
      and after_data->>'name'='Cliente A atualizado';
@@ -85,9 +98,9 @@ begin
   end if;
 
   select count(*) into v_after_sales from public.sales
-   where user_id='10000000-0000-4000-8000-000000000001';
+   where user_id='30000000-0000-4000-8000-000000000003';
   select count(*) into v_after_receivables from public.receivables
-   where user_id='10000000-0000-4000-8000-000000000001';
+   where user_id='30000000-0000-4000-8000-000000000003';
   if v_before_sales<>v_after_sales or v_before_receivables<>v_after_receivables then
     raise exception 'P129 customer update changed sales or receivables';
   end if;
