@@ -115,13 +115,13 @@ try {
   record(!BASE_URL.includes('genbxhvhmrgyflptnrpi'), 'Preview URL is isolated from Production');
 
   // If this is a new identity, record the mandatory legal acknowledgement through the real UI/API.
-  const legalCheckbox = page.getByRole('checkbox', { name: /Confirmação obrigatória dos documentos/i });
-  if (await legalCheckbox.count() && await legalCheckbox.first().isVisible()) {
-    await legalCheckbox.first().check();
-    await page.getByRole('button', { name: /Confirmar documentos e continuar/i }).click();
-  }
+  const legalCheckbox = page.getByRole('checkbox');
+  await legalCheckbox.waitFor({ timeout: 60000 });
+  record(await legalCheckbox.isVisible(), 'New Auth identity is required to review current legal documents');
+  await legalCheckbox.check();
+  await page.getByRole('button', { name: /Confirmar documentos e continuar/i }).click();
   await page.getByTestId('main-app-navigation').waitFor({ timeout: 60000 });
-  record(true, 'Authenticated user reaches the application navigation after legal acceptance');
+  record(true, 'Authenticated user reaches the application navigation after real legal acceptance');
 
   const fiadoNav = page.getByTestId('nav-fiado');
   await fiadoNav.waitFor({ timeout: 30000 });
