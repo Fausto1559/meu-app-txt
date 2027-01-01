@@ -173,11 +173,29 @@ try {
   record(mobile.headingVisible && mobile.emailVisible, 'Mobile login keeps the heading and email field visible');
   record(browserErrors.length === 0, 'Login and OTP UI have no JavaScript console or page errors');
 
-  // Public webhook HTTP checks: method policy and rejection of invalid credentials.
-  const getWebhook = await page.request.get(baseUrl + '/api/webhook');
-  record(getWebhook.status() === 405 && getWebhook.headers()['allow'] === 'POST', 'Published webhook accepts POST only');
-  const invalidTokenPost = await page.request.post(baseUrl + '/api/webhook', {
-    headers: { 'asaas-access-token': 'invalid-e2e-token', 'content-type': 'application/json' },
+  // P129 serves billing/webhook APIs through the Supabase Edge gateway.
+  // Older homologation branches continue to use the legacy Vercel route.
+  const supabaseUrl = (process.env.HOMOLOGATION_SUPABASE_URL || '').replace(/\\/$/, '');
+  const webhookUrl = supabaseUrl
+    ? `${supabaseUrl}/functions/v1/copiloto-api/api/webhook`
+    : `${baseUrl}/api/webhook`;
+  const webhookHeaders = supabaseUrl ? { 'x-region': 'sa-east-1' } : {};
+
+  const getWebhook = await page.request.get(webhookUrl, { headers: webhookHeaders });
+  record(
+    getWebhook.status() === 405 && getWebhook.headers()['allow'] === 'POST',
+    supabaseUrl
+      ? 'P129 Supabase Edge webhook accepts POST only'
+      : 'Published webhook accepts POST only',
+    { status: getWebhook.status(), allow: getWebhook.headers()['allow'] || null, endpoint: webhookUrl },
+  );
+
+  const invalidTokenPost = await page.request.post(webhookUrl, {
+    headers: {
+      ...webhookHeaders,
+      'asaas-access-token': 'invalid-e2e-token',
+      'content-type': 'application/json',
+    },
     data: {
       id: 'evt-invalid-e2e-auth',
       event: 'PAYMENT_CREATED',
@@ -185,10 +203,16 @@ try {
       payment: { id: 'pay-invalid-e2e-auth' },
     },
   });
-  const invalidTokenBody = await invalidTokenPost.json();
+  const invalidTokenText = await invalidTokenPost.text();
+  let invalidTokenBody;
+  try { invalidTokenBody = JSON.parse(invalidTokenText); }
+  catch { invalidTokenBody = { raw: invalidTokenText.slice(0, 1000) }; }
   record(
     invalidTokenPost.status() === 401 && invalidTokenBody?.error === 'Unauthorized',
-    'Published webhook rejects invalid tokens before processing',
+    supabaseUrl
+      ? 'P129 Supabase Edge webhook rejects invalid tokens before processing'
+      : 'Published webhook rejects invalid tokens before processing',
+    { status: invalidTokenPost.status(), body: invalidTokenBody, endpoint: webhookUrl },
   );
 
   record(failures.length === 0, 'Every homologation browser assertion passes');
