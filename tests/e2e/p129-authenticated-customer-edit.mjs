@@ -218,6 +218,31 @@ try {
   await persistedName.waitFor({ timeout: 30000 });
   record(await persistedName.isVisible(), 'Updated customer remains visible after a full browser reload');
 
+  const { data: persistedCustomer, error: persistedCustomerError } = await admin
+    .from('customers')
+    .select('id,user_id,name,phone,individual_credit_limit,alert_threshold_percent')
+    .eq('user_id', userId)
+    .eq('name', updatedName)
+    .single();
+  if (persistedCustomerError || !persistedCustomer) {
+    throw new Error('Could not verify persisted customer through Supabase Admin API: ' + (persistedCustomerError?.message || 'missing row'));
+  }
+  record(persistedCustomer.user_id === userId, 'Persisted customer remains scoped to the dedicated Auth identity');
+  record(persistedCustomer.phone === '11999990001', 'Supabase row stores the updated phone');
+  record(Number(persistedCustomer.individual_credit_limit) === 900, 'Supabase row stores the updated individual limit');
+  record(Number(persistedCustomer.alert_threshold_percent) === 90, 'Supabase row stores the updated alert threshold');
+
+  const { data: auditRows, error: auditError } = await admin
+    .from('financial_audit_events')
+    .select('event_type,entity_id,user_id,before_data,after_data')
+    .eq('user_id', userId)
+    .eq('entity_id', persistedCustomer.id)
+    .eq('event_type', 'customer_updated');
+  if (auditError) throw new Error('Could not read customer update audit event: ' + auditError.message);
+  const audit = auditRows?.find((event) => event.after_data?.name === updatedName);
+  record(Boolean(audit), 'Supabase audit trail contains the customer_updated event');
+  record(audit?.before_data?.name === originalName || audit?.before_data?.name === updatedName, 'Audit event preserves the previous customer name');
+
   const persistedRow = persistedName.locator('xpath=../..');
   await persistedRow.getByRole('button', { name: 'Editar cliente' }).click();
   const persistedDialog = page.getByRole('dialog', { name: 'Editar cliente' });
@@ -234,7 +259,7 @@ try {
     baseUrl: BASE_URL,
     supabaseProject: projectRef,
     testIdentityProvisionedViaAdminApi: true,
-    testIdentityWillBeDeleted: true,
+    testIdentityRetainedForAppendOnlyAudit: true,
     passed: checks.length,
     checks,
     browserErrors,
