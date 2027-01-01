@@ -145,6 +145,8 @@ function createSupabase(options: { users?: any[]; adminMemberships?: any[] } = {
       const query: any = {
         select() { return query; },
         eq() { return query; },
+        gte() { return query; },
+        lt() { return query; },
         order() { return query; },
         range() { return query; },
         maybeSingle() { return Promise.resolve({ data: rows[table]?.[0] ?? null, error: null }); },
