@@ -1488,4 +1488,143 @@ describe('App.tsx - 100% Cobertura Total', () => {
 
     window.history.replaceState({}, '', '/');
   });
+
+  it('homologa os oito módulos do cliente ativo e mantém os controles administrativos em navegação separada', async () => {
+    render(<App />);
+    await waitForAppReady();
+
+    const mainNavigation = screen.getByRole('navigation', { name: 'Navegação principal do aplicativo' });
+    const expectedModules = [
+      ['nav-painel', 'Painel'],
+      ['nav-per', 'P.E.R. Agora'],
+      ['nav-fiado', 'Fiado'],
+      ['nav-calculadora', 'Calculadora'],
+      ['nav-fechamento', 'Fechamento Diário'],
+      ['nav-contador', 'Central do Contador'],
+      ['nav-openfinance', 'Taxas e Extratos'],
+      ['nav-perfil', 'Perfil'],
+    ] as const;
+
+    expect(within(mainNavigation).getAllByRole('button')).toHaveLength(8);
+    for (const [testId, label] of expectedModules) {
+      const button = within(mainNavigation).getByTestId(testId);
+      expect(button).toBeVisible();
+      expect(button).toHaveTextContent(label);
+      expect(button).not.toHaveTextContent('🔒');
+    }
+    await waitFor(() => {
+      expect(screen.getByTestId('nav-painel')).toHaveAttribute('title', 'Painel');
+    });
+
+    const adminNavigation = screen.getByRole('navigation', { name: 'Controles administrativos' });
+    expect(within(adminNavigation).getAllByRole('button')).toHaveLength(3);
+    expect(within(adminNavigation).getByTestId('admin-nav-webhooks')).toBeVisible();
+    expect(within(adminNavigation).getByTestId('admin-nav-escala')).toBeVisible();
+    expect(within(adminNavigation).getByTestId('admin-nav-relatorios-saas')).toBeVisible();
+    expect(within(mainNavigation).queryByTestId('admin-nav-webhooks')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-painel'));
+    expect(await screen.findByRole('heading', { name: /Relatórios Diários, Semanais e Mensais/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-per'));
+    expect(await screen.findByTestId('per-workspace')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-fiado'));
+    expect(await screen.findByTestId('fiado-workspace')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fiado' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-calculadora'));
+    expect(await screen.findByRole('heading', { name: /Calculadora de Taxas de Maquininha e Margem Líquida/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-fechamento'));
+    expect(await screen.findByRole('heading', { name: /Fechamento Diário de Caixa/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-contador'));
+    expect(await screen.findByRole('heading', { name: /Central do Contador — Resumo Gerencial e CSV/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-openfinance'));
+    expect(await screen.findByRole('heading', { name: /Auditoria por extratos — sem Open Finance/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('nav-perfil'));
+    expect(await screen.findByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
+  });
+
+  it('mantém os oito módulos visíveis e bloqueados para usuário comum expirado, liberando somente Perfil', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url === '/api/admin/me') {
+        return { ok: false, json: async () => ({ ok: false, error: 'Não autorizado.' }) };
+      }
+      if (String(url).includes('initial-legal-acceptance')) {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            accepted: true,
+            acceptance: {
+              acceptedAt: '2026-12-01T00:00:00.000Z',
+              termsVersion: '2026-12-13',
+              privacyVersion: '2026-12-13',
+            },
+          }),
+        };
+      }
+      if (url === '/api/billing/status') {
+        return {
+          ok: true,
+          json: async () => ({
+            ok: true,
+            account: {
+              accessStatus: 'expired',
+              trialStartedAt: new Date(Date.now() - 61 * 86400000).toISOString(),
+              trialEndsAt: new Date(Date.now() - 31 * 86400000).toISOString(),
+              planName: null,
+            },
+          }),
+        };
+      }
+      return { ok: false, json: async () => ({ ok: false }) };
+    }));
+
+    render(<App />);
+
+    expect(await screen.findByTestId('trial-expired-paywall')).toBeInTheDocument();
+    const mainNavigation = screen.getByRole('navigation', { name: 'Navegação principal do aplicativo' });
+    const financialModules = [
+      'nav-painel',
+      'nav-per',
+      'nav-fiado',
+      'nav-calculadora',
+      'nav-fechamento',
+      'nav-contador',
+      'nav-openfinance',
+    ];
+    expect(within(mainNavigation).getAllByRole('button')).toHaveLength(8);
+    for (const testId of [...financialModules, 'nav-perfil']) {
+      expect(within(mainNavigation).getByTestId(testId)).toBeVisible();
+    }
+    for (const testId of financialModules) {
+      const button = within(mainNavigation).getByTestId(testId);
+      expect(button).toHaveTextContent('🔒');
+      expect(button).toHaveAttribute('aria-label', expect.stringMatching(/bloqueado por assinatura expirada/i));
+    }
+    expect(within(mainNavigation).getByTestId('nav-perfil')).not.toHaveTextContent('🔒');
+    expect(screen.queryByRole('navigation', { name: 'Controles administrativos' })).not.toBeInTheDocument();
+
+    for (const testId of financialModules) {
+      fireEvent.click(within(mainNavigation).getByTestId(testId));
+      expect(screen.getByTestId('trial-expired-paywall')).toBeInTheDocument();
+      expect(screen.getByTestId('expired-features-notice')).toBeInTheDocument();
+      expect(screen.queryByTestId('per-workspace')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('fiado-workspace')).not.toBeInTheDocument();
+    }
+
+    fireEvent.click(within(mainNavigation).getByTestId('nav-perfil'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('trial-expired-paywall')).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: /Perfil da Empresa & Preferências de Relatório/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Exportar lançamentos e simulações/i })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Controles administrativos' })).not.toBeInTheDocument();
+  });
+
 });
