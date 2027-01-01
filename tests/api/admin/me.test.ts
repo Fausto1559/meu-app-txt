@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { mockRequireAdmin } = vi.hoisted(() => ({ mockRequireAdmin: vi.fn() }));
-vi.mock('../../_lib/adminAuth.js', () => ({ requireAdmin: mockRequireAdmin }));
+vi.mock('../../../api/_lib/adminAuth.js', () => ({ requireAdmin: mockRequireAdmin }));
 
-import handler from '../../admin/me';
+import handler from '../../../api/admin/me';
 
 function createResponse() {
   return {
