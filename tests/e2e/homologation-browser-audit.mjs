@@ -175,7 +175,7 @@ try {
 
   // P129 serves billing/webhook APIs through the Supabase Edge gateway.
   // Older homologation branches continue to use the legacy Vercel route.
-  const supabaseUrl = (process.env.HOMOLOGATION_SUPABASE_URL || '').replace(/\\/$/, '');
+  const supabaseUrl = (process.env.HOMOLOGATION_SUPABASE_URL || '').replace(/\/$/, '');
   const webhookUrl = supabaseUrl
     ? `${supabaseUrl}/functions/v1/copiloto-api/api/webhook`
     : `${baseUrl}/api/webhook`;
