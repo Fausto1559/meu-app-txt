@@ -362,7 +362,7 @@ describe('finance recovery API actions', () => {
         const builder: any = {};
         for (const method of ['select','eq','is','neq','in','order']) {
           builder[method] = vi.fn((...args: any[]) => {
-            if (method !== 'select' && method !== 'order') call.filters.push([method, args[0]]);
+            if (method !== 'select' && method !== 'order') call.filters.push([method, ...args]);
             return builder;
           });
         }
@@ -388,7 +388,7 @@ describe('finance recovery API actions', () => {
       remaining_fee_amount: 0.9,
       reversals: [{ id: 'reversal-1', reason: 'Lançamento duplicado' }],
     });
-    expect(queryCalls.find(call => call.table === 'receivable_payments')?.filters).toContainEqual(['eq','authenticated-user-1']);
-    expect(queryCalls.find(call => call.table === 'receivable_payment_reversals')?.filters).toContainEqual(['eq','authenticated-user-1']);
+    expect(queryCalls.find(call => call.table === 'receivable_payments')?.filters).toContainEqual(['eq','user_id','authenticated-user-1']);
+    expect(queryCalls.find(call => call.table === 'receivable_payment_reversals')?.filters).toContainEqual(['eq','user_id','authenticated-user-1']);
   });
 });
