@@ -7,12 +7,16 @@ const BASE_URL = (process.env.P129_E2E_BASE_URL || '').replace(/\\/$/, '');
 const SUPABASE_URL = (process.env.P129_E2E_SUPABASE_URL || '').replace(/\\/$/, '');
 const SUPABASE_ANON_KEY = process.env.P129_E2E_SUPABASE_ANON_KEY || '';
 const SUPABASE_SECRET_KEY = process.env.P129_E2E_SUPABASE_SECRET_KEY || '';
+const TEST_EMAIL = process.env.P129_E2E_USER_EMAIL || '';
+const TEST_PASSWORD = process.env.P129_E2E_USER_PASSWORD || '';
 
 const required = [
   ['P129_E2E_BASE_URL', BASE_URL],
   ['P129_E2E_SUPABASE_URL', SUPABASE_URL],
   ['P129_E2E_SUPABASE_ANON_KEY', SUPABASE_ANON_KEY],
   ['P129_E2E_SUPABASE_SECRET_KEY', SUPABASE_SECRET_KEY],
+  ['P129_E2E_USER_EMAIL', TEST_EMAIL],
+  ['P129_E2E_USER_PASSWORD', TEST_PASSWORD],
 ];
 const missing = required.filter(([, value]) => !value).map(([name]) => name);
 if (missing.length) {
@@ -53,32 +57,39 @@ let userId = null;
 let browser;
 let context;
 let primaryError = null;
-let cleanupError = null;
 
 try {
-  // Provision one fresh, non-admin identity using the official Supabase Auth Admin API.
-  // Its random password is held only in memory and is never written to logs or artifacts.
-  const runId = randomUUID();
-  const email = `p129-e2e+${runId}@example.com`;
-  const password = randomBytes(32).toString('base64url') + 'Aa1!';
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { name: 'P129 E2E Temporary User', purpose: 'homologation-only-e2e' },
-  });
-  if (createError || !created?.user?.id) {
-    throw new Error('Could not provision temporary P129 user through Supabase Auth Admin API: ' + (createError?.message || 'missing user id'));
+  // Use one dedicated, persistent non-admin homologation identity.
+  // Financial audit records intentionally retain their actor FK, so this account
+  // must not be deleted after a successful update.
+  const normalizedEmail = TEST_EMAIL.trim().toLowerCase();
+  const { data: listed, error: listError } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  if (listError) throw new Error('Could not inspect the dedicated P129 Auth identity: ' + listError.message);
+  let testUser = listed.users.find((candidate) => candidate.email?.toLowerCase() === normalizedEmail);
+  if (!testUser) {
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email: normalizedEmail,
+      password: TEST_PASSWORD,
+      email_confirm: true,
+      user_metadata: { name: 'P129 E2E Dedicated Homologation User', purpose: 'homologation-only-e2e' },
+    });
+    if (createError || !created?.user?.id) {
+      throw new Error('Could not provision the dedicated P129 user through Supabase Auth Admin API: ' + (createError?.message || 'missing user id'));
+    }
+    testUser = created.user;
   }
-  userId = created.user.id;
-  record(Boolean(userId), 'Temporary user created through Supabase Auth Admin API');
+  userId = testUser.id;
+  record(Boolean(userId), 'Dedicated non-admin P129 user exists in Supabase Auth');
 
   // Obtain a real Supabase Auth session through the public password-grant endpoint.
-  const { data: signedIn, error: signInError } = await anon.auth.signInWithPassword({ email, password });
+  const { data: signedIn, error: signInError } = await anon.auth.signInWithPassword({
+    email: normalizedEmail,
+    password: TEST_PASSWORD,
+  });
   if (signInError || !signedIn.session?.access_token || signedIn.user?.id !== userId) {
     throw new Error('Real Supabase Auth sign-in failed: ' + (signInError?.message || 'session/user mismatch'));
   }
-  record(true, 'Real Supabase Auth session obtained for the temporary user');
+  record(true, 'Real Supabase Auth session obtained for the dedicated test user');
 
   const projectRef = supabaseHost.split('.')[0];
   const storageKey = `sb-${projectRef}-auth-token`;
@@ -116,12 +127,16 @@ try {
 
   // If this is a new identity, record the mandatory legal acknowledgement through the real UI/API.
   const legalCheckbox = page.getByRole('checkbox');
-  await legalCheckbox.waitFor({ timeout: 60000 });
-  record(await legalCheckbox.isVisible(), 'New Auth identity is required to review current legal documents');
-  await legalCheckbox.check();
-  await page.getByRole('button', { name: /Confirmar documentos e continuar/i }).click();
+  if (await legalCheckbox.count()) {
+    await legalCheckbox.first().waitFor({ state: 'visible', timeout: 15000 });
+    await legalCheckbox.first().check();
+    await page.getByRole('button', { name: /Confirmar documentos e continuar/i }).click();
+    record(true, 'Dedicated test user completes mandatory legal acceptance through the real UI');
+  } else {
+    record(true, 'Dedicated test user already has the current legal acceptance on record');
+  }
   await page.getByTestId('main-app-navigation').waitFor({ timeout: 60000 });
-  record(true, 'Authenticated user reaches the application navigation after real legal acceptance');
+  record(true, 'Authenticated user reaches the application navigation after legal validation');
 
   const fiadoNav = page.getByTestId('nav-fiado');
   await fiadoNav.waitFor({ timeout: 30000 });
@@ -229,14 +244,9 @@ try {
 } finally {
   if (context) await context.close().catch(() => {});
   if (browser) await browser.close().catch(() => {});
-  if (userId) {
-    const { error } = await admin.auth.admin.deleteUser(userId);
-    if (error) cleanupError = error;
-  }
+  // Keep the dedicated identity and its append-only audit history. The test reuses
+  // one customer record on subsequent runs instead of deleting financial evidence.
 }
 
 if (primaryError) throw primaryError;
-if (cleanupError) {
-  throw new Error('P129 E2E passed or failed, but temporary Auth user cleanup failed: ' + cleanupError.message);
-}
-console.log('P129 E2E cleanup: temporary Auth identity deleted through Supabase Auth Admin API.');
+console.log('P129 E2E: dedicated homologation identity and append-only audit history retained intentionally.');
