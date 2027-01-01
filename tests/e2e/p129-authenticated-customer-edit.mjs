@@ -186,12 +186,16 @@ try {
 
   const originalName = 'P129 E2E Cliente';
   const updatedName = 'P129 E2E Cliente Atualizado';
+  const customerList = page.getByTestId('fiado-customers-list');
+  await customerList.waitFor({ state: 'visible', timeout: 30000 });
   const createForm = page.locator('#per-fiado-panel form').filter({
     has: page.getByRole('heading', { name: 'Cadastrar cliente', exact: true }),
   });
 
-  const initialRowName = panel.getByText(originalName, { exact: true });
-  const updatedRowName = panel.getByText(updatedName, { exact: true });
+  // Keep fixture counts scoped to the customer list; the same name also appears
+  // in the Fiado sale form's customer <option>.
+  const initialRowName = customerList.getByText(originalName, { exact: true });
+  const updatedRowName = customerList.getByText(updatedName, { exact: true });
   if (!(await initialRowName.count()) && !(await updatedRowName.count())) {
     await createForm.getByLabel('Nome').fill(originalName);
     await createForm.getByLabel('Telefone (opcional)').fill('11999990000');
@@ -201,12 +205,12 @@ try {
     await page.getByRole('status').filter({ hasText: 'Cliente cadastrado.' }).waitFor({ timeout: 30000 });
   }
   record(
-    (await panel.getByText(originalName, { exact: true }).count()) + (await panel.getByText(updatedName, { exact: true }).count()) === 1,
+    (await customerList.getByText(originalName, { exact: true }).count()) + (await customerList.getByText(updatedName, { exact: true }).count()) === 1,
     'Exactly one reusable P129 customer fixture exists for the temporary user'
   );
 
-  const rowName = (await panel.getByText(updatedName, { exact: true }).count()) ? updatedName : originalName;
-  const row = panel.getByText(rowName, { exact: true }).locator('xpath=../..');
+  const rowName = (await customerList.getByText(updatedName, { exact: true }).count()) ? updatedName : originalName;
+  const row = customerList.getByText(rowName, { exact: true }).locator('xpath=../..');
   await row.getByRole('button', { name: 'Editar cliente' }).click();
   const dialog = page.getByRole('dialog', { name: 'Editar cliente' });
   await dialog.waitFor({ timeout: 10000 });
@@ -248,7 +252,7 @@ try {
   await page.getByTestId('nav-fiado').click();
   await page.getByTestId('fiado-workspace').waitFor({ timeout: 30000 });
   await page.getByTestId('fiado-recovery-panel').waitFor({ timeout: 60000 });
-  const persistedName = page.getByTestId('fiado-recovery-panel').getByText(updatedName, { exact: true });
+  const persistedName = page.getByTestId('fiado-customers-list').getByText(updatedName, { exact: true });
   await persistedName.waitFor({ timeout: 30000 });
   record(await persistedName.isVisible(), 'Updated customer remains visible after a full browser reload');
 
