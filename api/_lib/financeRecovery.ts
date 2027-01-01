@@ -200,6 +200,44 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
     }
     return res.status(201).json({ ok: true, customer: data });
   }
+  if (action === 'finance_update_customer') {
+    const customerId = text(body.customerId, 36);
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const name = text(body.name, 120);
+    const phone = body.phone === '' || body.phone == null ? null : text(body.phone, 30);
+    const individualLimit = body.individualLimit === '' || body.individualLimit == null
+      ? null : amount(body.individualLimit, true);
+    const threshold = body.alertThreshold === '' || body.alertThreshold == null
+      ? null : amount(body.alertThreshold, true);
+
+    if (!customerId || !uuidPattern.test(customerId)) return fail(res, 400, 'Cliente inválido.');
+    if (!name || name.length < 2) return fail(res, 400, 'Informe o nome do cliente.');
+    if (body.phone && !phone) return fail(res, 400, 'Telefone inválido.');
+    if (body.individualLimit !== '' && body.individualLimit != null && individualLimit === null) {
+      return fail(res, 400, 'Limite individual inválido.');
+    }
+    if (body.alertThreshold !== '' && body.alertThreshold != null &&
+        (threshold === null || threshold > 100)) {
+      return fail(res, 400, 'Alerta individual deve ficar entre 0 e 100%.');
+    }
+
+    const { data, error } = await supabase.rpc('finance_update_customer', {
+      p_user_id: user.id,
+      p_customer_id: customerId,
+      p_name: name,
+      p_phone: phone,
+      p_individual_credit_limit: individualLimit,
+      p_alert_threshold_percent: threshold,
+    });
+    if (error) {
+      if (error.code === '23505') return fail(res, 409, 'Já existe um cliente ativo com esse telefone.');
+      if (error.code === 'P0002') return fail(res, 404, 'Cliente não encontrado nesta conta.');
+      if (error.code === '22023' || error.code === '22P02') return fail(res, 400, 'Dados do cliente inválidos.');
+      console.error('Falha ao atualizar cliente:', error.message);
+      return fail(res, 503, 'Não foi possível atualizar o cliente.');
+    }
+    return res.status(200).json({ ok: true, customer: data });
+  }
   if (action === 'finance_create_fiado') {
     const customerId = text(body.customerId, 64);
     const description = text(body.description, 200);
