@@ -243,7 +243,7 @@ try {
   );
 
   await page.getByRole('status').filter({ hasText: 'Cadastro do cliente atualizado.' }).waitFor({ timeout: 30000 });
-  await page.getByText(updatedName, { exact: true }).waitFor({ timeout: 30000 });
+  await customerList.getByText(updatedName, { exact: true }).waitFor({ timeout: 30000 });
   record(!(await dialog.isVisible()), 'Edit dialog closes only after the server confirms success');
 
   // Prove persistence by reloading the Preview and fetching the customer again from Supabase.
