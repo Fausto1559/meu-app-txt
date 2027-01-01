@@ -112,7 +112,7 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
   try {
     const supabase = getAdminSupabase();
     const range = bounds(periodInput as Period, referenceDate);
-    const [eventsResult, accountsResult, subscriptionsResult, paymentsResult, usersResult, consentsResult] = await Promise.all([
+    const [eventsResult, accountsResult, subscriptionsResult, paymentsResult, usersResult, consentsResult, adminMembershipsResult] = await Promise.all([
       fetchAll(() => supabase.from('saas_usage_events')
         .select('user_id,session_id,event_name,metadata,occurred_at')
         .gte('occurred_at', range.startAt)
@@ -129,6 +129,9 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       fetchUsers(supabase),
       fetchAll(() => supabase.from('saas_usage_consents')
         .select('user_id,accepted_at,revoked_at')),
+      fetchAll(() => supabase.from('admin_memberships')
+        .select('user_id,role,is_active')
+        .eq('is_active', true)),
     ]);
 
     const events = eventsResult.rows;
@@ -136,6 +139,9 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
     const subscriptions = subscriptionsResult.rows;
     const payments = paymentsResult.rows;
     const users = usersResult.users;
+    const activeAdminUserIds = new Set(adminMembershipsResult.rows
+      .filter((item) => item?.is_active === true && typeof item?.user_id === 'string')
+      .map((item) => item.user_id));
     const activeConsentUserIds = new Set(consentsResult.rows
       .filter((item) => item.accepted_at && !item.revoked_at)
       .map((item) => item.user_id));
@@ -229,8 +235,10 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
     };
     const validClassifications = ['autonomo', 'nanoempreendedor', 'mei', 'me', 'epp'];
     for (const user of users) {
+      // Contas internas da equipe não integram a carteira de clientes, mesmo que exista opt-in.
+      if (activeAdminUserIds.has(user.id)) continue;
       const monitor = user.user_metadata?.business_limit_monitor;
-      if (monitor?.shareAggregate !== true || Number(monitor.year) !== businessLimitYear) continue;
+      if (monitor?.version !== 1 || monitor?.shareAggregate !== true || Number(monitor.year) !== businessLimitYear) continue;
       businessLimitPortfolio.optedInAccounts += 1;
       if (!validClassifications.includes(monitor.classification)) {
         businessLimitPortfolio.incompleteProfiles += 1;
@@ -326,7 +334,8 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
       acquisition: Array.from(acquisition.entries()).map(([source, sessions]) => ({ source, sessions })),
       completeness: {
         complete: eventsResult.complete && accountsResult.complete && subscriptionsResult.complete &&
-          paymentsResult.complete && usersResult.complete && consentsResult.complete && allActivityResult.complete,
+          paymentsResult.complete && usersResult.complete && consentsResult.complete &&
+          adminMembershipsResult.complete && allActivityResult.complete,
         truncatedSources: [
           ...(!eventsResult.complete ? ['eventos do período'] : []),
           ...(!accountsResult.complete ? ['contas'] : []),
@@ -334,6 +343,7 @@ export async function handleSaasUsageReport(req: VercelRequest, res: VercelRespo
           ...(!paymentsResult.complete ? ['pagamentos'] : []),
           ...(!usersResult.complete ? ['usuários'] : []),
           ...(!consentsResult.complete ? ['consentimentos'] : []),
+          ...(!adminMembershipsResult.complete ? ['equipe administrativa'] : []),
           ...(!allActivityResult.complete ? ['histórico de atividade'] : []),
         ],
         eventRows: events.length,
