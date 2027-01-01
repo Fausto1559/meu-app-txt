@@ -281,7 +281,7 @@ describe('FiadoRecoveryPanel — CRUD financeiro e sincronização da conta', ()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('keeps the reversal dialog open when the server rejects an amount above the original remainder', async () => {
+  it('keeps the reversal dialog open when the server detects that the payment remainder changed concurrently', async () => {
     mockApiFetch.mockImplementation(async (_url:string,init?:RequestInit)=>{
       if(init?.method==='POST') return response({ok:false,error:'O estorno supera o valor bruto ou a taxa ainda reversível deste pagamento.'},409);
       return response(snapshot({paymentHistory:[{
@@ -293,8 +293,8 @@ describe('FiadoRecoveryPanel — CRUD financeiro e sincronização da conta', ()
     renderPanel();
     fireEvent.click(await screen.findByRole('button',{name:'Registrar estorno'}));
     const dialog=await screen.findByRole('dialog',{name:'Registrar estorno compensatório'});
-    fireEvent.change(within(dialog).getByLabelText('Valor bruto estornado (R$)'),{target:{value:'61'}});
-    fireEvent.change(within(dialog).getByLabelText('Motivo do estorno'),{target:{value:'Valor incorreto'}});
+    fireEvent.change(within(dialog).getByLabelText('Valor bruto estornado (R$)'),{target:{value:'50'}});
+    fireEvent.change(within(dialog).getByLabelText('Motivo do estorno'),{target:{value:'Saldo alterado por outra operação'}});
     fireEvent.click(within(dialog).getByRole('button',{name:'Confirmar estorno'}));
     expect(await screen.findByRole('alert')).toHaveTextContent('estorno supera');
     expect(screen.getByRole('dialog',{name:'Registrar estorno compensatório'})).toBeInTheDocument();

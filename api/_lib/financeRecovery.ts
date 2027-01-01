@@ -118,17 +118,18 @@ export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelR
     rows.push(reversal);
     reversalsByPayment.set(reversal.payment_id, rows);
   }
+  const roundCurrency = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
   const paymentHistory = paymentRows.map((payment: any) => {
     const reversals = reversalsByPayment.get(payment.id) || [];
-    const reversedGross = reversals.reduce((sum, row) => sum + Number(row.gross_amount_reversed || 0), 0);
-    const reversedFee = reversals.reduce((sum, row) => sum + Number(row.fee_reversed || 0), 0);
+    const reversedGross = roundCurrency(reversals.reduce((sum, row) => sum + Number(row.gross_amount_reversed || 0), 0));
+    const reversedFee = roundCurrency(reversals.reduce((sum, row) => sum + Number(row.fee_reversed || 0), 0));
     return {
       ...payment,
       reversals,
       reversed_gross_amount: reversedGross,
       reversed_fee_amount: reversedFee,
-      remaining_gross_amount: Math.max(0, Number(payment.gross_amount_received || 0) - reversedGross),
-      remaining_fee_amount: Math.max(0, Number(payment.fee_withheld || 0) - reversedFee),
+      remaining_gross_amount: roundCurrency(Math.max(0, Number(payment.gross_amount_received || 0) - reversedGross)),
+      remaining_fee_amount: roundCurrency(Math.max(0, Number(payment.fee_withheld || 0) - reversedFee)),
     };
   });
 
