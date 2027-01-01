@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { FinancialRadarPanel } from './FinancialRadarPanel';
 
@@ -340,7 +340,8 @@ describe('FinancialRadarPanel — bank statement flow', () => {
       fileSize: new TextEncoder().encode(csv).length,
     });
     expect(body.contentBase64).toBe(btoa(unescape(encodeURIComponent(csv))));
-    expect(await screen.findByText('CARD-900')).toBeInTheDocument();
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'GET')).toHaveLength(2));
+    expect(screen.getByText(/CARD-900/)).toBeInTheDocument();
     expect(screen.getByText(/1 operação\(ões\) nova\(s\)/)).toBeInTheDocument();
     expect(screen.getByText(/acima do contrato/i)).toBeInTheDocument();
   });
