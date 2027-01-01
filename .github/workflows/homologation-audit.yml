@@ -1046,6 +1046,15 @@ jobs:
           HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
         run: node tests/e2e/homologation-browser-audit.mjs
 
+      - name: Run authenticated P129 customer-edit end-to-end test
+        if: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' }}
+        env:
+          P129_E2E_BASE_URL: https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app
+          P129_E2E_SUPABASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co
+          P129_E2E_SUPABASE_ANON_KEY: ${{ secrets.P129_E2E_SUPABASE_ANON_KEY }}
+          P129_E2E_SUPABASE_SECRET_KEY: ${{ secrets.P129_E2E_SUPABASE_SECRET_KEY }}
+        run: node tests/e2e/p129-authenticated-customer-edit.mjs
+
       - name: Invoke Supabase Edge Function health endpoint over HTTP
         if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         shell: bash
