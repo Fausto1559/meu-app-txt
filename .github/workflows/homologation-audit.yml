@@ -1043,7 +1043,8 @@ jobs:
       - name: Run public landing, login and webhook browser audit
         if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         env:
-          HOMOLOGATION_BASE_URL: https://sandbox-hook.copilotofinanc.app.br
+          HOMOLOGATION_BASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app' || 'https://sandbox-hook.copilotofinanc.app.br' }}
+          HOMOLOGATION_EXPECT_PUBLIC_LANDING_REDIRECT: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01' }}
         run: node tests/e2e/homologation-browser-audit.mjs
 
       - name: Run authenticated P129 customer-edit end-to-end test
