@@ -92,6 +92,46 @@ export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelR
     : { data: [], error: null };
   if (balancesResult.error) return fail(res, 503, 'Não foi possível consultar os saldos dos recebimentos.');
   const balances = new Map((balancesResult.data || []).map((b: any) => [b.receivable_id, b]));
+  const paymentRowsResult = ids.length
+    ? await supabase.from('receivable_payments')
+      .select('id,receivable_id,gross_amount_received,fee_withheld,net_amount_received,received_at,payment_method,status,notes,created_at')
+      .eq('user_id', user.id)
+      .in('receivable_id', ids)
+      .order('received_at', { ascending: false })
+    : { data: [], error: null };
+  if (paymentRowsResult.error) return fail(res, 503, 'Não foi possível consultar o histórico de pagamentos.');
+
+  const paymentRows = paymentRowsResult.data || [];
+  const paymentIds = paymentRows.map((payment: any) => payment.id);
+  const reversalsResult = paymentIds.length
+    ? await supabase.from('receivable_payment_reversals')
+      .select('id,payment_id,gross_amount_reversed,fee_reversed,net_amount_reversed,reversed_at,reason,created_at')
+      .eq('user_id', user.id)
+      .in('payment_id', paymentIds)
+      .order('reversed_at', { ascending: false })
+    : { data: [], error: null };
+  if (reversalsResult.error) return fail(res, 503, 'Não foi possível consultar o histórico de estornos.');
+
+  const reversalsByPayment = new Map<string, any[]>();
+  for (const reversal of reversalsResult.data || []) {
+    const rows = reversalsByPayment.get(reversal.payment_id) || [];
+    rows.push(reversal);
+    reversalsByPayment.set(reversal.payment_id, rows);
+  }
+  const paymentHistory = paymentRows.map((payment: any) => {
+    const reversals = reversalsByPayment.get(payment.id) || [];
+    const reversedGross = reversals.reduce((sum, row) => sum + Number(row.gross_amount_reversed || 0), 0);
+    const reversedFee = reversals.reduce((sum, row) => sum + Number(row.fee_reversed || 0), 0);
+    return {
+      ...payment,
+      reversals,
+      reversed_gross_amount: reversedGross,
+      reversed_fee_amount: reversedFee,
+      remaining_gross_amount: Math.max(0, Number(payment.gross_amount_received || 0) - reversedGross),
+      remaining_fee_amount: Math.max(0, Number(payment.fee_withheld || 0) - reversedFee),
+    };
+  });
+
   const customers = customersResult.data || [];
   const customerMap = new Map(customers.map((c: any) => [c.id, c]));
   const enriched = receivables.map((r: any) => ({
@@ -111,6 +151,7 @@ export async function handleFinanceRecoveryRead(req: VercelRequest, res: VercelR
     globalExposure: Number(exposure.data?.exposure || 0),
     customers,
     receivables: enriched,
+    paymentHistory,
   });
 }
 
@@ -274,6 +315,45 @@ export async function handleFinanceRecoveryAction(req: VercelRequest, res: Verce
       return fail(res, 400, 'Não foi possível confirmar o recebimento.');
     }
     return res.status(200).json({ ok: true, payment: data, idempotencyKey: key });
+  }
+  if (action === 'finance_reverse_payment') {
+    const paymentId = text(body.paymentId, 36);
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    const grossAmount = amount(body.grossAmount);
+    const feeReversed = amount(body.feeReversed ?? 0, true);
+    const reason = text(body.reason, 500);
+    if (!paymentId || !uuidPattern.test(paymentId)) return fail(res, 400, 'Pagamento inválido.');
+    if (grossAmount === null || feeReversed === null || feeReversed > grossAmount) {
+      return fail(res, 400, 'Valor bruto e taxa do estorno são inválidos.');
+    }
+    if (!reason || reason.length < 3) return fail(res, 400, 'Informe o motivo do estorno (mínimo de 3 caracteres).');
+    const key = text(body.idempotencyKey, 128) || globalThis.crypto.randomUUID();
+    const { data, error } = await supabase.rpc('finance_reverse_receivable_payment', {
+      p_user_id: user.id,
+      p_payment_id: paymentId,
+      p_gross_amount_reversed: grossAmount,
+      p_fee_reversed: feeReversed,
+      p_reason: reason,
+      p_idempotency_key: key,
+    });
+    if (error) {
+      if (error.message?.includes('REVERSAL_EXCEEDS_REMAINING_PAYMENT')) {
+        return fail(res, 409, 'O estorno supera o valor bruto ou a taxa ainda reversível deste pagamento.');
+      }
+      if (error.message?.includes('CONFIRMED_PAYMENT_NOT_FOUND') || error.code === 'P0002') {
+        return fail(res, 404, 'Pagamento confirmado não encontrado nesta conta.');
+      }
+      if (error.message?.includes('IDEMPOTENCY_KEY_REUSED') || error.code === '23505') {
+        return fail(res, 409, 'Esta chave de operação já foi utilizada com outros dados. Atualize a tela e tente novamente.');
+      }
+      if (/REVERSAL_AMOUNT_INVALID|REVERSAL_FEE_INVALID|REVERSAL_REASON_REQUIRED|IDEMPOTENCY_KEY_INVALID/.test(error.message || '') ||
+          error.code === '22023' || error.code === '22P02') {
+        return fail(res, 400, 'Dados do estorno inválidos.');
+      }
+      console.error('Falha ao registrar estorno compensatório:', error.message);
+      return fail(res, 503, 'Não foi possível registrar o estorno. O pagamento original foi preservado.');
+    }
+    return res.status(200).json({ ok: true, reversal: data, idempotencyKey: key });
   }
   return fail(res, 400, 'Operação financeira não reconhecida.');
 }
