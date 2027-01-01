@@ -90,6 +90,10 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
     return () => { cancelled = true; };
   }, [storageKey, userId]);
 
+  const profileReady = ready && loadedProfileUserId === userId;
+  // During account transitions, render only the local fallback belonging to the new user.
+  const activeProfile = loadedProfileUserId === userId ? profile : readLocalProfile(storageKey);
+
   const actualGross = useMemo(
     () => calculateAnnualGrossRevenue(records, year, activeProfile.externalGrossRevenue, referenceDate),
     [records, year, activeProfile.externalGrossRevenue, referenceDate],
@@ -100,10 +104,6 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
   const projectedPercentage = getLimitPercentage(projectedGross, legalLimit);
   const actualBand = getLimitBand(actualGross, legalLimit);
   const projectedBand = getLimitBand(projectedGross, legalLimit);
-
-  const profileReady = ready && loadedProfileUserId === userId;
-  // During account transitions, render only the local fallback belonging to the new user.
-  const activeProfile = loadedProfileUserId === userId ? profile : readLocalProfile(storageKey);
 
   useEffect(() => {
     if (!profileReady) return;
