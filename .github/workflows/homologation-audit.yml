@@ -1053,6 +1053,8 @@ jobs:
           P129_E2E_SUPABASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co
           P129_E2E_SUPABASE_ANON_KEY: ${{ secrets.P129_E2E_SUPABASE_ANON_KEY }}
           P129_E2E_SUPABASE_SECRET_KEY: ${{ secrets.P129_E2E_SUPABASE_SECRET_KEY }}
+          P129_E2E_USER_EMAIL: ${{ secrets.P129_E2E_USER_EMAIL }}
+          P129_E2E_USER_PASSWORD: ${{ secrets.P129_E2E_USER_PASSWORD }}
         run: node tests/e2e/p129-authenticated-customer-edit.mjs
 
       - name: Invoke Supabase Edge Function health endpoint over HTTP
