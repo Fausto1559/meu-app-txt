@@ -244,6 +244,9 @@ try {
 
   await page.getByRole('status').filter({ hasText: 'Cadastro do cliente atualizado.' }).waitFor({ timeout: 30000 });
   await customerList.getByText(updatedName, { exact: true }).waitFor({ timeout: 30000 });
+  // The success toast and React state update are asynchronous siblings; wait for
+  // the dialog's actual unmount instead of asserting in the same render turn.
+  await dialog.waitFor({ state: 'hidden', timeout: 10000 });
   record(!(await dialog.isVisible()), 'Edit dialog closes only after the server confirms success');
 
   // Prove persistence by reloading the Preview and fetching the customer again from Supabase.
