@@ -52,19 +52,22 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
   const storageKey = `copiloto_per_settings_v1:${userId || 'local'}`;
   const [settings, setSettings] = useState<PerSettings>(() => readSettings(storageKey));
   const [settingsReady, setSettingsReady] = useState(!userId);
+  const [settingsLoadedForUserId, setSettingsLoadedForUserId] = useState<string | null>(null);
   const [settingsSyncError, setSettingsSyncError] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     const localSettings = readSettings(storageKey);
+    setSettingsReady(false);
+    setSettingsLoadedForUserId(null);
     if (!userId) {
       setSettings(localSettings);
+      setSettingsLoadedForUserId(null);
       setSettingsReady(true);
       setSettingsSyncError(false);
       return () => { cancelled = true; };
     }
 
-    setSettingsReady(false);
     const load = async () => {
       try {
         const { data, error: sessionError } = await supabase.auth.getSession();
@@ -86,7 +89,6 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
         if (cancelled) return;
         setSettings(merged);
         setSettingsSyncError(false);
-        setSettingsReady(true);
 
         // Importa valores locais apenas quando ainda não há valores da conta.
         if (remote.fixedMonthlyCosts == null || remote.contributionPerSale == null) {
@@ -105,10 +107,14 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
           const savePayload = await saveResponse.json().catch(() => ({}));
           if (!saveResponse.ok || !savePayload.ok) throw new Error(savePayload.error || 'Falha ao migrar parâmetros locais.');
         }
+        if (cancelled) return;
+        setSettingsLoadedForUserId(userId);
+        setSettingsReady(true);
       } catch {
         if (cancelled) return;
         setSettings(localSettings);
         setSettingsSyncError(true);
+        setSettingsLoadedForUserId(userId);
         setSettingsReady(true);
       }
     };
@@ -117,7 +123,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
   }, [storageKey, userId]);
 
   useEffect(() => {
-    if (!settingsReady) return;
+    if (!settingsReady || settingsLoadedForUserId !== userId) return;
     try {
       window.localStorage.setItem(storageKey, JSON.stringify(settings));
     } catch {
@@ -155,7 +161,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
       cancelled = true;
       window.clearTimeout(timeout);
     };
-  }, [settings, settingsReady, settingsSyncError, storageKey, userId]);
+  }, [settings, settingsLoadedForUserId, settingsReady, settingsSyncError, storageKey, userId]);
 
   const analysis = useMemo(
     () => buildPerAnalysis(records, referenceDate),
