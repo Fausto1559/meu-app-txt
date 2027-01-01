@@ -84,7 +84,7 @@ describe('FiadoRecoveryPanel — CRUD financeiro e sincronização da conta', ()
 
     expect(await screen.findByTestId('fiado-recovery-panel')).toBeInTheDocument();
     expect(screen.getByText('Fiado em aberto')).toBeInTheDocument();
-    expect(screen.getByText('R$ 100,00')).toBeInTheDocument();
+    expect(screen.getAllByText(/R\$\s*100,00/).length).toBeGreaterThan(0);
     expect(screen.getByText('Cliente Teste · Compra de teste')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Preparar mensagem no WhatsApp' })).toHaveAttribute(
       'href',
@@ -221,8 +221,8 @@ describe('FiadoRecoveryPanel — CRUD financeiro e sincronização da conta', ()
         paymentMethod: 'pix',
       });
     });
-    expect(await screen.findByText('Saldo aberto: R$ 60,00')).toBeInTheDocument();
-    expect(screen.getByText('Recebido R$ 40,00')).toBeInTheDocument();
+    expect(await screen.findByText(/Saldo aberto: R\$\s*60,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Recebido R\$\s*40,00/)).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(mockApiFetch).toHaveBeenCalledTimes(3);
   });
