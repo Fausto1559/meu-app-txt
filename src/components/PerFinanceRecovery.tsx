@@ -163,12 +163,14 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
     };
   }, [settings, settingsLoadedForUserId, settingsReady, settingsSyncError, storageKey, userId]);
 
+  const activeSettings = settingsLoadedForUserId === userId ? settings : readSettings(storageKey);
+
   const analysis = useMemo(
     () => buildPerAnalysis(records, referenceDate),
     [records, referenceDate],
   );
-  const fixedMonthlyCosts = parsePositiveNumber(settings.fixedMonthlyCosts);
-  const contributionPerSale = parsePositiveNumber(settings.contributionPerSale);
+  const fixedMonthlyCosts = parsePositiveNumber(activeSettings.fixedMonthlyCosts);
+  const contributionPerSale = parsePositiveNumber(activeSettings.contributionPerSale);
   const breakEven = calculateBreakEven(
     fixedMonthlyCosts,
     contributionPerSale,
@@ -356,7 +358,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 type="number"
                 min="0"
                 step="0.01"
-                value={settings.fixedMonthlyCosts}
+                value={activeSettings.fixedMonthlyCosts}
                 onChange={(event) => setSettings((current) => ({ ...current, fixedMonthlyCosts: event.target.value }))}
                 className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
                 placeholder="Ex.: 3500"
@@ -369,7 +371,7 @@ export const PerFinanceRecovery: React.FC<PerFinanceRecoveryProps> = ({
                 type="number"
                 min="0"
                 step="0.01"
-                value={settings.contributionPerSale}
+                value={activeSettings.contributionPerSale}
                 onChange={(event) => setSettings((current) => ({ ...current, contributionPerSale: event.target.value }))}
                 className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2 text-sm text-white outline-none focus:border-emerald-400"
                 placeholder="Ex.: 35"
