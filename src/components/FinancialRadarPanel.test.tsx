@@ -293,7 +293,7 @@ describe('FinancialRadarPanel — bank statement flow', () => {
       effective_rate_percent: 1.39,
       contracted_rate_percent: 1.2,
       fee_difference: 0.19,
-      comparison_status: 'over_contract',
+      comparison_status: 'overcharged',
     };
     let postCount = 0;
     fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
@@ -383,7 +383,7 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     render(<FinancialRadarPanel userId={USER_ID} />);
 
     const reconciliation = await screen.findByTestId('bank-statement-reconciliation');
-    const form = reconciliation.querySelector('form')!;
+    const form = Array.from(reconciliation.querySelectorAll('form')).find((candidate) => candidate.querySelector('[name="targetId"]'))!;
     fireEvent.change(within(form).getByLabelText('Recebível'), { target: { value: 'receivable-900' } });
     fireEvent.change(within(form).getByLabelText('Bruto recebido (R$)'), { target: { value: '100' } });
     fireEvent.change(within(form).getByLabelText('Taxa retida (R$)'), { target: { value: '1.39' } });
