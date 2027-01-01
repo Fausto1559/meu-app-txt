@@ -1179,15 +1179,15 @@ jobs:
       - name: Run public landing, login and webhook browser audit
         if: ${{ github.ref != 'refs/heads/homologacao/p127-recovery-tests-2026-12-29' && github.head_ref != 'homologacao/p127-recovery-tests-2026-12-29' }}
         env:
-          HOMOLOGATION_BASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app' || 'https://sandbox-hook.copilotofinanc.app.br' }}
-          HOMOLOGATION_EXPECT_PUBLIC_LANDING_REDIRECT: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01' }}
-          HOMOLOGATION_SUPABASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://eerqeimqzkgdpvutjfhm.supabase.co' || '' }}
+          HOMOLOGATION_BASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app' || (github.ref == 'refs/heads/homologacao/p130-fiado-estorno-auditavel-2027-01-01' || github.head_ref == 'homologacao/p130-fiado-estorno-auditavel-2027-01-01') && 'https://meu-app-txt-git-homologacao-p130-e1bea3-app-copiloto-financeiro.vercel.app' || 'https://sandbox-hook.copilotofinanc.app.br' }}
+          HOMOLOGATION_EXPECT_PUBLIC_LANDING_REDIRECT: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01' || github.ref == 'refs/heads/homologacao/p130-fiado-estorno-auditavel-2027-01-01' || github.head_ref == 'homologacao/p130-fiado-estorno-auditavel-2027-01-01' }}
+          HOMOLOGATION_SUPABASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01' || github.ref == 'refs/heads/homologacao/p130-fiado-estorno-auditavel-2027-01-01' || github.head_ref == 'homologacao/p130-fiado-estorno-auditavel-2027-01-01') && 'https://eerqeimqzkgdpvutjfhm.supabase.co' || '' }}
         run: node tests/e2e/homologation-browser-audit.mjs
 
-      - name: Run authenticated P129 customer-edit end-to-end test
-        if: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' }}
+      - name: Run authenticated P129 customer-edit and P130 Fiado-reversal end-to-end test
+        if: ${{ github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01' || github.ref == 'refs/heads/homologacao/p130-fiado-estorno-auditavel-2027-01-01' || github.head_ref == 'homologacao/p130-fiado-estorno-auditavel-2027-01-01' }}
         env:
-          P129_E2E_BASE_URL: https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app
+          P129_E2E_BASE_URL: ${{ (github.ref == 'refs/heads/homologacao/p129-edicao-cliente-2027-01-01' || github.head_ref == 'homologacao/p129-edicao-cliente-2027-01-01') && 'https://meu-app-txt-git-homologacao-p129-992b8d-app-copiloto-financeiro.vercel.app' || 'https://meu-app-txt-git-homologacao-p130-e1bea3-app-copiloto-financeiro.vercel.app' }}
           P129_E2E_SUPABASE_URL: https://eerqeimqzkgdpvutjfhm.supabase.co
           P129_E2E_SUPABASE_ANON_KEY: ${{ secrets.P129_E2E_SUPABASE_ANON_KEY }}
           P129_E2E_SUPABASE_SECRET_KEY: ${{ secrets.P129_E2E_SUPABASE_SECRET_KEY }}
