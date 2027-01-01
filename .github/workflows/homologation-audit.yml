@@ -408,8 +408,16 @@ jobs:
             v_sale jsonb;
             v_sale_retry jsonb;
             v_payment jsonb;
+            v_reversal jsonb;
+            v_reversal_retry jsonb;
             v_customer_id uuid;
             v_receivable_id uuid;
+            v_first_payment_id uuid;
+            v_second_payment_id uuid;
+            v_open_balance numeric;
+            v_reversed_count integer;
+            v_audit_count integer;
+            v_original_payment_count integer;
             v_received_at timestamptz := '2026-12-13 12:00:00+00';
             v_error_seen boolean;
           begin
@@ -455,9 +463,10 @@ jobs:
             perform public.schema_test_assert(v_error_seen,'same sale key cannot change due date');
 
             v_payment := public.finance_confirm_receivable_payment(
-              v_user,v_receivable_id,40,0,v_received_at,'pix',
+              v_user,v_receivable_id,40,1.20,v_received_at,'pix',
               'rpc-payment-key-01',null
             );
+            v_first_payment_id := (v_payment->>'payment_id')::uuid;
             perform public.schema_test_assert(
               (v_payment->>'open_balance')::numeric=60
               and v_payment->>'balance_status'='partially_paid',
@@ -465,9 +474,10 @@ jobs:
             );
 
             v_payment := public.finance_confirm_receivable_payment(
-              v_user,v_receivable_id,60,0,v_received_at,'dinheiro',
+              v_user,v_receivable_id,60,1.80,v_received_at,'dinheiro',
               'rpc-payment-key-02','segunda parcela'
             );
+            v_second_payment_id := (v_payment->>'payment_id')::uuid;
             perform public.schema_test_assert(
               (v_payment->>'open_balance')::numeric=0
               and v_payment->>'balance_status'='settled',
@@ -492,6 +502,131 @@ jobs:
             exception when unique_violation then v_error_seen := true;
             end;
             perform public.schema_test_assert(v_error_seen,'same payment key cannot change method');
+
+            -- Exercise the actual compensatory reversal RPC against PostgreSQL.
+            -- The original confirmed payments must remain untouched.
+            v_reversal := public.finance_reverse_receivable_payment(
+              v_user,v_first_payment_id,10,0.30,
+              'Estorno parcial de teste','rpc-reversal-key-01'
+            );
+            perform public.schema_test_assert(
+              (v_reversal->>'idempotent')::boolean=false,
+              'first partial reversal is recorded once'
+            );
+
+            v_reversal_retry := public.finance_reverse_receivable_payment(
+              v_user,v_first_payment_id,10,0.30,
+              'Estorno parcial de teste','rpc-reversal-key-01'
+            );
+            perform public.schema_test_assert(
+              (v_reversal_retry->>'idempotent')::boolean=true
+              and v_reversal_retry->>'reversal_id'=v_reversal->>'reversal_id',
+              'reversal idempotent replay returns the original reversal'
+            );
+
+            select open_balance,confirmed_gross_received,confirmed_net_received,balance_status
+              into v_open_balance,v_payment,v_sale_retry
+            from public.receivable_balances
+            where user_id=v_user and receivable_id=v_receivable_id;
+            perform public.schema_test_assert(
+              v_open_balance=10
+              and (v_payment::text)::numeric=90
+              and (v_sale_retry::text)::numeric=87.30
+              and (select balance_status from public.receivable_balances
+                   where user_id=v_user and receivable_id=v_receivable_id)='partially_paid',
+              'partial reversal restores the correct receivable balance and net amount'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_reverse_receivable_payment(
+                v_user,v_first_payment_id,31,0,
+                'Tentativa acima do restante','rpc-reversal-key-over-01'
+              );
+            exception when sqlstate 'P0001' then
+              v_error_seen := sqlerrm='REVERSAL_EXCEEDS_REMAINING_PAYMENT';
+            end;
+            perform public.schema_test_assert(
+              v_error_seen,
+              'reversal above the remaining original payment is rejected'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_reverse_receivable_payment(
+                '20000000-0000-4000-8000-000000000002',v_first_payment_id,10,0,
+                'Tentativa entre contas','rpc-reversal-key-cross-01'
+              );
+            exception when sqlstate 'P0002' then
+              v_error_seen := sqlerrm='CONFIRMED_PAYMENT_NOT_FOUND';
+            end;
+            perform public.schema_test_assert(
+              v_error_seen,
+              'another tenant cannot reverse a payment it does not own'
+            );
+
+            v_reversal := public.finance_reverse_receivable_payment(
+              v_user,v_first_payment_id,30,0.90,
+              'Conclusão do estorno do primeiro pagamento','rpc-reversal-key-02'
+            );
+            perform public.schema_test_assert(
+              (v_reversal->>'idempotent')::boolean=false,
+              'remaining part of first payment can be reversed exactly once'
+            );
+
+            v_reversal := public.finance_reverse_receivable_payment(
+              v_user,v_second_payment_id,60,1.80,
+              'Estorno integral da segunda parcela','rpc-reversal-key-03'
+            );
+            perform public.schema_test_assert(
+              (v_reversal->>'idempotent')::boolean=false,
+              'second confirmed payment can be reversed in full'
+            );
+
+            select open_balance,confirmed_gross_received,confirmed_net_received,balance_status
+              into v_open_balance,v_payment,v_sale_retry
+            from public.receivable_balances
+            where user_id=v_user and receivable_id=v_receivable_id;
+            perform public.schema_test_assert(
+              v_open_balance=100
+              and (v_payment::text)::numeric=0
+              and (v_sale_retry::text)::numeric=0
+              and (select balance_status from public.receivable_balances
+                   where user_id=v_user and receivable_id=v_receivable_id)='open',
+              'full reversal restores the complete original open balance'
+            );
+
+            select count(*) into v_reversed_count
+            from public.receivable_payment_reversals
+            where user_id=v_user and payment_id in (v_first_payment_id,v_second_payment_id);
+            select count(*) into v_audit_count
+            from public.financial_audit_events
+            where user_id=v_user and entity_type='receivable_payment'
+              and entity_id in (v_first_payment_id,v_second_payment_id)
+              and event_type='payment_reversed';
+            select count(*) into v_original_payment_count
+            from public.receivable_payments
+            where user_id=v_user and id in (v_first_payment_id,v_second_payment_id)
+              and status='confirmed'
+              and ((id=v_first_payment_id and gross_amount_received=40 and fee_withheld=1.20)
+                or (id=v_second_payment_id and gross_amount_received=60 and fee_withheld=1.80));
+            perform public.schema_test_assert(
+              v_reversed_count=3 and v_audit_count=3 and v_original_payment_count=2,
+              'reversals append three audit events and preserve both original confirmed payments'
+            );
+
+            v_error_seen := false;
+            begin
+              perform public.finance_reverse_receivable_payment(
+                v_user,v_first_payment_id,1,0,
+                'Reutilização indevida da chave','rpc-reversal-key-01'
+              );
+            exception when unique_violation then v_error_seen := true;
+            end;
+            perform public.schema_test_assert(
+              v_error_seen,
+              'same reversal idempotency key cannot be reused with different values'
+            );
 
             v_error_seen := false;
             begin
