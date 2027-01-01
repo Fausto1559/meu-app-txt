@@ -49,6 +49,75 @@ function contextMock(
 }
 
 describe('finance recovery API actions', () => {
+
+  it('updates only the customer profile using the authenticated user id', async () => {
+    const { context, rpc } = contextMock({ data: { id: 'customer-1', name: 'Cliente Atualizado' } });
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_update_customer',
+      customerId: '11111111-1111-4111-8111-111111111111',
+      name: 'Cliente Atualizado',
+      phone: '11999990000',
+      individualLimit: '750',
+      alertThreshold: '85',
+    });
+    expect(res.statusCode).toBe(200);
+    expect(rpc).toHaveBeenCalledWith('finance_update_customer', {
+      p_user_id: 'authenticated-user-1',
+      p_customer_id: '11111111-1111-4111-8111-111111111111',
+      p_name: 'Cliente Atualizado',
+      p_phone: '11999990000',
+      p_individual_credit_limit: 750,
+      p_alert_threshold_percent: 85,
+    });
+  });
+
+  it('rejects malformed customer ids and invalid alert thresholds before database access', async () => {
+    const { context, rpc } = contextMock();
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_update_customer', customerId: 'not-a-uuid', name: 'Cliente válido',
+    });
+    expect(res.statusCode).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+
+    const second = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, second, context as any, {
+      action: 'finance_update_customer',
+      customerId: '11111111-1111-4111-8111-111111111111',
+      name: 'Cliente válido',
+      alertThreshold: 100.01,
+    });
+    expect(second.statusCode).toBe(400);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it('returns conflict when an active customer already uses the normalized phone', async () => {
+    const { context, rpc } = contextMock({ data: null, error: { code: '23505', message: 'CUSTOMER_PHONE_ALREADY_EXISTS' } });
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_update_customer',
+      customerId: '11111111-1111-4111-8111-111111111111',
+      name: 'Cliente válido',
+      phone: '11999990000',
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.payload.error).toContain('telefone');
+    expect(rpc).toHaveBeenCalledOnce();
+  });
+
+  it('blocks customer updates when the financial entitlement has expired', async () => {
+    const { context, rpc } = contextMock({ data: { id: 'customer-1' } }, 'expired');
+    const res = responseMock();
+    await handleFinanceRecoveryAction({ method: 'POST' } as VercelRequest, res, context as any, {
+      action: 'finance_update_customer',
+      customerId: '11111111-1111-4111-8111-111111111111',
+      name: 'Cliente válido',
+    });
+    expect(res.statusCode).toBe(403);
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('injects the authenticated user id when creating a customer credit sale', async () => {
     const { context, rpc } = contextMock({ data: { sale_id: 'sale-1', receivable_id: 'rec-1' } });
     const res = responseMock();
