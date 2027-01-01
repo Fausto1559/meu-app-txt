@@ -1124,7 +1124,9 @@ export default function App() {
   }, [records, authUserId, cloudReadyUserId]);
 
   useEffect(() => {
-    if (!authUserId) {
+    // RLS blocks private financial snapshots until the server confirms the initial legal acceptance.
+    // Do not query or initialize these records before that server-side consent exists.
+    if (!authUserId || !lgpdAcceptedAt) {
       setCloudReadyUserId(null);
       setCloudLoadError(null);
       return;
@@ -1189,7 +1191,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [authUserId, cloudRefreshCounter]);
+  }, [authUserId, cloudRefreshCounter, lgpdAcceptedAt]);
 
   const isFinancialCloudReady = Boolean(
     authUserId && cloudReadyUserId === authUserId && !cloudLoadError
