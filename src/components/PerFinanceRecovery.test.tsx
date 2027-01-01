@@ -249,8 +249,11 @@ describe('PerFinanceRecovery — account settings synchronization', () => {
         contributionPerSale: '24',
       });
     });
+    await waitFor(() => {
+      const pendingPostCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+      expect(pendingPostCalls).toHaveLength(1);
+    }, { timeout: 3000 });
     const postCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
-    expect(postCalls).toHaveLength(1);
     expect(postCalls[0][1].headers).toMatchObject({ Authorization: 'Bearer token-' + USER_B });
   });
 
