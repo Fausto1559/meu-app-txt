@@ -16,7 +16,7 @@ vi.mock('../supabaseClient', () => ({
 
 const USER_ID = '0d995f92-6d8f-4111-b8a6-a0c92e1eb596';
 
-function radarSnapshot(bankStatementLines: any[] = [], bankStatementImports: any[] = []) {
+function radarSnapshot(bankStatementLines: any[] = [], bankStatementImports: any[] = [], overrides: Record<string, unknown> = {}) {
   return {
     today: '2026-12-14',
     summary: {
@@ -48,6 +48,7 @@ function radarSnapshot(bankStatementLines: any[] = [], bankStatementImports: any
       total: 0,
       note: 'Somente resultados financeiros com comprovante vinculado entram nos totais.',
     },
+    ...overrides,
   };
 }
 
@@ -222,6 +223,185 @@ describe('FinancialRadarPanel — bank statement flow', () => {
     expect(csvForm?.querySelector('[name="contractedRatePercent"]')).toBeNull();
     expect(screen.getByRole('button', { name: 'Importar e comparar operação por operação' })).toBeTruthy();
     expect(screen.getByLabelText(/Taxa contratada \(%\)/)).toBeTruthy();
+  });
+
+  it('salva taxa contratada com modalidade, parcelas, vigência e referência do contrato', async () => {
+    const savedRate = {
+      id: 'rate-1',
+      machine_name: 'Stone',
+      payment_method: 'debito',
+      installment_count: 1,
+      contracted_rate_percent: 1.39,
+      fixed_fee_amount: 0,
+      valid_from: '2027-01-01',
+      valid_until: null,
+    };
+    let postCount = 0;
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        postCount += 1;
+        return response({ ok: true });
+      }
+      return response({ ok: true, ...radarSnapshot([], [], { cardContractRates: postCount ? [savedRate] : [] }) });
+    });
+    render(<FinancialRadarPanel userId={USER_ID} />);
+
+    const audit = await screen.findByTestId('card-fee-audit');
+    const form = screen.getByRole('heading', { name: 'Cadastrar condição contratada' }).closest('form');
+    expect(form).toBeTruthy();
+    fireEvent.change(within(form!).getByLabelText(/Operadora/), { target: { value: 'Stone' } });
+    fireEvent.change(within(form!).getByLabelText('Modalidade'), { target: { value: 'debito' } });
+    fireEvent.change(within(form!).getByLabelText('Número de parcelas'), { target: { value: '1' } });
+    fireEvent.change(within(form!).getByLabelText(/Taxa contratada/), { target: { value: '1.39' } });
+    fireEvent.change(within(form!).getByLabelText(/Tarifa fixa/), { target: { value: '0' } });
+    fireEvent.change(within(form!).getByLabelText(/Vigente desde/), { target: { value: '2027-01-01' } });
+    fireEvent.change(within(form!).getByLabelText(/Referência do contrato/), { target: { value: 'Contrato homologação 001' } });
+    fireEvent.submit(form!);
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(post).toBeTruthy();
+      expect(JSON.parse(post![1].body as string)).toMatchObject({
+        action: 'finance_upsert_card_contract_rate',
+        machineKey: 'Stone',
+        machineName: 'Stone',
+        paymentMethod: 'debito',
+        installmentCount: 1,
+        contractedRatePercent: '1.39',
+        fixedFeeAmount: '0',
+        validFrom: '2027-01-01',
+        evidenceNote: 'Contrato homologação 001',
+      });
+    });
+    expect(await screen.findByText(/Stone · debito · 1x · contrato 1,3900%/)).toBeInTheDocument();
+    expect(audit).toBeInTheDocument();
+  });
+
+  it('imports the acquirer CSV, sends its bytes to the authenticated API and refreshes operations', async () => {
+    const csv = 'Data;Maquininha;NSU;Forma;Parcelas;Valor bruto;Taxa cobrada;Valor líquido\n01/01/2027;Stone;CARD-900;Débito;1;100,00;1,39;98,61';
+    const file = new File([csv], 'stone-janeiro.csv', { type: 'text/csv' });
+    const operation = {
+      id: 'card-op-900',
+      transaction_date: '2027-01-01',
+      machine_name: 'Stone',
+      external_reference: 'CARD-900',
+      payment_method: 'debito',
+      installment_count: 1,
+      gross_amount: 100,
+      fee_amount: 1.39,
+      net_amount: 98.61,
+      effective_rate_percent: 1.39,
+      contracted_rate_percent: 1.2,
+      fee_difference: 0.19,
+      comparison_status: 'over_contract',
+    };
+    let postCount = 0;
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') {
+        postCount += 1;
+        return response({ ok: true, result: { import_id: 'card-import-900', rows_received: 1, rows_inserted: 1, duplicates_count: 0 } }, 201);
+      }
+      return response({
+        ok: true,
+        ...radarSnapshot([], [], {
+          cardStatementImports: postCount ? [{ id: 'card-import-900', file_name: 'stone-janeiro.csv', rows_inserted: 1, duplicates_count: 0, imported_at: '2027-01-01T12:00:00.000Z' }] : [],
+          cardStatementOperations: postCount ? [operation] : [],
+        }),
+      });
+    });
+    const user = userEvent.setup();
+    render(<FinancialRadarPanel userId={USER_ID} />);
+    const input = await screen.findByLabelText(/CSV de operações da maquininha/);
+    await user.upload(input, file);
+
+    class TestFileReader {
+      result: string | ArrayBuffer | null = null;
+      error: DOMException | null = null;
+      onload: ((this: FileReader, ev: ProgressEvent<FileReader>) => any) | null = null;
+      onerror: ((this: FileReader, ev: ProgressEvent<FileReader>) => any) | null = null;
+      readAsText(_file: Blob, _encoding?: string) {
+        this.result = csv;
+        queueMicrotask(() => this.onload?.call(this as unknown as FileReader, new ProgressEvent('load') as ProgressEvent<FileReader>));
+      }
+    }
+    vi.stubGlobal('FileReader', TestFileReader);
+    class TestFormData {
+      get(name: string) { return name === 'cardStatement' ? file : null; }
+    }
+    vi.stubGlobal('FormData', TestFormData);
+
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1));
+    const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!;
+    const body = JSON.parse(post[1].body as string);
+    expect(body).toMatchObject({
+      action: 'finance_import_card_statement',
+      fileName: 'stone-janeiro.csv',
+      fileSize: new TextEncoder().encode(csv).length,
+    });
+    expect(body.contentBase64).toBe(btoa(unescape(encodeURIComponent(csv))));
+    expect(await screen.findByText('CARD-900')).toBeInTheDocument();
+    expect(screen.getByText(/1 operação\(ões\) nova\(s\)/)).toBeInTheDocument();
+    expect(screen.getByText(/acima do contrato/i)).toBeInTheDocument();
+  });
+
+  it('reconciles a pending bank credit only after selecting its receivable and refreshes the matched row', async () => {
+    const line = {
+      id: 'bank-line-900',
+      transaction_date: '2027-01-01',
+      amount: 98.61,
+      direction: 'credit',
+      description: 'Repasse Stone CARD-900',
+      external_reference: 'CARD-900',
+      status: 'pending',
+      matched_gross_amount: null,
+      matched_fee_withheld: null,
+      ignored_reason: null,
+    };
+    const receivable = {
+      id: 'receivable-900',
+      status: 'open',
+      receivable_type: 'card_settlement',
+      origin_description: 'Lote Stone 900',
+      due_date: '2027-01-01',
+      payment_method: 'credito_vista',
+      amount_due: 100,
+      fee_estimated: 1.39,
+      net_estimated: 98.61,
+      customer: null,
+      payer_label: 'Stone',
+      balance: { open_balance: 100, confirmed_gross_received: 0 },
+      payments: [],
+    };
+    let postCount = 0;
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') { postCount += 1; return response({ ok: true }); }
+      const matched = postCount > 0 ? [{ ...line, status: 'matched', matched_gross_amount: 100, matched_fee_withheld: 1.39 }] : [line];
+      return response({ ok: true, ...radarSnapshot(matched, [], { receivables: [receivable] }) });
+    });
+    render(<FinancialRadarPanel userId={USER_ID} />);
+
+    const reconciliation = await screen.findByTestId('bank-statement-reconciliation');
+    const form = reconciliation.querySelector('form')!;
+    fireEvent.change(within(form).getByLabelText('Recebível'), { target: { value: 'receivable-900' } });
+    fireEvent.change(within(form).getByLabelText('Bruto recebido (R$)'), { target: { value: '100' } });
+    fireEvent.change(within(form).getByLabelText('Taxa retida (R$)'), { target: { value: '1.39' } });
+    fireEvent.submit(form);
+
+    await waitFor(() => {
+      const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST');
+      expect(post).toBeTruthy();
+      expect(JSON.parse(post![1].body as string)).toMatchObject({
+        action: 'finance_reconcile_bank_statement_line',
+        lineId: 'bank-line-900',
+        targetType: 'receivable',
+        targetId: 'receivable-900',
+        grossAmountReceived: '100',
+        feeWithheld: '1.39',
+      });
+    });
+    expect(await screen.findByText(/Conciliado · bruto/)).toBeInTheDocument();
+    expect(screen.getByText('R$ 100,00')).toBeInTheDocument();
   });
 
 });
