@@ -91,17 +91,19 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
   }, [storageKey, userId]);
 
   const actualGross = useMemo(
-    () => calculateAnnualGrossRevenue(records, year, profile.externalGrossRevenue, referenceDate),
-    [records, year, profile.externalGrossRevenue, referenceDate],
+    () => calculateAnnualGrossRevenue(records, year, activeProfile.externalGrossRevenue, referenceDate),
+    [records, year, activeProfile.externalGrossRevenue, referenceDate],
   );
   const projectedGross = useMemo(() => projectAnnualGrossRevenue(actualGross, referenceDate), [actualGross, referenceDate]);
-  const legalLimit = profile.classification ? getBusinessLimit(profile.classification, year, profile.businessStartDate, referenceDate) : null;
+  const legalLimit = activeProfile.classification ? getBusinessLimit(activeProfile.classification, year, activeProfile.businessStartDate, referenceDate) : null;
   const actualPercentage = getLimitPercentage(actualGross, legalLimit);
   const projectedPercentage = getLimitPercentage(projectedGross, legalLimit);
   const actualBand = getLimitBand(actualGross, legalLimit);
   const projectedBand = getLimitBand(projectedGross, legalLimit);
 
   const profileReady = ready && loadedProfileUserId === userId;
+  // During account transitions, render only the local fallback belonging to the new user.
+  const activeProfile = loadedProfileUserId === userId ? profile : readLocalProfile(storageKey);
 
   useEffect(() => {
     if (!profileReady) return;
@@ -167,7 +169,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
   const percent = actualPercentage === null ? 0 : Math.min(100, Math.max(0, actualPercentage));
   const progressColor = actualPercentage !== null && actualPercentage >= 100 ? 'bg-rose-500'
     : actualPercentage !== null && actualPercentage >= 80 ? 'bg-amber-400' : 'bg-emerald-400';
-  const statusText = !profile.classification
+  const statusText = !activeProfile.classification
     ? 'Selecione seu enquadramento para ativar o termômetro.'
     : legalLimit === null
       ? 'Autônomo sem enquadramento formal informado: não existe um teto anual único aplicável apenas por essa descrição.'
@@ -192,7 +194,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
         <div className="space-y-3">
           <label className="block text-xs font-semibold text-slate-300">
             Seu enquadramento
-            <select value={profile.classification} disabled={!profileReady}
+            <select value={activeProfile.classification} disabled={!profileReady}
               onChange={(event) => changeProfile({ classification: event.target.value as BusinessClassification | '' })}
               className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2.5 text-sm text-white">
               <option value="">Selecione…</option>
@@ -201,13 +203,13 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
           </label>
           <label className="block text-xs font-semibold text-slate-300">
             Início da atividade (limite proporcional no primeiro ano)
-            <input type="date" value={profile.businessStartDate} max={referenceDate} disabled={!profileReady}
+            <input type="date" value={activeProfile.businessStartDate} max={referenceDate} disabled={!profileReady}
               onChange={(event) => changeProfile({ businessStartDate: event.target.value })}
               className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2.5 text-sm text-white" />
           </label>
           <label className="block text-xs font-semibold text-slate-300">
             Faturamento bruto fora dos lançamentos do app · {year} (R$)
-            <input type="number" min="0" max="999999999999.99" step="0.01" value={profile.externalGrossRevenue} disabled={!profileReady}
+            <input type="number" min="0" max="999999999999.99" step="0.01" value={activeProfile.externalGrossRevenue} disabled={!profileReady}
               onChange={(event) => changeProfile({ externalGrossRevenue: event.target.value })}
               placeholder="Vendas em outros canais"
               className="mt-1.5 w-full rounded-lg border border-[#344663] bg-[#111a2e] px-3 py-2.5 text-sm text-white" />
@@ -218,7 +220,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
             <div><p className="text-[10px] text-slate-400">Faturamento bruto computado</p><p className="mt-1 text-lg font-extrabold text-white tabular-nums">{formatBRL(actualGross)}</p><p className="text-[10px] text-slate-500">Vendas confirmadas + valor externo informado</p></div>
             <div><p className="text-[10px] text-slate-400">Projeção anual linear</p><p className="mt-1 text-lg font-extrabold text-sky-200 tabular-nums">{formatBRL(projectedGross)}</p><p className="text-[10px] text-slate-500">Ritmo médio até {referenceDate}</p></div>
           </div>
-          {!profile.classification ? (
+          {!activeProfile.classification ? (
             <p className="rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 text-xs text-sky-100">{statusText}</p>
           ) : legalLimit === null ? (
             <p className="rounded-lg border border-sky-500/20 bg-sky-500/5 p-3 text-xs leading-relaxed text-sky-100">{statusText}</p>
@@ -242,7 +244,7 @@ export const BusinessLimitThermometer: React.FC<Props> = ({ records, userId, ref
         </div>
       </div>
       <label className="flex items-start gap-2 rounded-lg border border-[#263653] bg-[#101a2d] p-3 text-[11px] leading-relaxed text-slate-300">
-        <input type="checkbox" checked={profile.shareAggregate} disabled={!ready || !userId}
+        <input type="checkbox" checked={activeProfile.shareAggregate} disabled={!ready || !userId}
           onChange={(event) => changeProfile({ shareAggregate: event.target.checked })} className="mt-0.5 h-4 w-4 accent-sky-400" />
         <span>Autorizo o uso desta classificação e das faixas do termômetro em indicadores estatísticos agregados do ADM, exibidos somente quando houver grupos com pelo menos 5 contas. O ADM não recebe meu nome, e-mail, faturamento individual, data de início ou valor externo informado. Posso revogar esta autorização aqui.
           {!userId && <span className="block text-amber-200">Entre na sua conta para autorizar a participação nos indicadores agregados.</span>}
