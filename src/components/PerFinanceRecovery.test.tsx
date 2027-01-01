@@ -184,4 +184,72 @@ describe('PerFinanceRecovery — account settings synchronization', () => {
     expect(await screen.findByRole('status')).toHaveTextContent(/Sincronização temporariamente indisponível/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
+  it('never copies account A settings to account B while the second account is still loading', async () => {
+    const USER_B = '8f8c0677-2273-4795-a26a-eefec5c4afdd';
+    let activeUserId = USER_ID;
+    let resolveSecondRead!: (value: Response) => void;
+    const secondRead = new Promise<Response>((resolve) => { resolveSecondRead = resolve; });
+
+    mockGetSession.mockImplementation(async () => ({
+      data: {
+        session: {
+          access_token: 'token-' + activeUserId,
+          user: { id: activeUserId },
+        },
+      },
+      error: null,
+    }));
+    fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+      if (init?.method === 'GET') {
+        if (activeUserId === USER_B) return secondRead;
+        return response({ ok: true, perSettings: { fixedMonthlyCosts: 2750, contributionPerSale: 55 } });
+      }
+      return response({ ok: true });
+    });
+
+    const view = renderPer(USER_ID);
+    expect(await screen.findByRole('spinbutton', { name: 'Custos fixos mensais' })).toHaveValue(2750);
+    await waitFor(() => {
+      expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(true);
+    });
+
+    fetchMock.mockClear();
+    activeUserId = USER_B;
+    window.localStorage.setItem(
+      'copiloto_per_settings_v1:' + USER_B,
+      JSON.stringify({ fixedMonthlyCosts: '700', contributionPerSale: '14' }),
+    );
+
+    view.rerender(
+      <PerFinanceRecovery
+        records={[]}
+        referenceDate="2027-01-01"
+        userId={USER_B}
+        onNavigateToField={vi.fn()}
+      />,
+    );
+
+    await new Promise((resolve) => window.setTimeout(resolve, 600));
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+    expect(JSON.parse(window.localStorage.getItem('copiloto_per_settings_v1:' + USER_B) || '{}')).toEqual({
+      fixedMonthlyCosts: '700',
+      contributionPerSale: '14',
+    });
+
+    resolveSecondRead(response({
+      ok: true,
+      perSettings: { fixedMonthlyCosts: 1200, contributionPerSale: 24 },
+    }));
+    expect(await screen.findByRole('spinbutton', { name: 'Custos fixos mensais' })).toHaveValue(1200);
+    await waitFor(() => {
+      expect(JSON.parse(window.localStorage.getItem('copiloto_per_settings_v1:' + USER_B) || '{}')).toEqual({
+        fixedMonthlyCosts: '1200',
+        contributionPerSale: '24',
+      });
+    });
+    const postCalls = fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST');
+    expect(postCalls).toHaveLength(1);
+    expect(postCalls[0][1].headers).toMatchObject({ Authorization: 'Bearer token-' + USER_B });
+  });
+
 });
