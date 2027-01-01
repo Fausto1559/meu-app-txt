@@ -312,16 +312,21 @@ try {
   const p130RunAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
   const p130Description = 'P130 E2E Estorno ' + p130RunId + '-' + p130RunAttempt;
   const p130Reason = 'P130 E2E estorno parcial ' + p130RunId + '-' + p130RunAttempt;
-  const fiadoPanel = page.getByTestId('fiado-recovery-panel');
-  const saleForm = fiadoPanel.locator('form').filter({
-    has: fiadoPanel.getByRole('heading', { name: 'Registrar venda fiado', exact: true }),
-  });
-  await saleForm.getByLabel('Cliente').selectOption({ label: updatedName });
-  await saleForm.getByLabel('Descrição').fill(p130Description);
-  await saleForm.getByLabel('Valor (R$)').fill('10.00');
+  const fiadoWorkspace = page.getByTestId('fiado-workspace');
+  await fiadoWorkspace.waitFor({ state: 'visible', timeout: 30000 });
+  const saleHeading = fiadoWorkspace.getByRole('heading', { name: 'Registrar venda fiado', exact: true });
+  await saleHeading.waitFor({ state: 'visible', timeout: 30000 });
+  // Scope from the actual heading's parent form. Avoid a cross-root locator filter
+  // that can silently miss the nested form after the customer-edit dialog unmounts.
+  const saleForm = saleHeading.locator('xpath=..');
+  const saleSelects = saleForm.locator('select');
+  const saleInputs = saleForm.locator('input');
+  await saleSelects.nth(0).selectOption({ label: updatedName });
+  await saleInputs.nth(0).fill(p130Description);
+  await saleInputs.nth(1).fill('10.00');
   const p130DueDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  await saleForm.getByLabel('Vencimento').fill(p130DueDate);
-  await saleForm.getByLabel('Forma de recebimento').selectOption('pix');
+  await saleInputs.nth(2).fill(p130DueDate);
+  await saleSelects.nth(1).selectOption('pix');
   await saleForm.getByRole('button', { name: 'Registrar fiado', exact: true }).click();
   await page.getByRole('status').filter({ hasText: 'Venda fiado registrada e incluída no Radar.' }).waitFor({ timeout: 30000 });
 
