@@ -116,7 +116,7 @@ try {
       network.push({
         method: request.method(),
         url: request.url(),
-        hasBearer: /^Bearer\\s+\\S+/i.test(request.headers()['authorization'] || ''),
+        hasBearer: /^Bearer\s+\S+/i.test(request.headers()['authorization'] || ''),
       });
     }
   });
