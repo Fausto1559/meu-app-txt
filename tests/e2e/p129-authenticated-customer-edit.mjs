@@ -57,6 +57,10 @@ let userId = null;
 let browser;
 let context;
 let primaryError = null;
+const p130RunId = process.env.GITHUB_RUN_ID || 'manual';
+const p130RunAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
+const p130Description = 'P130 E2E Estorno ' + p130RunId + '-' + p130RunAttempt;
+const p130Reason = 'P130 E2E estorno parcial ' + p130RunId + '-' + p130RunAttempt;
 
 try {
   // Use one dedicated, persistent non-admin homologation identity.
@@ -308,10 +312,6 @@ try {
   // P130: create a clearly tagged synthetic receivable through the real UI,
   // confirm a real authenticated payment, and reverse it through the real UI/API.
   // The dedicated homologation identity and its append-only audit evidence are retained.
-  const p130RunId = process.env.GITHUB_RUN_ID || 'manual';
-  const p130RunAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
-  const p130Description = 'P130 E2E Estorno ' + p130RunId + '-' + p130RunAttempt;
-  const p130Reason = 'P130 E2E estorno parcial ' + p130RunId + '-' + p130RunAttempt;
   const fiadoWorkspace = page.getByTestId('fiado-workspace');
   await fiadoWorkspace.waitFor({ state: 'visible', timeout: 30000 });
   const saleHeading = fiadoWorkspace.getByRole('heading', { name: 'Registrar venda fiado', exact: true });
@@ -492,10 +492,113 @@ try {
 } catch (error) {
   primaryError = error;
 } finally {
+  // Close only this run's uniquely tagged synthetic P130 receivable.
+  // Never delete the payment or audit rows: finish it through the existing
+  // compensatory reversal RPC and the auditable receivable-discount RPC.
+  if (userId && p130Description) {
+    try {
+      const { data: cleanupReceivables, error: cleanupReceivablesError } = await admin
+        .from('receivables')
+        .select('id,user_id,origin_description')
+        .eq('user_id', userId)
+        .eq('origin_description', p130Description);
+      if (cleanupReceivablesError) {
+        throw new Error('Could not locate this run\'s P130 fixture for audited cleanup: ' + cleanupReceivablesError.message);
+      }
+
+      for (const receivable of cleanupReceivables || []) {
+        const { data: cleanupPayments, error: cleanupPaymentsError } = await admin
+          .from('receivable_payments')
+          .select('id,status,gross_amount_received,fee_withheld')
+          .eq('user_id', userId)
+          .eq('receivable_id', receivable.id);
+        if (cleanupPaymentsError) {
+          throw new Error('Could not read P130 fixture payment history: ' + cleanupPaymentsError.message);
+        }
+
+        for (const payment of cleanupPayments || []) {
+          if (payment.status !== 'confirmed') continue;
+          const { data: cleanupReversals, error: cleanupReversalsError } = await admin
+            .from('receivable_payment_reversals')
+            .select('gross_amount_reversed,fee_reversed')
+            .eq('user_id', userId)
+            .eq('payment_id', payment.id);
+          if (cleanupReversalsError) {
+            throw new Error('Could not read prior P130 fixture reversals: ' + cleanupReversalsError.message);
+          }
+
+          const reversedGross = (cleanupReversals || []).reduce((sum, row) => sum + Number(row.gross_amount_reversed || 0), 0);
+          const reversedFee = (cleanupReversals || []).reduce((sum, row) => sum + Number(row.fee_reversed || 0), 0);
+          const remainingGross = Math.round((Number(payment.gross_amount_received) - reversedGross + Number.EPSILON) * 100) / 100;
+          const remainingFee = Math.round(Math.max(0, Number(payment.fee_withheld || 0) - reversedFee) * 100) / 100;
+
+          if (remainingGross > 0) {
+            const cleanupKey = 'p130-e2e-cleanup-' + p130RunId + '-' + p130RunAttempt + '-' + payment.id;
+            const { error: cleanupReversalError } = await admin.rpc('finance_reverse_receivable_payment', {
+              p_user_id: userId,
+              p_payment_id: payment.id,
+              p_gross_amount_reversed: remainingGross,
+              p_fee_reversed: Math.min(remainingFee, remainingGross),
+              p_reason: 'Estorno compensatório automático de encerramento da fixture sintética P130; pagamento original e trilha de auditoria preservados.',
+              p_idempotency_key: cleanupKey,
+            });
+            if (cleanupReversalError) {
+              throw new Error('Could not finish the P130 fixture payment reversal: ' + cleanupReversalError.message);
+            }
+          }
+        }
+
+        const { data: cleanupBalance, error: cleanupBalanceError } = await admin
+          .from('receivable_balances')
+          .select('open_balance')
+          .eq('user_id', userId)
+          .eq('receivable_id', receivable.id)
+          .single();
+        if (cleanupBalanceError || !cleanupBalance) {
+          throw new Error('Could not read the P130 fixture balance for audited closeout: ' + (cleanupBalanceError?.message || 'missing balance'));
+        }
+
+        const openBalance = Math.round((Number(cleanupBalance.open_balance || 0) + Number.EPSILON) * 100) / 100;
+        if (openBalance > 0) {
+          const cleanupKey = 'p130-e2e-discount-' + p130RunId + '-' + p130RunAttempt + '-' + receivable.id;
+          const { error: cleanupDiscountError } = await admin.rpc('finance_confirm_receivable_discount', {
+            p_user_id: userId,
+            p_receivable_id: receivable.id,
+            p_amount: openBalance,
+            p_reason: 'Baixa auditável de saldo residual de fixture sintética P130 ao encerrar o E2E; não representa desconto comercial concedido a cliente real.',
+            p_idempotency_key: cleanupKey,
+          });
+          if (cleanupDiscountError) {
+            throw new Error('Could not close the remaining P130 fixture balance through the audited adjustment RPC: ' + cleanupDiscountError.message);
+          }
+        }
+      }
+
+      if ((cleanupReceivables || []).length) {
+        const fixtureIds = cleanupReceivables.map((row) => row.id);
+        const { data: finalBalances, error: finalBalanceError } = await admin
+          .from('receivable_balances')
+          .select('receivable_id,open_balance')
+          .eq('user_id', userId)
+          .in('receivable_id', fixtureIds);
+        if (finalBalanceError) {
+          throw new Error('Could not verify the P130 fixture audited cleanup: ' + finalBalanceError.message);
+        }
+        const residuals = (finalBalances || []).filter((row) => Number(row.open_balance || 0) !== 0);
+        if (residuals.length) {
+          throw new Error('P130 E2E fixture cleanup left residual receivable balances: ' + JSON.stringify(residuals));
+        }
+        console.log('P130 E2E fixture closed through compensatory reversals and audited adjustments; original payments and audit history retained.');
+      }
+    } catch (cleanupError) {
+      console.error('P130 E2E audited fixture cleanup failed:', cleanupError instanceof Error ? cleanupError.message : 'unknown error');
+      if (!primaryError) primaryError = cleanupError;
+    }
+  }
+
   if (context) await context.close().catch(() => {});
   if (browser) await browser.close().catch(() => {});
-  // Keep the dedicated identity and its append-only audit history. The test reuses
-  // one customer record on subsequent runs instead of deleting financial evidence.
+  // Keep the dedicated identity and append-only customer/payment audit history.
 }
 
 if (primaryError) throw primaryError;
