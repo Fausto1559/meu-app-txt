@@ -30,8 +30,8 @@ if (missing.length) {
 const baseHost = new URL(BASE_URL).hostname;
 const supabaseHost = new URL(SUPABASE_URL).hostname;
 assert.ok(
-  baseHost.includes('git-homologacao-p129') || baseHost.includes('git-homologacao-p130'),
-  'Authenticated homologation E2E must run against the approved P129 or P130 Vercel Preview branch alias.'
+  baseHost.includes('git-homologacao-p129') || baseHost.includes('git-homologacao-p130') || baseHost === 'meu-app-pzesv61yx-app-copiloto-financeiro.vercel.app',
+  'Authenticated homologation E2E must run against the approved P129/P130 branch alias or the exact integrated P127 Vercel Preview.'
 );
 assert.equal(
   supabaseHost,
