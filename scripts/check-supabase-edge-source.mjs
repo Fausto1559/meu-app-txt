@@ -39,8 +39,24 @@ assert.equal(Object.keys(importMap.imports || {}).length, 21, 'Edge import map m
 const rawRefs = [...entry.matchAll(/raw\.githubusercontent\.com\/Fausto1559\/meu-app-txt\/([0-9a-f]{40})\//g)].map((match) => match[1]);
 assert.ok(rawRefs.length >= 12, 'API handlers must be imported from immutable Git commits.');
 assert.equal(new Set(rawRefs).size, 1, 'All API handlers must use one immutable source revision.');
-assert.equal(rawRefs[0], 'b279841dc5fa531d5366ee4a9e2c83e6aadb0a91',
-  'Handler source changed; update the gateway only after reviewing the API diff.');
+assert.equal(rawRefs[0], 'b6c857e7dbdd4a896bbbaba4ae5c6ddb3e4a936f',
+  'P130 gateway must use the reviewed immutable API handler revision, including paymentHistory and finance_reverse_payment.');
+
+const mappedRawRefs = Object.values(importMap.imports || {})
+  .filter((value) => typeof value === 'string' && value.includes('raw.githubusercontent.com/Fausto1559/meu-app-txt/'))
+  .map((value) => {
+    const marker = 'https://raw.githubusercontent.com/Fausto1559/meu-app-txt/';
+    const markerIndex = value.indexOf(marker);
+    if (markerIndex < 0) return null;
+    const revision = value.slice(markerIndex + marker.length).split('/')[0];
+    const isFortyCharacterHex = revision.length === 40 &&
+      [...revision].every((character) => '0123456789abcdef'.includes(character));
+    return isFortyCharacterHex ? revision : null;
+  });
+assert.equal(mappedRawRefs.length, 19, 'All 19 raw TypeScript aliases must be present in the reviewed import map.');
+assert.ok(mappedRawRefs.every((ref) => ref === rawRefs[0]),
+  'Gateway index.ts and import_map.json must resolve every handler dependency from the same immutable commit.');
+
 assert.ok(entry.includes('Deno.env.get("ASAAS_API_KEY")'), 'Asaas API key must be read from Edge secrets.');
 assert.ok(entry.includes('Deno.env.get("ASAAS_ENVIRONMENT") === "sandbox" ? "sandbox" : ""'), 'Homologation Edge must be hard-pinned to Asaas Sandbox.');
 assert.ok(entry.includes('processEnv.ASAAS_WEBHOOK_TOKEN.length >= 32'), 'Webhook health flag must require a token of at least 32 characters.');

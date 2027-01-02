@@ -50,6 +50,7 @@ function snapshot(overrides: Record<string, unknown> = {}) {
     globalExposure: 100,
     customers: [CUSTOMER],
     receivables: [RECEIVABLE],
+    paymentHistory: [],
     ...overrides,
   };
 }
@@ -227,6 +228,77 @@ describe('FiadoRecoveryPanel — CRUD financeiro e sincronização da conta', ()
     expect(mockApiFetch).toHaveBeenCalledTimes(3);
   });
 
+
+  it('shows the original confirmed payment and its compensating reversal history', async () => {
+    mockApiFetch.mockResolvedValue(response(snapshot({paymentHistory:[{
+      id:'payment-1',receivable_id:RECEIVABLE.id,gross_amount_received:60,fee_withheld:1.8,net_amount_received:58.2,
+      received_at:'2027-01-01T10:00:00.000Z',created_at:'2027-01-01T10:00:00.000Z',payment_method:'pix',status:'confirmed',notes:null,
+      reversals:[{id:'reversal-1',gross_amount_reversed:10,fee_reversed:0.3,net_amount_reversed:9.7,reversed_at:'2027-01-01T11:00:00.000Z',reason:'Lançamento duplicado'}],
+      reversed_gross_amount:10,reversed_fee_amount:0.3,remaining_gross_amount:50,remaining_fee_amount:1.5,
+    }]})));
+    renderPanel();
+    expect(await screen.findByText('Histórico de pagamentos')).toBeInTheDocument();
+    expect(screen.getByText(/Bruto R\$\s*60,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Motivo: Lançamento duplicado/)).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Registrar estorno'})).toBeInTheDocument();
+  });
+
+  it('submits a partial compensatory reversal with reason and idempotency, then refreshes the remaining balance', async () => {
+    const before=snapshot({paymentHistory:[{
+      id:'payment-1',receivable_id:RECEIVABLE.id,gross_amount_received:60,fee_withheld:1.8,net_amount_received:58.2,
+      received_at:'2027-01-01T10:00:00.000Z',created_at:'2027-01-01T10:00:00.000Z',payment_method:'pix',status:'confirmed',notes:null,
+      reversals:[],reversed_gross_amount:0,reversed_fee_amount:0,remaining_gross_amount:60,remaining_fee_amount:1.8,
+    }]});
+    const after=snapshot({
+      receivables:[{...RECEIVABLE,balance:{open_balance:70,confirmed_gross_received:30,balance_status:'partially_paid'}}],
+      paymentHistory:[{
+        id:'payment-1',receivable_id:RECEIVABLE.id,gross_amount_received:60,fee_withheld:1.8,net_amount_received:58.2,
+        received_at:'2027-01-01T10:00:00.000Z',created_at:'2027-01-01T10:00:00.000Z',payment_method:'pix',status:'confirmed',notes:null,
+        reversals:[{id:'reversal-2',gross_amount_reversed:20,fee_reversed:0.6,net_amount_reversed:19.4,reversed_at:'2027-01-01T12:00:00.000Z',reason:'Pagamento duplicado'}],
+        reversed_gross_amount:20,reversed_fee_amount:0.6,remaining_gross_amount:40,remaining_fee_amount:1.2,
+      }],
+    });
+    let gets=0;
+    mockApiFetch.mockImplementation(async (_url:string,init?:RequestInit)=>{
+      if(init?.method==='POST') return response({ok:true,reversal:{reversal_id:'reversal-2',idempotent:false}});
+      gets++; return response(gets>1?after:before);
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button',{name:'Registrar estorno'}));
+    const dialog=await screen.findByRole('dialog',{name:'Registrar estorno compensatório'});
+    fireEvent.change(within(dialog).getByLabelText('Valor bruto estornado (R$)'),{target:{value:'20'}});
+    fireEvent.change(within(dialog).getByLabelText('Taxa revertida (R$)'),{target:{value:'0.60'}});
+    fireEvent.change(within(dialog).getByLabelText('Motivo do estorno'),{target:{value:'Pagamento duplicado'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Confirmar estorno'}));
+    await waitFor(()=>{
+      const call=mockApiFetch.mock.calls.find(([,init])=>init?.method==='POST');
+      expect(JSON.parse(call![1].body as string)).toMatchObject({action:'finance_reverse_payment',paymentId:'payment-1',grossAmount:'20',feeReversed:'0.60',reason:'Pagamento duplicado'});
+      expect(JSON.parse(call![1].body as string).idempotencyKey).toEqual(expect.any(String));
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent('Estorno compensatório registrado.');
+    expect(screen.getByText(/Saldo aberto: R\$\s*70,00/)).toBeInTheDocument();
+    expect(screen.getByText(/Motivo: Pagamento duplicado/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('keeps the reversal dialog open when the server detects that the payment remainder changed concurrently', async () => {
+    mockApiFetch.mockImplementation(async (_url:string,init?:RequestInit)=>{
+      if(init?.method==='POST') return response({ok:false,error:'O estorno supera o valor bruto ou a taxa ainda reversível deste pagamento.'},409);
+      return response(snapshot({paymentHistory:[{
+        id:'payment-1',receivable_id:RECEIVABLE.id,gross_amount_received:60,fee_withheld:1.8,net_amount_received:58.2,
+        received_at:'2027-01-01T10:00:00.000Z',created_at:'2027-01-01T10:00:00.000Z',payment_method:'pix',status:'confirmed',notes:null,
+        reversals:[],reversed_gross_amount:0,reversed_fee_amount:0,remaining_gross_amount:60,remaining_fee_amount:1.8,
+      }]}));
+    });
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button',{name:'Registrar estorno'}));
+    const dialog=await screen.findByRole('dialog',{name:'Registrar estorno compensatório'});
+    fireEvent.change(within(dialog).getByLabelText('Valor bruto estornado (R$)'),{target:{value:'50'}});
+    fireEvent.change(within(dialog).getByLabelText('Motivo do estorno'),{target:{value:'Saldo alterado por outra operação'}});
+    fireEvent.click(within(dialog).getByRole('button',{name:'Confirmar estorno'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('estorno supera');
+    expect(screen.getByRole('dialog',{name:'Registrar estorno compensatório'})).toBeInTheDocument();
+  });
 
   it('edits a customer profile and refreshes the snapshot without changing receivables', async () => {
     mockApiFetch.mockImplementation(async (_url: string, init?: RequestInit) => {
