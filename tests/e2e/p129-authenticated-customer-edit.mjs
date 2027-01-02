@@ -66,8 +66,8 @@ const p130Reason = 'P130 E2E estorno parcial ' + p130RunId + '-' + p130RunAttemp
 const p129RunScope = process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'PR' : 'PUSH';
 const p129OriginalName = 'P129 E2E Cliente ' + p129RunScope;
 const p129UpdatedName = 'P129 E2E Cliente Atualizado ' + p129RunScope;
-const p129OriginalPhone = p129RunScope === 'PR' ? '11888880000' : '11999990000';
-const p129UpdatedPhone = p129RunScope === 'PR' ? '11888880001' : '11999990001';
+const p129OriginalPhone = p129RunScope === 'PR' ? '11888880000' : '11777770000';
+const p129UpdatedPhone = p129RunScope === 'PR' ? '11888880001' : '11777770001';
 
 try {
   // Use one dedicated, persistent non-admin homologation identity.
