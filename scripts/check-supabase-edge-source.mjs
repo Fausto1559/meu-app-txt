@@ -44,7 +44,15 @@ assert.equal(rawRefs[0], 'b6c857e7dbdd4a896bbbaba4ae5c6ddb3e4a936f',
 
 const mappedRawRefs = Object.values(importMap.imports || {})
   .filter((value) => typeof value === 'string' && value.includes('raw.githubusercontent.com/Fausto1559/meu-app-txt/'))
-  .map((value) => value.match(/raw\\.githubusercontent\\.com\\/Fausto1559\\/meu-app-txt\\/([0-9a-f]{40})\\//)?.[1] ?? null);
+  .map((value) => {
+    const marker = 'https://raw.githubusercontent.com/Fausto1559/meu-app-txt/';
+    const markerIndex = value.indexOf(marker);
+    if (markerIndex < 0) return null;
+    const revision = value.slice(markerIndex + marker.length).split('/')[0];
+    const isFortyCharacterHex = revision.length === 40 &&
+      [...revision].every((character) => '0123456789abcdef'.includes(character));
+    return isFortyCharacterHex ? revision : null;
+  });
 assert.equal(mappedRawRefs.length, 19, 'All 19 raw TypeScript aliases must be present in the reviewed import map.');
 assert.ok(mappedRawRefs.every((ref) => ref === rawRefs[0]),
   'Gateway index.ts and import_map.json must resolve every handler dependency from the same immutable commit.');
