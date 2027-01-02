@@ -316,6 +316,8 @@ try {
   await fiadoWorkspace.waitFor({ state: 'visible', timeout: 30000 });
   const saleHeading = fiadoWorkspace.getByRole('heading', { name: 'Registrar venda fiado', exact: true });
   await saleHeading.waitFor({ state: 'visible', timeout: 30000 });
+  const fiadoPanel = fiadoWorkspace.getByTestId('fiado-recovery-panel');
+  await fiadoPanel.waitFor({ state: 'visible', timeout: 30000 });
   // Scope from the actual heading's parent form. Avoid a cross-root locator filter
   // that can silently miss the nested form after the customer-edit dialog unmounts.
   const saleForm = saleHeading.locator('xpath=..');
