@@ -207,10 +207,12 @@ try {
 
   const originalName = p129OriginalName;
   const updatedName = p129UpdatedName;
-  const customerList = page.getByTestId('fiado-customers-list');
+  // Scope all customer fixtures to the visible Fiado workspace. The P.E.R.
+  // integration may keep another Fiado panel mounted elsewhere in the document.
+  const customerList = panel.getByTestId('fiado-customers-list');
   await customerList.waitFor({ state: 'visible', timeout: 30000 });
-  const createForm = page.locator('#per-fiado-panel form').filter({
-    has: page.getByRole('heading', { name: 'Cadastrar cliente', exact: true }),
+  const createForm = panel.locator('form').filter({
+    has: panel.getByRole('heading', { name: 'Cadastrar cliente', exact: true }),
   });
 
   // Keep fixture counts scoped to the customer list; the same name also appears
