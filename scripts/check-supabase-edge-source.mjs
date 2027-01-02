@@ -41,6 +41,14 @@ assert.ok(rawRefs.length >= 12, 'API handlers must be imported from immutable Gi
 assert.equal(new Set(rawRefs).size, 1, 'All API handlers must use one immutable source revision.');
 assert.equal(rawRefs[0], 'b6c857e7dbdd4a896bbbaba4ae5c6ddb3e4a936f',
   'P130 gateway must use the reviewed immutable API handler revision, including paymentHistory and finance_reverse_payment.');
+
+const mappedRawRefs = Object.values(importMap.imports || {})
+  .filter((value) => typeof value === 'string' && value.includes('raw.githubusercontent.com/Fausto1559/meu-app-txt/'))
+  .map((value) => value.match(/raw\\.githubusercontent\\.com\\/Fausto1559\\/meu-app-txt\\/([0-9a-f]{40})\\//)?.[1] ?? null);
+assert.equal(mappedRawRefs.length, 19, 'All 19 raw TypeScript aliases must be present in the reviewed import map.');
+assert.ok(mappedRawRefs.every((ref) => ref === rawRefs[0]),
+  'Gateway index.ts and import_map.json must resolve every handler dependency from the same immutable commit.');
+
 assert.ok(entry.includes('Deno.env.get("ASAAS_API_KEY")'), 'Asaas API key must be read from Edge secrets.');
 assert.ok(entry.includes('Deno.env.get("ASAAS_ENVIRONMENT") === "sandbox" ? "sandbox" : ""'), 'Homologation Edge must be hard-pinned to Asaas Sandbox.');
 assert.ok(entry.includes('processEnv.ASAAS_WEBHOOK_TOKEN.length >= 32'), 'Webhook health flag must require a token of at least 32 characters.');
