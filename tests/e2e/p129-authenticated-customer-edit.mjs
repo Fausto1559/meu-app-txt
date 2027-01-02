@@ -389,7 +389,7 @@ try {
   const p130HistoryText = await p130History.innerText();
   // Intl.NumberFormat('pt-BR') may emit NBSP/narrow-NBSP around the currency.
   // Normalize typography only; keep every financial amount assertion exact.
-  const p130HistoryNormalized = p130HistoryText.normalize('NFC').replace(/[\\s\\u00a0\\u202f]+/g, ' ');
+  const p130HistoryNormalized = p130HistoryText.normalize('NFC').replace(/[\s\u00a0\u202f]+/g, ' ');
   record(
     p130HistoryNormalized.includes('Bruto R$ 10,00') && p130HistoryNormalized.includes('Taxa R$ 0,30'),
     'P130 UI preserves and displays the original confirmed payment',
