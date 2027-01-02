@@ -47,12 +47,16 @@ try {
   record(landing.horizontalOverflow <= 4, 'Landing page has no horizontal overflow on desktop');
 
   if (landing.videoUrl) {
-    const mediaResponse = await page.request.get(landing.videoUrl);
+    // HEAD validates the public media asset without downloading its full 17 MB body
+    // during every audit. Browser rendering and the real asset URL are still checked.
+    const mediaResponse = await page.request.head(landing.videoUrl, { timeout: 30000 });
     const contentType = mediaResponse.headers()['content-type'] || '';
-    record(mediaResponse.status() === 200 && contentType.includes('video/'), 'Official presentation video is served successfully', {
-      status: mediaResponse.status(),
-      contentType,
-    });
+    const contentLength = Number(mediaResponse.headers()['content-length'] || 0);
+    record(
+      mediaResponse.status() === 200 && contentType.includes('video/') && contentLength > 0,
+      'Official presentation video is served successfully',
+      { method: 'HEAD', status: mediaResponse.status(), contentType, contentLength }
+    );
   } else {
     record(false, 'Official presentation video is served successfully');
   }
