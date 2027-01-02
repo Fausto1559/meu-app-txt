@@ -61,6 +61,13 @@ const p130RunId = process.env.GITHUB_RUN_ID || 'manual';
 const p130RunAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
 const p130Description = 'P130 E2E Estorno ' + p130RunId + '-' + p130RunAttempt;
 const p130Reason = 'P130 E2E estorno parcial ' + p130RunId + '-' + p130RunAttempt;
+// Push and pull_request audits can run at the same time; give each event its own
+// reusable P129 customer fixture so customer edits never race across CI events.
+const p129RunScope = process.env.GITHUB_EVENT_NAME === 'pull_request' ? 'PR' : 'PUSH';
+const p129OriginalName = 'P129 E2E Cliente ' + p129RunScope;
+const p129UpdatedName = 'P129 E2E Cliente Atualizado ' + p129RunScope;
+const p129OriginalPhone = p129RunScope === 'PR' ? '11888880000' : '11999990000';
+const p129UpdatedPhone = p129RunScope === 'PR' ? '11888880001' : '11999990001';
 
 try {
   // Use one dedicated, persistent non-admin homologation identity.
@@ -198,8 +205,8 @@ try {
   await panel.waitFor({ timeout: 60000 });
   record(await panel.isVisible(), 'Fiado workspace loads the real customer snapshot');
 
-  const originalName = 'P129 E2E Cliente';
-  const updatedName = 'P129 E2E Cliente Atualizado';
+  const originalName = p129OriginalName;
+  const updatedName = p129UpdatedName;
   const customerList = page.getByTestId('fiado-customers-list');
   await customerList.waitFor({ state: 'visible', timeout: 30000 });
   const createForm = page.locator('#per-fiado-panel form').filter({
@@ -212,7 +219,7 @@ try {
   const updatedRowName = customerList.getByText(updatedName, { exact: true });
   if (!(await initialRowName.count()) && !(await updatedRowName.count())) {
     await createForm.getByLabel('Nome').fill(originalName);
-    await createForm.getByLabel('Telefone (opcional)').fill('11999990000');
+    await createForm.getByLabel('Telefone (opcional)').fill(p129OriginalPhone);
     await createForm.getByLabel('Limite individual (R$)').fill('500');
     await createForm.getByLabel('Alerta individual (%)').fill('80');
     await createForm.getByRole('button', { name: 'Cadastrar cliente', exact: true }).click();
@@ -230,7 +237,7 @@ try {
   await dialog.waitFor({ timeout: 10000 });
 
   await dialog.getByLabel('Nome').fill(updatedName);
-  await dialog.getByLabel('Telefone (opcional)').fill('11999990001');
+  await dialog.getByLabel('Telefone (opcional)').fill(p129UpdatedPhone);
   await dialog.getByLabel('Limite individual (R$)').fill('900');
   await dialog.getByLabel('Alerta individual (%)').fill('90');
 
@@ -283,7 +290,7 @@ try {
     throw new Error('Could not verify persisted customer through Supabase Admin API: ' + (persistedCustomerError?.message || 'missing row'));
   }
   record(persistedCustomer.user_id === userId, 'Persisted customer remains scoped to the dedicated Auth identity');
-  record(persistedCustomer.phone === '11999990001', 'Supabase row stores the updated phone');
+  record(persistedCustomer.phone === p129UpdatedPhone, 'Supabase row stores the updated phone');
   record(Number(persistedCustomer.individual_credit_limit) === 900, 'Supabase row stores the updated individual limit');
   record(Number(persistedCustomer.alert_threshold_percent) === 90, 'Supabase row stores the updated alert threshold');
 
@@ -303,7 +310,7 @@ try {
   const persistedDialog = page.getByRole('dialog', { name: 'Editar cliente' });
   await persistedDialog.waitFor();
   record(await persistedDialog.getByLabel('Nome').inputValue() === updatedName, 'Persisted name is reloaded from the database');
-  record(await persistedDialog.getByLabel('Telefone (opcional)').inputValue() === '11999990001', 'Persisted phone is reloaded from the database');
+  record(await persistedDialog.getByLabel('Telefone (opcional)').inputValue() === p129UpdatedPhone, 'Persisted phone is reloaded from the database');
   record(await persistedDialog.getByLabel('Limite individual (R$)').inputValue() === '900', 'Persisted individual limit is reloaded from the database');
   record(await persistedDialog.getByLabel('Alerta individual (%)').inputValue() === '90', 'Persisted alert threshold is reloaded from the database');
 
