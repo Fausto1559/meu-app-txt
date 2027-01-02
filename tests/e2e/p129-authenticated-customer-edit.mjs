@@ -387,9 +387,24 @@ try {
   await p130History.waitFor({ state: 'visible', timeout: 30000 });
   await p130History.getByText('Motivo: ' + p130Reason, { exact: true }).waitFor({ timeout: 30000 });
   const p130HistoryText = await p130History.innerText();
-  record(p130HistoryText.includes('Bruto R$ 10,00') && p130HistoryText.includes('Taxa R$ 0,30'), 'P130 UI preserves and displays the original confirmed payment');
-  record(p130HistoryText.includes('Já estornado R$ 4,00') && p130HistoryText.includes('Ainda reversível R$ 6,00'), 'P130 UI recalculates the remaining reversible amount after a partial reversal');
-  record(p130HistoryText.includes('Motivo: ' + p130Reason), 'P130 UI displays the audit reason for the reversal');
+  // Intl.NumberFormat('pt-BR') may emit NBSP/narrow-NBSP around the currency.
+  // Normalize typography only; keep every financial amount assertion exact.
+  const p130HistoryNormalized = p130HistoryText.normalize('NFC').replace(/[\\s\\u00a0\\u202f]+/g, ' ');
+  record(
+    p130HistoryNormalized.includes('Bruto R$ 10,00') && p130HistoryNormalized.includes('Taxa R$ 0,30'),
+    'P130 UI preserves and displays the original confirmed payment',
+    p130HistoryText
+  );
+  record(
+    p130HistoryNormalized.includes('Já estornado R$ 4,00') && p130HistoryNormalized.includes('Ainda reversível R$ 6,00'),
+    'P130 UI recalculates the remaining reversible amount after a partial reversal',
+    p130HistoryText
+  );
+  record(
+    p130HistoryNormalized.includes('Motivo: ' + p130Reason),
+    'P130 UI displays the audit reason for the reversal',
+    p130HistoryText
+  );
 
   // Verify committed state independently through the Homologation-only service key.
   const { data: p130Receivable, error: p130ReceivableError } = await admin
